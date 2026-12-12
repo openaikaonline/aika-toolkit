@@ -1,0 +1,32 @@
+# Build artifacts
+/target/
+
+# Local machine configuration (never commit local paths)
+aika.toml
+
+# Converted outputs and temporary dumps (never commit assets)
+/out/
+
+# Original or extracted game assets (strictly forbidden in repository)
+*.jit
+*.msh
+*.MS3
+*.ms3
+*.bon
+*.an2
+*.akm
+*.hgt
+*.att
+*.clr
+*.nvi
+*.bin
+*.dat
+*.dds
+*.tga
+*.mp3
+*.wav
+*.cur
+*.ani
+*.rar
+*.7z
+*.zip

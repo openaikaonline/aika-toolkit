@@ -1,0 +1,59 @@
+# Shared defaults inherited by concrete client profiles via `extends = "base"`.
+# This file is abstract (not matched directly during auto-detection).
+
+id           = "base"
+display_name = "Shared client defaults"
+abstract     = true
+status       = "confirmed"
+notes        = "Common asset format defaults observed across 2010-2026 client generations."
+
+[table_container]
+header_len      = 0
+header_tag      = ""
+checksum        = "sum32"
+cipher          = "bin_key_1"
+filename_suffix = ""
+
+[tables.item_list]
+file_glob        = "ItemList*.bin"
+record_size      = 464
+cipher           = "bin_key_1"
+checksum         = "sum32"
+checksum_start_k = 192
+status           = "hypothesis"
+
+[tables.skill_data]
+file_glob        = "SkillData*.bin"
+record_size      = 720
+cipher           = "bin_key_2"
+checksum         = "sum32"
+checksum_start_k = 72
+status           = "hypothesis"
+
+[tables.sl]
+file        = "SL.bin"
+record_size = 72
+cipher      = "mod5"
+checksum    = "none"
+status      = "hypothesis"
+
+[tables.bone_ani_list]
+file              = "Ani/BoneAniList.bin"
+skeleton_capacity = 260
+status            = "hypothesis"
+
+[tables.ani_table]
+file   = "Ani/AniTable.bin"
+slots  = 900
+status = "hypothesis"
+
+[formats]
+jit = ["JT31", "JT33", "JT35", "JT41", "JT20"]
+msh = { version = 2 }
+ms3 = { magic = 2222 }
+an2 = { versions = [2, 3] }
+akm = { version = 3 }
+
+[features]
+an2_scale_keys = true
+tga_footerless = true

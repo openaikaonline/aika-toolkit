@@ -1,0 +1,861 @@
+//! Pure-Rust parsers for Aika Online static `.bin` data tables.
+//!
+//! All record sizes, header lengths, ciphers, and checksums are driven by `VersionProfile`
+//! where they vary across client generations. Unknown fields use stable `unk_0x<offset>`
+//! names matching their byte offset within the binary record.
+
+use crate::table::cipher::{unwrap_table_container, ChecksumKind, CipherKind};
+use crate::table::{decode_cp1252_cstr, TableError};
+use aika_profile::VersionProfile;
+use serde::Serialize;
+
+fn rd_u16(buf: &[u8], off: usize) -> u16 {
+    u16::from_le_bytes([buf[off], buf[off + 1]])
+}
+
+fn rd_u32(buf: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
+}
+
+fn rd_i32(buf: &[u8], off: usize) -> i32 {
+    i32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
+}
+
+/// Summary metadata shared by exported JSON tables.
+#[derive(Debug, Clone, Serialize)]
+pub struct TableMeta {
+    pub table: String,
+    pub total_slots: usize,
+    pub active_records: usize,
+    pub record_size: usize,
+    pub header_hex: String,
+    pub checksum_hex: Option<String>,
+    pub checksum_ok: bool,
+    pub roundtrip_ok: bool,
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02X}");
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 1. ItemList<N>.bin
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemRecord {
+    pub id: usize,
+    pub name: String,
+    pub name_alt: String,
+    pub description: String,
+    pub is_stackable: u16,
+    pub item_type: u16,
+    pub unk_0x104: u32,
+    pub unk_0x108: i32,
+    pub unk_0x10c: u32,
+    pub honor_cost: u32,
+    pub medal_cost: u32,
+    pub buy_price: u32,
+    pub sell_price: u32,
+    pub class_mask: u16,
+    /// Visual mesh/appearance group ID at record offset 0x12E (302).
+    pub mesh_id_equip: u16,
+    /// Visual mesh/model variant ID at record offset 0x130 (304).
+    pub mesh_id_variant: u16,
+    pub unk_0x132: u16,
+    pub unk_0x134: u16,
+    pub unk_0x136: u16,
+    /// Visual texture index at record offset 0x138 (312).
+    pub texture_id: u16,
+    pub unk_0x13a: u16,
+    pub unk_0x13c: u16,
+    pub unk_0x13e: u16,
+    pub icon_id: u16,
+    pub max_stack: u16,
+    pub min_level: u16,
+    pub patk: u16,
+    pub pdef: u16,
+    pub matk: u16,
+    pub mdef: u16,
+    pub quality: u16,
+    pub durability: u16,
+    pub effects: [u16; 3],
+    pub effect_values: [u16; 3],
+    pub rank: u8,
+    pub max_level: u16,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemListTable {
+    pub meta: TableMeta,
+    pub records: Vec<ItemRecord>,
+}
+
+pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListTable, TableError> {
+    let spec = &profile.tables.item_list;
+    let cipher = CipherKind::from_name(&spec.cipher)?;
+    let checksum = ChecksumKind::from_name(&spec.checksum)?;
+    let dec = unwrap_table_container(
+        raw,
+        profile.table_container.header_len,
+        spec.record_size,
+        cipher,
+        checksum,
+        spec.checksum_start_k,
+    )?;
+    if dec.record_size < 440 {
+        return Err(TableError::InvalidRecordSize(dec.record_size));
+    }
+
+    let mut records = Vec::new();
+    for id in 0..dec.record_count {
+        let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
+        let name = decode_cp1252_cstr(&rec[0..64]);
+        let name_alt = decode_cp1252_cstr(&rec[64..128]);
+        if name.is_empty() && name_alt.is_empty() {
+            continue;
+        }
+        records.push(ItemRecord {
+            id,
+            name,
+            name_alt,
+            description: decode_cp1252_cstr(&rec[128..256]),
+            is_stackable: rd_u16(rec, 0x100),
+            item_type: rd_u16(rec, 0x102),
+            unk_0x104: rd_u32(rec, 0x104),
+            unk_0x108: rd_i32(rec, 0x108),
+            unk_0x10c: rd_u32(rec, 0x10C),
+            honor_cost: rd_u32(rec, 0x11C),
+            medal_cost: rd_u32(rec, 0x120),
+            buy_price: rd_u32(rec, 0x124),
+            sell_price: rd_u32(rec, 0x128),
+            class_mask: rd_u16(rec, 0x12C),
+            mesh_id_equip: rd_u16(rec, 0x12E),
+            mesh_id_variant: rd_u16(rec, 0x130),
+            unk_0x132: rd_u16(rec, 0x132),
+            unk_0x134: rd_u16(rec, 0x134),
+            unk_0x136: rd_u16(rec, 0x136),
+            texture_id: rd_u16(rec, 0x138),
+            unk_0x13a: rd_u16(rec, 0x13A),
+            unk_0x13c: rd_u16(rec, 0x13C),
+            unk_0x13e: rd_u16(rec, 0x13E),
+            icon_id: rd_u16(rec, 0x140),
+            max_stack: rd_u16(rec, 0x142),
+            min_level: rd_u16(rec, 0x14A),
+            patk: rd_u16(rec, 0x168),
+            pdef: rd_u16(rec, 0x16A),
+            matk: rd_u16(rec, 0x16C),
+            mdef: rd_u16(rec, 0x16E),
+            quality: rd_u16(rec, 0x186),
+            durability: rd_u16(rec, 0x196),
+            effects: [rd_u16(rec, 0x19C), rd_u16(rec, 0x19E), rd_u16(rec, 0x1A0)],
+            effect_values: [rd_u16(rec, 0x1A2), rd_u16(rec, 0x1A4), rd_u16(rec, 0x1A6)],
+            rank: rec[0x1AB],
+            max_level: rd_u16(rec, 0x1B0),
+        });
+    }
+
+    Ok(ItemListTable {
+        meta: TableMeta {
+            table: "item_list".into(),
+            total_slots: dec.record_count,
+            active_records: records.len(),
+            record_size: dec.record_size,
+            header_hex: encode_hex(&dec.header),
+            checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
+            checksum_ok: true,
+            roundtrip_ok: dec.roundtrip_ok,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 2. SkillData<N>.bin
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillRecord {
+    pub id: usize,
+    pub icon_id: u32,
+    pub required_level: u32,
+    pub max_level: u32,
+    pub level: u32,
+    pub unk_0x10: u32,
+    pub name: String,
+    pub name_alt: String,
+    pub learn_skill_point: i32,
+    pub learn_price: i32,
+    pub class_id: i32,
+    pub mp_cost: i32,
+    pub cooldown_ms: i32,
+    pub cast_time_ms: i32,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillDataTable {
+    pub meta: TableMeta,
+    pub records: Vec<SkillRecord>,
+}
+
+pub fn parse_skill_data(
+    raw: &[u8],
+    profile: &VersionProfile,
+) -> Result<SkillDataTable, TableError> {
+    let spec = &profile.tables.skill_data;
+    let cipher = CipherKind::from_name(&spec.cipher)?;
+    let checksum = ChecksumKind::from_name(&spec.checksum)?;
+    let dec = unwrap_table_container(
+        raw,
+        profile.table_container.header_len,
+        spec.record_size,
+        cipher,
+        checksum,
+        spec.checksum_start_k,
+    )?;
+    if dec.record_size < 684 {
+        return Err(TableError::InvalidRecordSize(dec.record_size));
+    }
+
+    let mut records = Vec::new();
+    for id in 0..dec.record_count {
+        let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
+        let name = decode_cp1252_cstr(&rec[20..84]);
+        let name_alt = decode_cp1252_cstr(&rec[84..148]);
+        if name.is_empty() && name_alt.is_empty() {
+            continue;
+        }
+        records.push(SkillRecord {
+            id,
+            icon_id: rd_u32(rec, 0),
+            required_level: rd_u32(rec, 4),
+            max_level: rd_u32(rec, 8),
+            level: rd_u32(rec, 12),
+            unk_0x10: rd_u32(rec, 16),
+            name,
+            name_alt,
+            learn_skill_point: rd_i32(rec, 148),
+            learn_price: rd_i32(rec, 152),
+            class_id: rd_i32(rec, 156),
+            mp_cost: rd_i32(rec, 172),
+            cooldown_ms: rd_i32(rec, 184),
+            cast_time_ms: rd_i32(rec, 320),
+            description: decode_cp1252_cstr(&rec[428..684]),
+        });
+    }
+
+    Ok(SkillDataTable {
+        meta: TableMeta {
+            table: "skill_data".into(),
+            total_slots: dec.record_count,
+            active_records: records.len(),
+            record_size: dec.record_size,
+            header_hex: encode_hex(&dec.header),
+            checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
+            checksum_ok: true,
+            roundtrip_ok: dec.roundtrip_ok,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 3. SL.bin
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SlRecord {
+    pub slot: usize,
+    pub group: usize,
+    pub slot_in_group: usize,
+    pub ip: String,
+    pub ip_bin: [u8; 4],
+    pub name: String,
+    pub flag: i32,
+    pub nation_id: i32,
+    pub is_pve: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SlTable {
+    pub meta: TableMeta,
+    pub records: Vec<SlRecord>,
+}
+
+pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableError> {
+    let spec = &profile.tables.sl;
+    let cipher = CipherKind::from_name(&spec.cipher)?;
+    let checksum = ChecksumKind::from_name(&spec.checksum)?;
+    let dec = unwrap_table_container(raw, 0, spec.record_size, cipher, checksum, 0)?;
+    if dec.record_size < 48 {
+        return Err(TableError::InvalidRecordSize(dec.record_size));
+    }
+    let name_len = dec.record_size - 48;
+
+    let mut records = Vec::new();
+    for slot in 0..dec.record_count {
+        let rec = &dec.plain_body[slot * dec.record_size..(slot + 1) * dec.record_size];
+        if rec.iter().all(|&b| b == 0) {
+            continue;
+        }
+        let ip = decode_cp1252_cstr(&rec[0..32]);
+        let ip_bin = [rec[32], rec[33], rec[34], rec[35]];
+        let name = decode_cp1252_cstr(&rec[36..36 + name_len]);
+        let tail_off = 36 + name_len;
+        records.push(SlRecord {
+            slot,
+            group: slot / 32,
+            slot_in_group: slot % 32,
+            ip,
+            ip_bin,
+            name,
+            flag: rd_i32(rec, tail_off),
+            nation_id: rd_i32(rec, tail_off + 4),
+            is_pve: rd_i32(rec, tail_off + 8),
+        });
+    }
+
+    Ok(SlTable {
+        meta: TableMeta {
+            table: "sl".into(),
+            total_slots: dec.record_count,
+            active_records: records.len(),
+            record_size: dec.record_size,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: dec.roundtrip_ok,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 4. Ani/BoneAniList.bin
+// ---------------------------------------------------------------------------
+
+pub const BONE_ANI_RECORD_SIZE: usize = 22_728;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BoneAniRecord {
+    pub index: usize,
+    pub skeleton_name: String,
+    pub bone_count: i32,
+    pub part_count: i32,
+    pub unk_0x88: i32,
+    pub part_counts_preview: [i32; 8],
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BoneAniListTable {
+    pub meta: TableMeta,
+    pub tail_bytes: usize,
+    pub records: Vec<BoneAniRecord>,
+}
+
+pub fn parse_bone_ani_list(
+    raw: &[u8],
+    profile: &VersionProfile,
+) -> Result<BoneAniListTable, TableError> {
+    let cap = profile.tables.bone_ani_list.skeleton_capacity;
+    let main_bytes = cap * BONE_ANI_RECORD_SIZE;
+    if raw.len() < main_bytes {
+        return Err(TableError::Truncated {
+            expected: main_bytes,
+            actual: raw.len(),
+        });
+    }
+    let tail_bytes = raw.len() - main_bytes;
+    let mut records = Vec::new();
+    for idx in 0..cap {
+        let rec = &raw[idx * BONE_ANI_RECORD_SIZE..(idx + 1) * BONE_ANI_RECORD_SIZE];
+        let skeleton_name = decode_cp1252_cstr(&rec[0..128]);
+        let bone_count = rd_i32(rec, 0x80);
+        if skeleton_name.is_empty() && bone_count == 0 {
+            continue;
+        }
+        let mut preview = [0i32; 8];
+        for (i, slot) in preview.iter_mut().enumerate() {
+            *slot = rd_i32(rec, 0x8C + i * 4);
+        }
+        records.push(BoneAniRecord {
+            index: idx,
+            skeleton_name,
+            bone_count,
+            part_count: rd_i32(rec, 0x84),
+            unk_0x88: rd_i32(rec, 0x88),
+            part_counts_preview: preview,
+        });
+    }
+
+    Ok(BoneAniListTable {
+        meta: TableMeta {
+            table: "bone_ani_list".into(),
+            total_slots: cap,
+            active_records: records.len(),
+            record_size: BONE_ANI_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        tail_bytes,
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 5. Ani/AniTable.bin
+// ---------------------------------------------------------------------------
+
+pub const ANI_TABLE_RECORD_SIZE: usize = 14;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AniTableEntry {
+    pub skeleton_index: usize,
+    pub slot_index: usize,
+    pub action_id: u16,
+    pub variant_id: u16,
+    pub flag: u8,
+    pub an2_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AniTable {
+    pub meta: TableMeta,
+    pub skeleton_capacity: usize,
+    pub slots_per_skeleton: usize,
+    pub records: Vec<AniTableEntry>,
+}
+
+pub fn parse_ani_table(raw: &[u8], profile: &VersionProfile) -> Result<AniTable, TableError> {
+    let skels = profile.tables.bone_ani_list.skeleton_capacity;
+    let slots = profile.tables.ani_table.slots;
+    let expected = skels * slots * ANI_TABLE_RECORD_SIZE;
+    if raw.len() != expected {
+        return Err(TableError::SizeMismatch {
+            body_len: raw.len(),
+            record_size: skels * ANI_TABLE_RECORD_SIZE,
+        });
+    }
+
+    let mut records = Vec::new();
+    for s in 0..skels {
+        for slot in 0..slots {
+            let off = (s * slots + slot) * ANI_TABLE_RECORD_SIZE;
+            let rec = &raw[off..off + ANI_TABLE_RECORD_SIZE];
+            let an2_name = decode_cp1252_cstr(&rec[5..14]);
+            if an2_name.is_empty() {
+                continue;
+            }
+            records.push(AniTableEntry {
+                skeleton_index: s,
+                slot_index: slot,
+                action_id: rd_u16(rec, 0),
+                variant_id: rd_u16(rec, 2),
+                flag: rec[4],
+                an2_name,
+            });
+        }
+    }
+
+    Ok(AniTable {
+        meta: TableMeta {
+            table: "ani_table".into(),
+            total_slots: skels * slots,
+            active_records: records.len(),
+            record_size: ANI_TABLE_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        skeleton_capacity: skels,
+        slots_per_skeleton: slots,
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 6. Ani/ValidIndex.bin
+// ---------------------------------------------------------------------------
+
+pub const VALID_INDEX_SLOTS_PER_SKELETON: usize = 256;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidIndexSkeleton {
+    pub skeleton_index: usize,
+    pub valid_indices: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidIndexTable {
+    pub meta: TableMeta,
+    pub records: Vec<ValidIndexSkeleton>,
+}
+
+pub fn parse_valid_index(
+    raw: &[u8],
+    profile: &VersionProfile,
+) -> Result<ValidIndexTable, TableError> {
+    let skels = profile.tables.bone_ani_list.skeleton_capacity;
+    let expected = skels * VALID_INDEX_SLOTS_PER_SKELETON * 4;
+    if raw.len() != expected {
+        return Err(TableError::SizeMismatch {
+            body_len: raw.len(),
+            record_size: VALID_INDEX_SLOTS_PER_SKELETON * 4,
+        });
+    }
+
+    let mut records = Vec::new();
+    for s in 0..skels {
+        let mut vals = Vec::new();
+        for i in 0..VALID_INDEX_SLOTS_PER_SKELETON {
+            let v = rd_i32(raw, (s * VALID_INDEX_SLOTS_PER_SKELETON + i) * 4);
+            if v != 0 {
+                vals.push(v);
+            }
+        }
+        if !vals.is_empty() {
+            records.push(ValidIndexSkeleton {
+                skeleton_index: s,
+                valid_indices: vals,
+            });
+        }
+    }
+
+    Ok(ValidIndexTable {
+        meta: TableMeta {
+            table: "valid_index".into(),
+            total_slots: skels * VALID_INDEX_SLOTS_PER_SKELETON,
+            active_records: records.len(),
+            record_size: 4,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 7 & 8. Objects/MeshList.bin & Objects/LODList.bin
+// ---------------------------------------------------------------------------
+
+pub const MESH_LIST_RECORD_SIZE: usize = 96;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MeshListEntry {
+    pub id: usize,
+    pub unk_0x00: u32,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MeshListTable {
+    pub meta: TableMeta,
+    pub records: Vec<MeshListEntry>,
+}
+
+pub fn parse_mesh_list(raw: &[u8], table_name: &str) -> Result<MeshListTable, TableError> {
+    if !raw.len().is_multiple_of(MESH_LIST_RECORD_SIZE) {
+        return Err(TableError::SizeMismatch {
+            body_len: raw.len(),
+            record_size: MESH_LIST_RECORD_SIZE,
+        });
+    }
+    let count = raw.len() / MESH_LIST_RECORD_SIZE;
+    let mut records = Vec::new();
+    for id in 0..count {
+        let rec = &raw[id * MESH_LIST_RECORD_SIZE..(id + 1) * MESH_LIST_RECORD_SIZE];
+        let path = decode_cp1252_cstr(&rec[4..68]);
+        if path.is_empty() {
+            continue;
+        }
+        records.push(MeshListEntry {
+            id,
+            unk_0x00: rd_u32(rec, 0),
+            path,
+        });
+    }
+
+    Ok(MeshListTable {
+        meta: TableMeta {
+            table: table_name.into(),
+            total_slots: count,
+            active_records: records.len(),
+            record_size: MESH_LIST_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 9. Texture/MeshTextureList.bin
+// ---------------------------------------------------------------------------
+
+pub const MESH_TEXTURE_LIST_RECORD_SIZE: usize = 260;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MeshTextureEntry {
+    pub id: usize,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MeshTextureListTable {
+    pub meta: TableMeta,
+    pub records: Vec<MeshTextureEntry>,
+}
+
+pub fn parse_mesh_texture_list(raw: &[u8]) -> Result<MeshTextureListTable, TableError> {
+    if !raw.len().is_multiple_of(MESH_TEXTURE_LIST_RECORD_SIZE) {
+        return Err(TableError::SizeMismatch {
+            body_len: raw.len(),
+            record_size: MESH_TEXTURE_LIST_RECORD_SIZE,
+        });
+    }
+    let count = raw.len() / MESH_TEXTURE_LIST_RECORD_SIZE;
+    let mut records = Vec::new();
+    for id in 0..count {
+        let rec =
+            &raw[id * MESH_TEXTURE_LIST_RECORD_SIZE..(id + 1) * MESH_TEXTURE_LIST_RECORD_SIZE];
+        let path = decode_cp1252_cstr(rec);
+        if path.is_empty() {
+            continue;
+        }
+        records.push(MeshTextureEntry { id, path });
+    }
+
+    Ok(MeshTextureListTable {
+        meta: TableMeta {
+            table: "mesh_texture_list".into(),
+            total_slots: count,
+            active_records: records.len(),
+            record_size: MESH_TEXTURE_LIST_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 10. UI/MobPos.bin
+// ---------------------------------------------------------------------------
+
+pub const MOB_POS_RECORD_SIZE: usize = 416;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Coord2D {
+    pub x: u32,
+    pub y: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MobPosRecord {
+    pub slot: usize,
+    pub mob_id: u32,
+    pub code: String,
+    pub positions: Vec<Coord2D>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MobPosTable {
+    pub meta: TableMeta,
+    pub records: Vec<MobPosRecord>,
+}
+
+pub fn parse_mob_pos(raw: &[u8]) -> Result<MobPosTable, TableError> {
+    if !raw.len().is_multiple_of(MOB_POS_RECORD_SIZE) {
+        return Err(TableError::SizeMismatch {
+            body_len: raw.len(),
+            record_size: MOB_POS_RECORD_SIZE,
+        });
+    }
+    let count = raw.len() / MOB_POS_RECORD_SIZE;
+    let mut records = Vec::new();
+    for slot in 0..count {
+        let rec = &raw[slot * MOB_POS_RECORD_SIZE..(slot + 1) * MOB_POS_RECORD_SIZE];
+        let mob_id = rd_u32(rec, 0);
+        let code = decode_cp1252_cstr(&rec[4..16]);
+        if mob_id == 0 && code.is_empty() {
+            continue;
+        }
+        let mut positions = Vec::new();
+        for p in 0..50 {
+            let x = rd_u32(rec, 16 + p * 8);
+            let y = rd_u32(rec, 20 + p * 8);
+            if x > 0 || y > 0 {
+                positions.push(Coord2D { x, y });
+            }
+        }
+        records.push(MobPosRecord {
+            slot,
+            mob_id,
+            code,
+            positions,
+        });
+    }
+
+    Ok(MobPosTable {
+        meta: TableMeta {
+            table: "mob_pos".into(),
+            total_slots: count,
+            active_records: records.len(),
+            record_size: MOB_POS_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 11. UI/npcpos.bin
+// ---------------------------------------------------------------------------
+
+pub const NPC_POS_RECORD_SIZE: usize = 12;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NpcPosRecord {
+    pub slot: usize,
+    pub npc_id: u32,
+    pub x: u32,
+    pub y: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NpcPosTable {
+    pub meta: TableMeta,
+    pub declared_count: u32,
+    pub records: Vec<NpcPosRecord>,
+}
+
+pub fn parse_npc_pos(raw: &[u8]) -> Result<NpcPosTable, TableError> {
+    if raw.len() < 4 {
+        return Err(TableError::Truncated {
+            expected: 4,
+            actual: raw.len(),
+        });
+    }
+    let declared_count = rd_u32(raw, 0);
+    let body = &raw[4..];
+    if !body.len().is_multiple_of(NPC_POS_RECORD_SIZE) {
+        return Err(TableError::SizeMismatch {
+            body_len: body.len(),
+            record_size: NPC_POS_RECORD_SIZE,
+        });
+    }
+    let total_slots = body.len() / NPC_POS_RECORD_SIZE;
+    let mut records = Vec::new();
+    for slot in 0..total_slots {
+        let rec = &body[slot * NPC_POS_RECORD_SIZE..(slot + 1) * NPC_POS_RECORD_SIZE];
+        let npc_id = rd_u32(rec, 0);
+        let x = rd_u32(rec, 4);
+        let y = rd_u32(rec, 8);
+        if npc_id == 0 && x == 0 && y == 0 {
+            continue;
+        }
+        records.push(NpcPosRecord { slot, npc_id, x, y });
+    }
+
+    Ok(NpcPosTable {
+        meta: TableMeta {
+            table: "npc_pos".into(),
+            total_slots,
+            active_records: records.len(),
+            record_size: NPC_POS_RECORD_SIZE,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        declared_count,
+        records,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 12. Effect/An2Info.bin
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct An2InfoRecord {
+    pub index: usize,
+    pub an2_path: String,
+    pub unk_0x40_preview: [i32; 4],
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct An2InfoTable {
+    pub meta: TableMeta,
+    pub records: Vec<An2InfoRecord>,
+}
+
+pub fn parse_an2_info(raw: &[u8]) -> Result<An2InfoTable, TableError> {
+    if raw.len() < 4 {
+        return Err(TableError::Truncated {
+            expected: 4,
+            actual: raw.len(),
+        });
+    }
+    let count = rd_u32(raw, 0) as usize;
+    let body = &raw[4..];
+    if count == 0 || !body.len().is_multiple_of(count) {
+        return Err(TableError::SizeMismatch {
+            body_len: body.len(),
+            record_size: count.max(1),
+        });
+    }
+    let record_size = body.len() / count;
+    if record_size < 80 {
+        return Err(TableError::InvalidRecordSize(record_size));
+    }
+
+    let mut records = Vec::with_capacity(count);
+    for index in 0..count {
+        let rec = &body[index * record_size..(index + 1) * record_size];
+        let an2_path = decode_cp1252_cstr(&rec[0..64]);
+        let unk_0x40_preview = [
+            rd_i32(rec, 64),
+            rd_i32(rec, 68),
+            rd_i32(rec, 72),
+            rd_i32(rec, 76),
+        ];
+        records.push(An2InfoRecord {
+            index,
+            an2_path,
+            unk_0x40_preview,
+        });
+    }
+
+    Ok(An2InfoTable {
+        meta: TableMeta {
+            table: "an2_info".into(),
+            total_slots: count,
+            active_records: records.len(),
+            record_size,
+            header_hex: String::new(),
+            checksum_hex: None,
+            checksum_ok: true,
+            roundtrip_ok: true,
+        },
+        records,
+    })
+}

@@ -1,0 +1,256 @@
+# Binary Data Tables (`.bin`)
+
+This document specifies the container framing, positional obfuscation ciphers, checksum algorithm, and per-table binary/JSON schemas for Aika Online static `.bin` data tables implemented in `aika-formats::table`.
+
+All paths below use generic `<client>/...` placeholders. Version-dependent parameters (`header_len`, `filename_suffix`, `record_size`, `cipher`, `checksum`, `checksum_start_k`, `skeleton_capacity`, `ani_table.slots`) are loaded from `profiles/*.toml` rather than hardcoded.
+
+---
+
+## 1. Container Layout `[CONFIRMED]`
+
+Obfuscated root tables (`ItemList<suffix>.bin`, `SkillData<suffix>.bin`) use the following container framing:
+
+| Offset | Size | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `header_len` (`0` or `12`) | `header` | `[CONFIRMED]` | Optional 12-byte plaintext header in newer profiles (bytes `0..2` carry a 2-letter ASCII tag observed in the profile, followed by 10 metadata bytes); absent (`0` bytes) in legacy profiles. |
+| `header_len` | `N * record_size` | `body` | `[CONFIRMED]` | Fixed-stride record array, obfuscated by the table's `cipher` (`record_size` and `cipher` come from the active profile). |
+| `header_len + N * record_size` | `0` or `4` | `checksum` | `[CONFIRMED]` | Optional little-endian `u32` plaintext checksum (`sum32`), present when `checksum = "sum32"`. |
+
+Size invariant verified on 100% of records:
+```text
+file_size == header_len + (record_count * record_size) + trailer_len
+```
+where `trailer_len = 4` for `sum32` and `0` for `none`.
+
+Unencrypted tables (`Ani/*`, `Objects/*`, `Texture/*`, `UI/*`, `Effect/An2Info.bin`) have `header_len = 0`, `cipher = "none"`, and `checksum = "none"`, except where noted (`UI/npcpos.bin` and `Effect/An2Info.bin` begin with a 4-byte `u32` record/entry count).
+
+---
+
+## 2. Positional Ciphers & Constants
+
+Algorithm identifiers are referenced by name from `profiles/*.toml` and implemented in `crates/aika-formats/src/table/cipher.rs`. Every cipher is bijective byte-for-byte (`encrypt(decrypt(x)) == x`).
+
+| Profile Identifier | Key Length | Decrypt Formula (byte index `i` from `0`) | Encrypt Formula | Status | Tables Observed |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `none` | — | `b` | `b` | `[CONFIRMED]` | `Ani/*`, `Objects/*`, `Texture/*`, `UI/MobPos.bin`, `UI/npcpos.bin`, `Effect/An2Info.bin` |
+| `bin_key_1` | 102 B | `(b - (i + K1[i % 102])) mod 256` | `(b + (i + K1[i % 102])) mod 256` | `[CONFIRMED]` | `ItemList*.bin`, `PI.bin`, `SetItem*.bin` |
+| `bin_key_2` | 107 B | `(b - (i + K2[i % 107])) mod 256` | `(b + (i + K2[i % 107])) mod 256` | `[CONFIRMED]` | `SkillData*.bin`, obfuscated UI tables |
+| `bin_key_3` | 75 B | `(b - (i * K3[i % 75])) mod 256` | `(b + (i * K3[i % 75])) mod 256` | `[HYPOTHESIS]` | `Env/CData.bin` (community spec; not yet golden-hashed) |
+| `mod5` | — | `(b - (i % 5)) mod 256` | `(b + (i % 5)) mod 256` | `[CONFIRMED]` | `SL.bin` |
+| `mn` | — | `(b - i) mod 256` | `(b + i) mod 256` | `[HYPOTHESIS]` | `MN*.bin` (community spec) |
+| `curse` | — | `!b` (bitwise NOT) | `!b` | `[HYPOTHESIS]` | `Curse.bin` (community spec) |
+
+### Key Constants
+
+- **`BIN_KEY_1` (102 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BE C6 C0 CC C5 DB 20 B8 ...` (exact 102-byte constant defined in `aika-formats::table::cipher::BIN_KEY_1`). Validated via exact `sum32` checksum match and clean CP1252 strings on `ItemList*.bin` across multiple client families.
+- **`BIN_KEY_2` (107 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `C0 CC B0 C5 20 C0 D0 C1 ...` (exact 107-byte constant defined in `aika-formats::table::cipher::BIN_KEY_2`). Validated via exact `sum32` checksum match and clean CP1252 strings on `SkillData*.bin` across multiple client families.
+- **`BIN_KEY_3` (75 bytes) `[HYPOTHESIS]`**: EUC-KR encoded byte sequence starting with `BF EC B8 AE B8 F0 B5 CE ...` (defined in `aika-formats::table::cipher::BIN_KEY_3`).
+
+### Plaintext Checksum (`sum32`) `[CONFIRMED]`
+
+Computed over the **decrypted** body (`plain_body`) of `N` records of length `R`, starting at byte offset `start_k` within each record:
+
+$$\text{sum32} = \left( \sum_{j=0}^{N-1} \sum_{k=\text{start\_k}}^{R-1} \left( j \cdot k + \text{plain}[j \cdot R + k] \right) \right) \bmod 2^{32}$$
+
+- `ItemList*.bin`: `checksum_start_k = 0` `[CONFIRMED]`
+- `SkillData*.bin`: `checksum_start_k = 0` `[CONFIRMED]`
+- `SetItem*.bin`: `checksum_start_k = 4` `[HYPOTHESIS]` (reserved for future table support)
+
+---
+
+## 3. Common JSON Export Envelope `[CONFIRMED]`
+
+Every table exported via `aika-convert table <name|file>` emits deterministic pretty-printed JSON with a top-level `meta` object and a `records` array (empty/inactive slots are omitted from `records` while their slot indices are preserved in `id`/`slot`/`index`):
+
+```json
+{
+  "meta": {
+    "table": "item_list",
+    "total_slots": 31000,
+    "active_records": 18921,
+    "record_size": 464,
+    "header_hex": "...",
+    "checksum_hex": "0x85C64CC6",
+    "checksum_ok": true,
+    "roundtrip_ok": true
+  },
+  "records": [ ... ]
+}
+```
+
+String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buffers.
+
+---
+
+## 4. Per-Table Schemas
+
+### 4.1 `ItemList<suffix>.bin` (`item_list`)
+- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 0`.
+- **Record size**: `464` B (modern profiles) or `448` B / `452` B (legacy profiles, configured in `profiles/*.toml`).
+- **Observed counts**: `31,000` slots (`18,921` active in `header12-suffix6-sl304`; `17,792` active in `header12-suffix11-sl72`).
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x000` | `char[64]` | `name` | `[CONFIRMED]` | Primary display name |
+| `0x040` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate name |
+| `0x080` | `char[128]` | `description` | `[CONFIRMED]` | Tooltip description |
+| `0x100` | `u16` | `is_stackable` | `[CONFIRMED]` | Stackability flag |
+| `0x102` | `u16` | `item_type` | `[CONFIRMED]` | Item category / equipment slot |
+| `0x104` | `u32` | `unk_0x104` | `[UNKNOWN]` | Unclassified item attribute |
+| `0x108` | `i32` | `unk_0x108` | `[UNKNOWN]` | Unclassified signed integer |
+| `0x10C` | `u32` | `unk_0x10c` | `[UNKNOWN]` | Unclassified item attribute |
+| `0x11C` | `u32` | `honor_cost` | `[HYPOTHESIS]` | Honor point purchase cost |
+| `0x120` | `u32` | `medal_cost` | `[HYPOTHESIS]` | Medal purchase cost |
+| `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price |
+| `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price |
+| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Allowed class bitmask |
+| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see §5) |
+| `0x130` | `u16` | `mesh_id_variant` | `[HYPOTHESIS]` | Equipment mesh model variant |
+| `0x132..0x136` | `3 x u16` | `unk_0x132`, `unk_0x134`, `unk_0x136` | `[UNKNOWN]` | Visual/attachment parameters |
+| `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | Visual texture variant index |
+| `0x13A..0x13E` | `3 x u16` | `unk_0x13a`, `unk_0x13c`, `unk_0x13e` | `[UNKNOWN]` | Visual/dye parameters |
+| `0x140` | `u16` | `icon_id` | `[CONFIRMED]` | Icon atlas index (`UI/ItemIcons*.jit`) |
+| `0x142` | `u16` | `max_stack` | `[CONFIRMED]` | Maximum stack count |
+| `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement |
+| `0x168..0x16E` | `4 x u16` | `patk`, `pdef`, `matk`, `mdef` | `[CONFIRMED]` | Physical/magical attack and defense |
+| `0x186` | `u16` | `quality` | `[HYPOTHESIS]` | Item grade/rarity |
+| `0x196` | `u16` | `durability` | `[CONFIRMED]` | Maximum durability |
+| `0x19C..0x1A6` | `2 x [u16; 3]` | `effects`, `effect_values` | `[CONFIRMED]` | Bonus effect IDs and magnitudes |
+| `0x1AB` | `u8` | `rank` | `[HYPOTHESIS]` | Item rank tier |
+| `0x1B0` | `u16` | `max_level` | `[CONFIRMED]` | Maximum level cap |
+
+---
+
+### 4.2 `Ani/BoneAniList.bin` (`bone_ani_list`)
+- **Container**: Raw (`cipher = "none"`, `checksum = "none"`).
+- **Record size**: `22,728` B per skeleton slot `[CONFIRMED]`.
+- **Capacity**: `skeleton_capacity` from profile (`260` in modern profiles, `160` in legacy profiles). Files may carry trailing bytes (`tail_bytes`, observed `8,840` B on `260`-slot clients) recorded in the JSON envelope.
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x000` | `char[128]` | `skeleton_name` | `[CONFIRMED]` | Skeleton identifier / prefix (e.g. player class or mob family) |
+| `0x080` | `i32` | `bone_count` | `[CONFIRMED]` | Number of bones in the skeleton |
+| `0x084` | `i32` | `part_count` | `[HYPOTHESIS]` | Number of attachable mesh part categories |
+| `0x088` | `i32` | `unk_0x88` | `[UNKNOWN]` | Unclassified skeleton header integer |
+| `0x08C` | `[i32; 8]` | `part_counts_preview` | `[HYPOTHESIS]` | First 8 per-part sub-counts (remaining bytes in the `22,728` B record store per-bone/part animation binding tables to be expanded in M3/M4) |
+
+---
+
+### 4.3 `Ani/AniTable.bin` (`ani_table`)
+- **Container**: Raw. Exact file size `skeleton_capacity * slots_per_skeleton * 14` `[CONFIRMED]`.
+- **Version difference**: `slots_per_skeleton` varies by profile (`1,740` in `header12-suffix6-sl304`, `1,520` in `header12-suffix11-sl72`).
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u16` | `action_id` | `[CONFIRMED]` | Animation action/state ID |
+| `0x02` | `u16` | `variant_id` | `[HYPOTHESIS]` | Sub-variant / weapon stance index |
+| `0x04` | `u8` | `flag` | `[HYPOTHESIS]` | Playback/loop flag |
+| `0x05` | `char[9]` | `an2_name` | `[CONFIRMED]` | Animation clip stem (without `.an2`, or `"0"` placeholder) |
+
+---
+
+### 4.4 `Ani/ValidIndex.bin` (`valid_index`)
+- **Container**: Raw. Exact file size `skeleton_capacity * 256 * 4` `[CONFIRMED]`.
+- **Layout**: `256` little-endian `i32` entries per skeleton; non-zero entries are exported per active skeleton (`records[].valid_indices`).
+
+---
+
+### 4.5 `Objects/MeshList.bin` (`mesh_list`) & `Objects/LODList.bin` (`lod_list`)
+- **Container**: Raw. Fixed `96`-byte records (`15,000` slots observed in both clients) `[CONFIRMED]`.
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u32` | `unk_0x00` | `[UNKNOWN]` | Flags / category integer |
+| `0x04` | `char[64]` | `path` | `[CONFIRMED]` | Relative path to static `.MS3` prop/effect mesh (trailing 28 bytes at `0x44..0x60` are padding/unused `[UNKNOWN]`) |
+
+---
+
+### 4.6 `Texture/MeshTextureList.bin` (`mesh_texture_list`)
+- **Container**: Raw. Fixed `260`-byte records (`7,000` slots observed in both clients) `[CONFIRMED]`.
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `char[260]` | `path` | `[CONFIRMED]` | Null-terminated relative path to `.jit` texture |
+
+---
+
+### 4.7 `SkillData<suffix>.bin` (`skill_data`)
+- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_2"`, `checksum = "sum32"`, `checksum_start_k = 0`.
+- **Record size**: `720` B (`12,000` slots observed in both clients) `[CONFIRMED]`.
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x000` | `u32` | `icon_id` | `[CONFIRMED]` | Skill icon atlas index |
+| `0x004` | `u32` | `required_level` | `[CONFIRMED]` | Character level required |
+| `0x008` | `u32` | `max_level` | `[CONFIRMED]` | Maximum skill rank |
+| `0x00C` | `u32` | `level` | `[CONFIRMED]` | Current skill rank |
+| `0x010` | `u32` | `unk_0x10` | `[UNKNOWN]` | Unclassified skill header field |
+| `0x014` | `char[64]` | `name` | `[CONFIRMED]` | Primary skill name |
+| `0x054` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate skill name |
+| `0x094` | `i32` | `learn_skill_point` | `[CONFIRMED]` | Skill points required |
+| `0x098` | `i32` | `learn_price` | `[CONFIRMED]` | Gold cost to learn |
+| `0x09C` | `i32` | `class_id` | `[CONFIRMED]` | Owning class ID |
+| `0x0AC` | `i32` | `mp_cost` | `[CONFIRMED]` | Mana cost |
+| `0x0B8` | `i32` | `cooldown_ms` | `[CONFIRMED]` | Cooldown duration (ms) |
+| `0x140` | `i32` | `cast_time_ms` | `[CONFIRMED]` | Cast time (ms) |
+| `0x1AC` | `char[256]` | `description` | `[CONFIRMED]` | Skill tooltip text |
+
+---
+
+### 4.8 `SL.bin` (`sl`)
+- **Container**: `header_len = 0`, `cipher = "mod5"`, `checksum = "none"` `[CONFIRMED]`.
+- **Record size (version-dependent)**: `304` B (`name` = 256 B) in `header12-suffix6-sl304` vs `72` B (`name` = 24 B) in `header12-suffix11-sl72` and legacy profiles (`224` slots = `7` groups x `32` channels).
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `char[32]` | `ip` | `[CONFIRMED]` | Server IP string |
+| `0x20` | `[u8; 4]` | `ip_bin` | `[CONFIRMED]` | Raw IPv4 octets |
+| `0x24` | `char[record_size - 48]` | `name` | `[CONFIRMED]` | Channel/server display name |
+| `record_size - 12` | `i32` | `flag` | `[HYPOTHESIS]` | Channel status/type flag |
+| `record_size - 8` | `i32` | `nation_id` | `[CONFIRMED]` | Nation identifier |
+| `record_size - 4` | `i32` | `is_pve` | `[CONFIRMED]` | PvE channel indicator |
+
+---
+
+### 4.9 `UI/MobPos.bin` (`mob_pos`)
+- **Container**: Raw. Fixed `416`-byte records (`4,096` slots observed in both clients) `[CONFIRMED]`.
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u32` | `mob_id` | `[CONFIRMED]` | Monster template ID |
+| `0x04` | `char[12]` | `code` | `[CONFIRMED]` | Map/zone code string |
+| `0x10` | `50 x (u32, u32)` | `positions` | `[CONFIRMED]` | Up to 50 `(x, y)` minimap spawn coordinates (non-zero pairs exported) |
+
+---
+
+### 4.10 `UI/npcpos.bin` (`npc_pos`)
+- **Container**: Raw. 4-byte `u32` `declared_count` header followed by fixed `12`-byte records (`2,048` slots observed in both clients) `[CONFIRMED]`.
+
+| Offset (in record) | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u32` | `npc_id` | `[CONFIRMED]` | NPC template ID |
+| `0x04` | `u32` | `x` | `[CONFIRMED]` | Map X coordinate |
+| `0x08` | `u32` | `y` | `[CONFIRMED]` | Map Y coordinate |
+
+---
+
+### 4.11 `Effect/An2Info.bin` (`an2_info`)
+- **Container**: Raw. 4-byte `u32` `count` header followed by `count` fixed-size records whose stride is self-describing: `record_size = (file_size - 4) / count` `[CONFIRMED]`.
+- **Version difference**: `record_size` is `3,520` B in `header12-suffix6-sl304` (`3,210` records) vs `2,920` B in `header12-suffix11-sl72` (`3,163` records).
+
+| Offset | Type | JSON Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `char[64]` | `an2_path` | `[CONFIRMED]` | Animation/effect `.an2` path or stem |
+| `0x40` | `[i32; 4]` | `unk_0x40_preview` | `[UNKNOWN]` | Preview of first 4 `i32` effect-trigger header values (remaining bytes store keyframe/VFX attachment slots to be expanded in M4/M6) |
+
+---
+
+## 5. Cross-Reference Semantics & Observed Orphans `[CONFIRMED]`
+
+Running `aika-convert table all --check-refs` validates five cross-reference relationships and reports orphans honestly rather than hiding them:
+
+1. **`ItemList.mesh_id_equip -> Objects/MeshList.bin`**: Only `16/110` (`header12-suffix6-sl304`) and `16/109` (`header12-suffix11-sl72`) IDs appear in `Objects/MeshList.bin`. **Reason**: `ItemList.mesh_id_equip` is a **character/equipment `.msh` part index** (resolved under `<client>/Mesh/` by skeleton + slot + mesh ID), whereas `Objects/MeshList.bin` indexes **static world/effect `.MS3` props**. The overlap on IDs `1..16` is coincidental slot numbering.
+2. **`ItemList.texture_id -> Texture/MeshTextureList.bin`**: `22/22` IDs fall within active `MeshTextureList` indices in both clients, though character equipment textures are likewise resolved by `<client>/Texture/` naming patterns (`<skel><part><mesh><tex>.jit`) rather than `MeshTextureList.bin`.
+3. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12-suffix6-sl304` and `2,761/3,079` (`318` missing) in `header12-suffix11-sl72` — legacy/removed `.MS3` prop paths remain registered in `MeshList.bin`.
+4. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12-suffix6-sl304` and `6,556/6,584` (`28` missing) in `header12-suffix11-sl72`.
+5. **`Ani/AniTable.bin -> <client>/Ani/*.an2` on disk**: `3,144/25,644` (`22,500` unresolved) in `header12-suffix6-sl304` and `3,104/25,558` (`22,454` unresolved) in `header12-suffix11-sl72`. Most unresolved entries are either `"0"` placeholder stems or clips packed inside `Ani/An2Chunk.bin` rather than loose `.an2` files.

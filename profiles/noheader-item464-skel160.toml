@@ -1,0 +1,80 @@
+# ---------- identity ----------
+id           = "noheader-item464-skel160"
+display_name = "Headerless / 464B-ItemList / 160-Skeleton"
+extends      = "base"
+status       = "hypothesis"
+notes        = "2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records."
+
+# ---------- detection (by signatures, never by folder name) ----------
+[detect]
+min_score = 7
+
+[[detect.signature]]
+kind   = "file_exists"
+path   = "Nation.bin"
+weight = 1
+
+[[detect.signature]]
+kind   = "magic_at"
+path   = "ItemList0.bin"
+offset = 0
+hex    = "BEC7C2CF"
+weight = 3
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "SkillData0.bin"
+equals = 8592004
+weight = 3
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "SL.bin"
+equals = 16128
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/BoneAniList.bin"
+equals = 3640600
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/AniTable.bin"
+equals = 2016000
+weight = 1
+
+# ---------- container / cipher ----------
+[table_container]
+header_len      = 0
+header_tag      = ""
+checksum        = "sum32"
+cipher          = "bin_key_1"
+filename_suffix = "0"
+
+# ---------- tables ----------
+[tables.item_list]
+file_glob   = "ItemList0.bin"
+record_size = 464
+status      = "hypothesis"
+
+[tables.skill_data]
+file_glob   = "SkillData0.bin"
+record_size = 716
+status      = "hypothesis"
+
+[tables.sl]
+file        = "SL.bin"
+record_size = 72
+status      = "hypothesis"
+
+[tables.bone_ani_list]
+file              = "Ani/BoneAniList.bin"
+skeleton_capacity = 160
+status            = "hypothesis"
+
+[tables.ani_table]
+file   = "Ani/AniTable.bin"
+slots  = 900
+status = "hypothesis"
