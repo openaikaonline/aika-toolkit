@@ -35,10 +35,10 @@ Algorithm identifiers are referenced by name from `profiles/*.toml` and implemen
 | `none` | — | `b` | `b` | `[CONFIRMED]` | `Ani/*`, `Objects/*`, `Texture/*`, `UI/MobPos.bin`, `UI/npcpos.bin`, `Effect/An2Info.bin` |
 | `bin_key_1` | 102 B | `(b - (i + K1[i % 102])) mod 256` | `(b + (i + K1[i % 102])) mod 256` | `[CONFIRMED]` | `ItemList*.bin`, `PI.bin`, `SetItem*.bin` |
 | `bin_key_2` | 107 B | `(b - (i + K2[i % 107])) mod 256` | `(b + (i + K2[i % 107])) mod 256` | `[CONFIRMED]` | `SkillData*.bin`, obfuscated UI tables |
-| `bin_key_3` | 75 B | `(b - (i * K3[i % 75])) mod 256` | `(b + (i * K3[i % 75])) mod 256` | `[HYPOTHESIS]` | `Env/CData.bin` (community spec; not yet golden-hashed) |
+| `bin_key_3` | 75 B | `(b - (i * K3[i % 75])) mod 256` | `(b + (i * K3[i % 75])) mod 256` | `[CONFIRMED]` | `Env/CData.bin` (4 × `6,400` B blocks with region-selected key) |
 | `mod5` | — | `(b - (i % 5)) mod 256` | `(b + (i % 5)) mod 256` | `[CONFIRMED]` | `SL.bin` |
-| `mn` | — | `(b - i) mod 256` | `(b + i) mod 256` | `[HYPOTHESIS]` | `MN*.bin` (community spec) |
-| `curse` | — | `!b` (bitwise NOT) | `!b` | `[HYPOTHESIS]` | `Curse.bin` (community spec) |
+| `mn` | — | `(b - i) mod 256` | `(b + i) mod 256` | `[CONFIRMED]` | `UI/MN.bin` |
+| `curse` | — | `!b` (bitwise NOT) | `!b` | `[CONFIRMED]` | `UI/curse.bin` |
 
 ### Key Constants
 
@@ -52,9 +52,9 @@ Computed over the **decrypted** body (`plain_body`) of `N` records of length `R`
 
 $$\text{sum32} = \left( \sum_{j=0}^{N-1} \sum_{k=\text{start\_k}}^{R-1} \left( j \cdot k + \text{plain}[j \cdot R + k] \right) \right) \bmod 2^{32}$$
 
-- `ItemList*.bin`: `checksum_start_k = 0` `[CONFIRMED]`
-- `SkillData*.bin`: `checksum_start_k = 0` `[CONFIRMED]`
-- `SetItem*.bin`: `checksum_start_k = 4` `[HYPOTHESIS]` (reserved for future table support)
+- `ItemList*.bin`: `checksum_start_k = 192` (`0xC0`) `[CONFIRMED]`
+- `SkillData*.bin`: `checksum_start_k = 72` (`0x48`) `[CONFIRMED]`
+- `UI/SetItem.bin`: `checksum_start_k = 64` (`0x40`) `[CONFIRMED]` (`0` B header, `1,024 × 216` B records, `bin_key_1`)
 
 ---
 

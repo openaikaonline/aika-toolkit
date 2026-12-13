@@ -26,9 +26,9 @@ file_size == 76 + num_frames * animated_bone_count * key_size
 ```
 where `key_size = 28` for `version == 2` and `40` for `version == 3`.
 
-### Playback Frame Rate (`30.0` FPS `[HYPOTHESIS]`)
+### Playback Frame Rate (`30.0` FPS default, runtime-driven `[CONFIRMED]`)
 
-The `.an2` binary format stores only integer frame counts (`num_frames`) and no explicit FPS or duration field. Across all `3,247` loose `.an2` files in `header12_suffix6_sl304`, the `num_frames` histogram peaks sharply at `30` (`364` clips) and `15` (`329` clips), followed by `20` (`272`), `25` (`234`), `10` (`210`), `40` (`152`), `35` (`133`), `45` (`118`), and `50` (`96`) — exact 3ds Max NTSC 30 FPS multiples (`idle = 30f -> 1.00 s`, `walk = 20f -> 0.67 s`, `run = 15-18f -> 0.50-0.60 s`, `attack = 15-17f -> 0.50-0.57 s`). `aika-convert` defaults to `30.0` FPS and exposes `--fps <RATE>` on `animation` and `character --animations`.
+The `.an2` binary format stores only integer frame counts (`num_frames`) and no explicit FPS or duration field. At runtime, the client advances animations via `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per entity/action or via `BoneAniList + 0x4AC`) and `keyframe = sub_frame / subframe_div` (typically `4`, `8`, or `16` interpolated sub-steps per keyframe; typical `8..9 ms × 4` yields ~28–31 FPS). Across all `3,247` loose `.an2` files in `header12_suffix6_sl304`, the `num_frames` histogram peaks sharply at `30` (`364` clips) and `15` (`329` clips), followed by `20` (`272`), `25` (`234`), `10` (`210`), `40` (`152`), `35` (`133`), `45` (`118`), and `50` (`96`) — exact 3ds Max NTSC 30 FPS multiples. `aika-convert` defaults to `30.0` FPS and exposes `--fps <RATE>` on `animation` and `character --animations`.
 
 ---
 
@@ -67,11 +67,12 @@ Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose
 | :--- | ---: | :--- | :--- | :--- |
 | `0x0000` | `4` B | `bone_count` | `[CONFIRMED]` | Animated bone count (`0` for empty slots). |
 | `0x0004` | `1,024` B | `frames[256]` | `[CONFIRMED]` | Per-clip frame count (`0` for unused clip slots). |
-| `0x0404` | `21,504` B | `unk_0x0404` | `[UNKNOWN]` | Per-clip event counts, trigger frames, and metadata arrays. |
+| `0x0404` | `1,024` B | `event_counts[256]` | `[CONFIRMED]` | Per-clip active event count (`256 × u32`). |
+| `0x0804` | `16,384` B | `events[256][8]` | `[CONFIRMED]` | Per-clip event arrays (`256 × 8` padded 8-byte `{u32 frame, u8 flags, pad[3]}`). |
+| `0x4804` | `4,096` B | `trail_windows[256][4]` | `[CONFIRMED]` | Per-clip weapon-trail windows (`256 × 4 × 4` B). |
 | `0x5804` (`22,532`) | `4` B | `trans_bytes` | `[CONFIRMED]` | Byte size of split-stream translations (`bone_count * sum(frames) * 12`). |
 | `0x5808` (`22,536`) | `4` B | `scale_bytes` | `[CONFIRMED]` | Byte size of split-stream scales (`0` for v2 skeletons; equals `trans_bytes` for v3 skeletons). |
-| `0x580C` (`22,540`) | `4` B | `unk_0x580C` | `[UNKNOWN]` | `0` for v2 slots; `0x3F800000` (`1.0f`) observed in v3 slots. |
-| `0x5810` (`22,544`) | `payload` | `keyframe_streams` | `[CONFIRMED]` | `trans_bytes + (trans_bytes / 12) * 16 + scale_bytes` bytes (split-stream translations, quaternions, and optional scales). |
+| `0x580C` (`22,540`) | `payload` | `keyframe_streams` | `[CONFIRMED]` | Ordered streams: optional `scale_stream` (`scale_bytes` when v3), `trans_stream` (`trans_bytes`), `rot_bytes: u32` (`4` B), and `rot_stream` (`rot_bytes = (trans_bytes / 12) * 16`). |
 
 ---
 

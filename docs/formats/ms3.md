@@ -16,7 +16,7 @@ All fields below were validated byte-for-byte against `2,879` `.MS3` files in `h
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
 | `0x14` | `u32` | `mesh_count` | `[CONFIRMED]` | Number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). |
-| `0x18` | `u32` | `vertex_flags` | `[CONFIRMED]` | Vertex layout selector: `0x0`, `0x1`, or `0x10000` (see Â§3). |
+| `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, or `0x10000` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
 
 ---
 

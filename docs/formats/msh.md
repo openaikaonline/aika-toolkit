@@ -13,8 +13,8 @@ Validated byte-for-byte against **100%** of `.msh` files in both official client
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | Always `2` (`profile.formats.msh.version`). |
-| `0x04` | `u32` | `unk_0x04` | `[CONFIRMED]` | Exporter rig-metadata integer: across `100%` of all `11,888` `.msh` files (`0` exceptions), stores `0` (`5,390` in Client A), `0xFFFFFFFF` (`413`), or an exact copy of `skeleton_bone_count` (`134`). |
-| `0x08` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Total bone count of the owning skeleton (or expected bone slots). |
+| `0x04` | `u32` | `unk_0x04` | `[CONFIRMED]` | Unused exporter rig-metadata integer (read and discarded by the client): across `100%` of all `11,888` `.msh` files (`0` exceptions), stores `0` (`5,390` in Client A), `0xFFFFFFFF` (`413`), or an exact copy of `skeleton_bone_count` (`134`). |
+| `0x08` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Skeleton node / part slot index: validated `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`, so base slot `0` equals `bone_count`). |
 | `0x0C` | `u32` | `fvf` | `[CONFIRMED]` | Direct3D 9 FVF bitmask: `0x1116`, `0x1118`, `0x111A`, or `0x111C`. |
 | `0x10` | `u32` | `vertex_stride` | `[CONFIRMED]` | Vertex stride in bytes: `36`, `40`, `44`, or `48`. |
 | `0x14` | `u32` | `num_influences` | `[CONFIRMED]` | Bone influences per vertex: `1`, `2`, `3`, or `4`. |
@@ -59,4 +59,6 @@ All four FVF variants combine `D3DFVF_XYZB1..4 | D3DFVF_LASTBETA_UBYTE4 | D3DFVF
 ## 4. Index Buffer & Trailing Flags
 
 - **`indices` (`index_count x 2` bytes) `[CONFIRMED]`**: `u16` triangle list indices (`0..vertex_count`).
-- **`trailing_flags` (`u16` = `[t0, t1]` LE, last 2 bytes) `[HYPOTHESIS]`**: Per-mesh render/material flags (`t0 ∈ {0, 1, 2}`: `t0 = 1` in `873` files on hair/capes/cloth/wings, `t0 = 2` on `MT05010101.msh`; `t1 ∈ {0, 1, 2, 3, 5, 10}`: `t1 = 5` exclusively on effects/foliage `EF07*`/`FL14*`/`TR14*`, `t1 = 1/2/3` on armor/mobs/Prans). Exact shader/blend mapping remains `[HYPOTHESIS]`.
+- **`trailing_flags` (`u16` = `[t0, t1]` LE, last 2 bytes) `[CONFIRMED]`**:
+  - `t0` (byte 0): **`double_sided`** — `0` uses backface culling (`D3DCULL_CCW`), non-zero disables culling (`D3DCULL_NONE`) for the draw call (`t0 = 1` in `873` files on hair/capes/cloth/wings; `t0 = 2` on `MT05010101.msh`).
+  - `t1` (byte 1): **`render_blend_mode`** — `0` = opaque/default, `1`/`10` = alpha-test + alpha-blend (`SRCALPHA`/`INVSRCALPHA`), `3` = translucent fade blend, `5` = additive (`DESTBLEND = ONE`, used on `EF07*`/`FL14*`/`TR14*`).

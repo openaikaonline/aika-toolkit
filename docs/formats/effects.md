@@ -14,7 +14,7 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 |---|---:|---|---|---|
 | `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `mesh_id @0x00`, `texture_id @0x04`, `blend_mode @0x10` `[HYPOTHESIS]`, `duration_fps @0x2C`, `uv_scroll @0x30..0x34` `[HYPOTHESIS]`, remaining tail `[UNKNOWN]`. |
 | `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `texture_id @0x00`, `blend_mode @0x08` `[HYPOTHESIS]`, `duration_fps @0x1C`, `size_xyz @0x24..0x2C` `[CONFIRMED]`, remaining tail `[UNKNOWN]`. |
-| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `src_blend @0x4C`, `dst_blend @0x50`, `emit_rate @0x54`, `life_min_ms @0x58`, `life_max_ms @0x5C`, `duration_ms @0x60`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
+| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `keyframe_count @0x4C`, `track_count @0x50`, `cull_distance @0x54`, `3 × f32 @0x58..0x64`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
 | `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | Skill-to-effect ID link table (`u16[8] effect_ids @0x10`; **`3,863 / 3,997` (`96.6%`)** resolve to active Mesh/Bill/Part effect IDs). |
 | `DecalEffect.bin` | `224` B | `400` / `400` | audited | `[CONFIRMED]` | Ground decal effects. |
 | `TailEffect.bin` | `466` B | `300` / `300` | audited | `[CONFIRMED]` | Weapon/projectile ribbon trails. |
@@ -31,12 +31,12 @@ Every `6,820`-byte record consists of a `100`-byte emitter header followed by `1
 | `0x0008` | 4 | `u32` | `sub_tex_or_shape` | `[HYPOTHESIS]` | `1` in `97.2%` of active records (`3,161 / 3,253`); sprite-sheet count or emitter shape. |
 | `0x0014` | 4 | `u32` | `blend_flags_0x14` | `[HYPOTHESIS]` | Packed flags/blend word (`0x00010000`, `0x00030000`). |
 | `0x0020` | 32 | `[f32; 8]` | `emitter_params` | `[HYPOTHESIS]` | Emitter angles (`-3.14..6.28` rad), radii, and speeds (`0.01..300`). |
-| `0x004C` | 4 | `u32` | `src_blend` | `[CONFIRMED]` | Direct3D 9 `D3DBLEND` (`5` = `SRCALPHA`, `3` = `SRCCOLOR`, `4` = `INVSRCCOLOR`, `6` = `INVSRCALPHA`). |
-| `0x0050` | 4 | `u32` | `dst_blend` | `[CONFIRMED]` | Direct3D 9 `D3DBLEND` (`2` = `ONE` additive, `6` = `INVSRCALPHA`, etc.). |
-| `0x0054` | 4 | `f32` | `emit_rate` | `[HYPOTHESIS]` | Emission rate / scale (`-50..500`, median `50.0`). |
-| `0x0058` | 4 | `u32` | `life_min_ms` | `[CONFIRMED]` | Minimum particle lifetime in ms (median `800..1,000`). |
-| `0x005C` | 4 | `u32` | `life_max_ms` | `[CONFIRMED]` | Maximum particle lifetime in ms (median `1,000..1,200`). |
-| `0x0060` | 4 | `u32` | `duration_ms` | `[CONFIRMED]` | Emitter duration in ms (median `800..1,000`). |
+| `0x004C` | 4 | `u32` | `keyframe_count` | `[CONFIRMED]` | Active keyframe count per track (`3..=8` observed across all active records). |
+| `0x0050` | 4 | `u32` | `track_count` | `[CONFIRMED]` | Active sub-emitter track count (`1..=15` observed across all active records). |
+| `0x0054` | 4 | `f32` | `cull_distance` | `[CONFIRMED]` | Camera visibility cull radius in world units (`-50..500`, median `50.0`). |
+| `0x0058` | 4 | `f32` | `unk_0x58` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
+| `0x005C` | 4 | `f32` | `unk_0x5c` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
+| `0x0060` | 4 | `f32` | `unk_0x60` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
 | `0x0064` | 480 | `[[f32; 8]; 15]` | `key_times` (block 0) | `[CONFIRMED]` | Normalized lifetime timestamps in `[0.0, 1.0]` (medians `0.25, 0.5, 0.75, 1.0`). |
 | `0x0244` | 480 | `[[u32; 8]; 15]` | `key_colors` (block 1) | `[CONFIRMED]` | `D3DCOLOR` ARGB keyframe colors (`0xFFFFFFFF`, `0xAAFFFFFF`, `0x00FFFFFF`). |
 | `0x0424` | 1,440 | `3 × 480 B` | `pos_xyz` (blocks 2..4) | `[HYPOTHESIS]` | Position / velocity `[x, y, z]` curves (`-59..+125`). |

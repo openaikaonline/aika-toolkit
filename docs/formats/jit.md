@@ -44,7 +44,7 @@ Offset  Size     Type      Field
     - `c0_raw <= c1_raw`: 3-color + 1-bit alpha mode (`c0`, `c1`, `(c0 + c1)/2`, `RGBA(0, 0, 0, 0)`).
   - **BC2 (`JT33`)**: 8 B explicit 4-bit alpha (`a8 = (a4 << 4) | a4`) + 8 B 4-color RGB block.
   - **BC3 (`JT35`)**: 2 B (`a0`, `a1`) + 6 B (16 x 3-bit indices LE) using 8-level (`a0 > a1`, divisor 7) or 6-level + `0`/`255` (`a0 <= a1`, divisor 5) interpolation + 8 B 4-color RGB block.
-- **`JT31` vs `JT41` `[HYPOTHESIS: loader-analysis]`**: identical BC1 payloads (`JT41` appears on `<client>/UI/1024load.jit`, `1600load.jit`, `1920load.jit`).
+- **`JT31` vs `JT41` `[CONFIRMED]`**: identical BC1 payloads; `JT41` requests non-power-of-two single-mip texture loading with a black color key (used on `<client>/UI/1024load.jit`, `1600load.jit`, `1920load.jit` so loading screens are not resized to power-of-two dimensions).
 
 ### 2.2 TGA Variant (`JT20`) `[CONFIRMED]`
 

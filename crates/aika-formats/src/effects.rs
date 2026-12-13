@@ -113,18 +113,18 @@ pub struct ParticleEffectRecord {
     pub blend_flags_0x14: u32,
     /// Emitter geometry/angle/velocity parameters (`0x20..0x40`, `8 x f32`) `[HYPOTHESIS]`.
     pub emitter_params: [f32; 8],
-    /// D3D9 source blend mode (`D3DBLEND`, e.g. `5` = `SRCALPHA`) at `0x4C` `[CONFIRMED]`.
-    pub src_blend: u32,
-    /// D3D9 destination blend mode (`D3DBLEND`, e.g. `2` = `ONE`) at `0x50` `[CONFIRMED]`.
-    pub dst_blend: u32,
-    /// Particle emission rate / scale (`f32` at `0x54`) `[HYPOTHESIS]`.
-    pub emit_rate: f32,
-    /// Minimum particle lifetime in milliseconds (`0x58`) `[CONFIRMED]`.
-    pub life_min_ms: u32,
-    /// Maximum particle lifetime in milliseconds (`0x5C`) `[CONFIRMED]`.
-    pub life_max_ms: u32,
-    /// Emitter duration in milliseconds (`0x60`) `[CONFIRMED]`.
-    pub duration_ms: u32,
+    /// Active keyframe count per track (`0x4C`, `3..=8` observed) `[CONFIRMED]`.
+    pub keyframe_count: u32,
+    /// Active sub-emitter track count (`0x50`, `1..=15` observed) `[CONFIRMED]`.
+    pub track_count: u32,
+    /// Camera visibility cull distance in world units (`f32` at `0x54`) `[CONFIRMED]`.
+    pub cull_distance: f32,
+    /// Trailing float parameter at `0x58` `[UNKNOWN]`.
+    pub unk_0x58: f32,
+    /// Trailing float parameter at `0x5C` `[UNKNOWN]`.
+    pub unk_0x5c: f32,
+    /// Trailing float parameter at `0x60` `[UNKNOWN]`.
+    pub unk_0x60: f32,
     /// Active keyframe tracks decoded from the `14 x 480 B` curve blocks (`0x0064..0x1AA4`).
     pub tracks: Vec<ParticleTrack>,
 }
@@ -348,12 +348,12 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
             sub_tex_or_shape: read_u32_le(rec, 0x08),
             blend_flags_0x14: read_u32_le(rec, 0x14),
             emitter_params,
-            src_blend: read_u32_le(rec, 0x4C),
-            dst_blend: read_u32_le(rec, 0x50),
-            emit_rate: read_f32_le(rec, 0x54),
-            life_min_ms: read_u32_le(rec, 0x58),
-            life_max_ms: read_u32_le(rec, 0x5C),
-            duration_ms: read_u32_le(rec, 0x60),
+            keyframe_count: read_u32_le(rec, 0x4C),
+            track_count: read_u32_le(rec, 0x50),
+            cull_distance: read_f32_le(rec, 0x54),
+            unk_0x58: read_f32_le(rec, 0x58),
+            unk_0x5c: read_f32_le(rec, 0x5C),
+            unk_0x60: read_f32_le(rec, 0x60),
             tracks,
         });
     }
@@ -450,9 +450,9 @@ mod tests {
         pe[0x4C..0x50].copy_from_slice(&5u32.to_le_bytes());
         pe[0x50..0x54].copy_from_slice(&2u32.to_le_bytes());
         pe[0x54..0x58].copy_from_slice(&50.0f32.to_le_bytes());
-        pe[0x58..0x5C].copy_from_slice(&800u32.to_le_bytes());
-        pe[0x5C..0x60].copy_from_slice(&1200u32.to_le_bytes());
-        pe[0x60..0x64].copy_from_slice(&1000u32.to_le_bytes());
+        pe[0x58..0x5C].copy_from_slice(&0.0f32.to_le_bytes());
+        pe[0x5C..0x60].copy_from_slice(&0.0f32.to_le_bytes());
+        pe[0x60..0x64].copy_from_slice(&1.0f32.to_le_bytes());
         // Track 0, key 1: time=0.25 (block 0), color=0xFFFFFFFF (block 1), size_x=1.5 (block 5)
         pe[100 + 4..100 + 8].copy_from_slice(&0.25f32.to_le_bytes());
         pe[100 + 480 + 4..100 + 480 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
@@ -461,8 +461,12 @@ mod tests {
         assert_eq!(parsed_pe.len(), 1);
         assert_eq!(parsed_pe[0].mesh_id, -1);
         assert_eq!(parsed_pe[0].texture_id, 40);
-        assert_eq!((parsed_pe[0].src_blend, parsed_pe[0].dst_blend), (5, 2));
-        assert_eq!(parsed_pe[0].duration_ms, 1000);
+        assert_eq!(
+            (parsed_pe[0].keyframe_count, parsed_pe[0].track_count),
+            (5, 2)
+        );
+        assert!((parsed_pe[0].cull_distance - 50.0).abs() < 1e-6);
+        assert!((parsed_pe[0].unk_0x60 - 1.0).abs() < 1e-6);
         assert_eq!(parsed_pe[0].tracks.len(), 1);
         assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 1);
         assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);

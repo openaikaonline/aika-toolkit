@@ -59,7 +59,7 @@ Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader,
 - `256 × 256` little-endian `u16` bitmasks (`1.0 × 1.0` world unit per cell).
 - World consolidated file: `Env/AttributeS01.dat` (`33,554,432` B = `4096 × 4096 × u16`), identical to `169 / 177` sector `.att` files (`8` sectors have localized patch differences).
 - Client B contains one `0`-byte empty `z01.att` file, which is skipped with a warning during audits.
-- Bits `9 (0x0200)`, `13 (0x2000)`, `14 (0x4000)`, and `15 (0x8000)` are **never set** (`0` cells across `23.07M` cells in both official clients) `[CONFIRMED]`.
+- Bits `9 (0x0200)`, `13 (0x2000)`, `14 (0x4000)`, and `15 (0x8000)` are **never set** (`0` cells across `23.07M` cells in both official clients) `[CONFIRMED]`. Bit `9 (0x0200)` is a **runtime-only dynamic occupancy/gate flag** toggled in memory and checked during pathfinding.
 
 | Bit | Mask | Constant (`att_flags`) | Cells (Client A) | Sectors | Status | Evidence (`npcpos`, `MobPos`, `NaviMeshData.nvi`, `.hgt`, `z*.dat`) |
 |---:|---|---|---:|---:|---|---|
@@ -67,9 +67,9 @@ Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader,
 | `1` | `0x0002` | `NO_PVP_OR_CASTLE` | 182,684 (1.6%) | 14 | `[HYPOTHESIS]` | Restricted / no-PvP zone: covers `z010100` (prison, `JailF0001.MS3`), `z010608` (Basilan), `z011515` (castle), and 3 dock/castle hubs (`45` NPCs). |
 | `2` | `0x0004` | `TOWN_SAFE_ZONE` | 263,392 (2.3%) | 8 | `[CONFIRMED]` | **Major town safe zone**: `163 / 505` NPCs (`32.3%`); covers all 4 main towns (`z011302`, `z010608`, `z010314`, `z010614`). |
 | `3` | `0x0008` | `BATTLE_SUBZONE` | 23,368 (0.2%) | 3 | `[HYPOTHESIS]` | Combat / arena sub-area (`z010413` central battlefield with `37` mobs / `0` NPCs; `z011110`/`z011210` aqueduct). |
-| `4` | `0x0010` | `DUNGEON_OR_INDOOR` | 408,402 (3.5%) | 13 | `[HYPOTHESIS]` | Dungeon / interior sectors (`z011110`, `z011212`, `z011314`, etc.): `99.1%` `hgt >= 0`, `95.8%` NavMesh coverage (`99.5%` when `bit 0 == 0`). |
+| `4` | `0x0010` | `DUNGEON_OR_INDOOR` | 408,402 (3.5%) | 13 | `[CONFIRMED]` | **Sheltered / indoor no-weather zone**: weather particle rendering is skipped when set; covers dungeon/interior sectors (`z011110`, `z011212`, `z011314`, `99.1%` `hgt >= 0`, `95.8%` NavMesh coverage). |
 | `5` | `0x0020` | `REGION_FLAG_A` | 4,349,141 (37.5%) | 68 (60 full) | `[HYPOTHESIS]` | Sector-wide southern/eastern PvP & dungeon continent flag (`Y = 05..15`). |
-| `6` | `0x0040` | `SECONDARY_BLOCKED` | 147,356 (1.3%) | 20 | `[HYPOTHESIS]` | Secondary cliff/border block (`99.6%` also have `BLOCKED` set; `0` NPCs, `0` mobs). |
+| `6` | `0x0040` | `SECONDARY_BLOCKED` | 147,356 (1.3%) | 20 | `[CONFIRMED]` | **Secondary pathfinding block**: tested alongside `BLOCKED` (`(att & 0x41) == 0`) during movement/pathfinding (`99.6%` also have `BLOCKED` set; `0` NPCs, `0` mobs). |
 | `7` | `0x0080` | `SPECIAL_TERRAIN_ZONE` | 63,679 (0.5%) | 10 | `[HYPOTHESIS]` | Contiguous forest/swamp terrain patches (`z010608..z010808`, `kahlN*`, `EFPartFirefly01.MS3`; `8` NPCs, `64` mobs). |
 | `8` | `0x0100` | `REGION_FLAG_B` | 2,775,193 (23.9%) | 44 (36 full) | `[HYPOTHESIS]` | Sector-wide nation-war / instance flag (paired with `REGION_FLAG_A` in `Y = 05..15`, plus `z010100`). |
 | `10` | `0x0400` | `SUBMERGED_BASIN` | 103,500 (0.9%) | 6 | `[HYPOTHESIS]` | Submerged basin (`97.3%` `hgt < 0`, `1.6%` NavMesh, `0` NPCs, `154` mobs); appears in two twin 3-sector maps (`z011002..` and `z010709..`, `giovN*`) with identical cell counts (`38,817`, `11,064`, `1,869`). |
