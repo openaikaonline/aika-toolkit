@@ -1,30 +1,38 @@
 //! Conversion pipelines from `aika-formats` / `aika-ir` into open formats
 //! (PNG, glTF 2.0, JSON) written under `out/`.
 
+pub mod character;
 pub mod glb;
 pub mod meshes;
 pub mod render;
 pub mod tables;
 
+pub use aika_formats::bon::{parse_bon, BonEntry, BonError, BonFile};
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
 pub use aika_formats::ms3::{
     parse_ms3, parse_ms3_with_profile, Ms3Error, Ms3File, Ms3VertexFormat,
 };
+pub use aika_formats::msh::{parse_msh, parse_msh_with_profile, MshError, MshFile, MshFvf};
 pub use aika_formats::table::TableError;
 pub use aika_formats::AssetProbe;
 pub use aika_ir::{
-    AlphaModeIr, AnimationIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr, StaticMeshIr,
-    TextureIr,
+    AlphaModeIr, AnimationIr, BoneIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr,
+    SkinnedCharacterIr, SkinnedPrimitiveIr, StaticMeshIr, TextureIr,
 };
 pub use aika_profile::{
     ClientConfig, DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile,
 };
-pub use glb::{write_static_mesh_glb, GlbError};
+pub use character::{
+    assemble_skinned_character, audit_client_bon_and_msh, default_test_pose_rotations,
+    evaluate_skinned_pose, load_character_from_target, measure_bind_pose_error,
+    measure_edge_stretch_ratio, resolve_bon_path, ClientSkinAuditReport, SkinnedPartInput,
+};
+pub use glb::{write_skinned_character_glb, write_static_mesh_glb, GlbError};
 pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
     resolve_mesh_target, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
-pub use render::build_mesh_contact_sheet;
+pub use render::{build_character_contact_sheet, build_mesh_contact_sheet};
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
 
 use aika_profile::is_skipped_dir_name;
@@ -85,6 +93,20 @@ pub enum ConvertError {
         path: PathBuf,
         #[source]
         source: GlbError,
+    },
+
+    #[error("failed to parse .bon skeleton {path}: {source}")]
+    Bon {
+        path: PathBuf,
+        #[source]
+        source: BonError,
+    },
+
+    #[error("failed to parse .msh skinned mesh {path}: {source}")]
+    Msh {
+        path: PathBuf,
+        #[source]
+        source: MshError,
     },
 
     #[error("{0}")]

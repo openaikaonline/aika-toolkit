@@ -1,8 +1,10 @@
 //! Binary asset header probing, magic-byte classification, Shannon entropy analysis,
 //! and format decoders for Aika Online file formats.
 
+pub mod bon;
 pub mod jit;
 pub mod ms3;
+pub mod msh;
 pub mod table;
 
 use aika_profile::Confidence;

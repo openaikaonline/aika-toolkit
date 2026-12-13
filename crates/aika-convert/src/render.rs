@@ -299,3 +299,63 @@ pub fn build_mesh_contact_sheet(
 
     write_png_rgba(output, sheet_w as u32, sheet_h as u32, &canvas)
 }
+
+/// Renders a contact sheet PNG of `(bind_pose, posed_pose)` pairs, each tile showing
+/// `Bind Front | Bind Side | Posed Front | Posed Side` using shared bind-pose bounds.
+pub fn build_character_contact_sheet(
+    pairs: &[(StaticMeshIr, StaticMeshIr)],
+    output: &Path,
+    cols: usize,
+    view_size: usize,
+) -> Result<(), ConvertError> {
+    let cols = cols.max(1);
+    let rows = pairs.len().div_ceil(cols).max(1);
+    let view_gap = 2usize;
+    let tile_gap = 8usize;
+    let tile_w = view_size * 4 + view_gap * 3;
+    let tile_h = view_size;
+    let sheet_w = cols * tile_w + (cols + 1) * tile_gap;
+    let sheet_h = rows * tile_h + (rows + 1) * tile_gap;
+    let mut canvas = vec![0u8; sheet_w * sheet_h * 4];
+
+    for px in canvas.as_chunks_mut::<4>().0 {
+        *px = [14, 17, 24, 255];
+    }
+
+    for (idx, (bind, posed)) in pairs.iter().enumerate() {
+        let col = idx % cols;
+        let row = idx / cols;
+        let x0 = tile_gap + col * (tile_w + tile_gap);
+        let y0 = tile_gap + row * (tile_h + tile_gap);
+        let (min_b, max_b) = mesh_bounds(bind);
+        let (min_p, max_p) = mesh_bounds(posed);
+        let min_all = [
+            min_b[0].min(min_p[0]),
+            min_b[1].min(min_p[1]),
+            min_b[2].min(min_p[2]),
+        ];
+        let max_all = [
+            max_b[0].max(max_p[0]),
+            max_b[1].max(max_p[1]),
+            max_b[2].max(max_p[2]),
+        ];
+
+        let views = [
+            (bind, ViewAxis::Front),
+            (bind, ViewAxis::Side),
+            (posed, ViewAxis::Front),
+            (posed, ViewAxis::Side),
+        ];
+        for (v_idx, (mesh, view)) in views.into_iter().enumerate() {
+            let img = render_view(mesh, view, view_size, view_size, min_all, max_all);
+            let vx0 = x0 + v_idx * (view_size + view_gap);
+            for y in 0..view_size {
+                let src_row = &img[y * view_size * 4..(y + 1) * view_size * 4];
+                let dst_off = ((y0 + y) * sheet_w + vx0) * 4;
+                canvas[dst_off..dst_off + view_size * 4].copy_from_slice(src_row);
+            }
+        }
+    }
+
+    write_png_rgba(output, sheet_w as u32, sheet_h as u32, &canvas)
+}

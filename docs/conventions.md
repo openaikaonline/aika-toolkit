@@ -6,6 +6,8 @@ This document records the empirically and visually verified spatial, winding, an
 
 ## 1. Summary of Verified Conventions
 
+All four conventions below (`+Y` up, `(x, y, -z)` handedness conversion with `(i0, i2, i1)` triangle winding flip, and no UV V-flip) were independently confirmed by importing the generated M2 `.glb` files directly into Blender.
+
 | Convention | Source (`.MS3`, D3D9) | Target (`.glb`, glTF 2.0) | Applied Transform | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **Up Axis** | `+Y` up | `+Y` up | None (no axis swap) | `[CONFIRMED]` |
@@ -25,7 +27,7 @@ All meshes below were verified across both client profiles (`header12-suffix6-sl
 
 | Mesh (relative to `<client>/`) | Category | Up Axis (`+Y`) Evidence | Winding / Outward Normal Evidence | UV Orientation Evidence | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `Effect/MeshPCMarkSelling02.MS3` | Emblem / readable text (`PCMarkSelling.jit`) | `Y ∈ [-0.30, +0.30]`, coin stands vertically | Visually solid under CCW culling; planar UVs project both `+X`/`-X` faces (`u = f(z)` reads forwards on `-X` in RH, backwards on `+X`) | **Visual `[CONFIRMED]`**: `"AIKA"` and `"AIKA ONLINE"` render **upright** (`y=+0.30 -> v=0.033`, `y=-0.30 -> v=0.967`), gold tail loop at bottom | `[CONFIRMED]` |
+| `Effect/MeshPCMarkSelling02.MS3` | Emblem / readable text (`PCMarkSelling.jit`) | `Y ∈ [-0.30, +0.30]`, coin stands vertically | Visually solid under CCW culling; reads mirrored from one side **by design** (artist applied identical planar UV projection `u = f(z)` to both `+X` and `-X` faces, so `-X` reads forwards and `+X` reads mirrored in RH space) | **Visual `[CONFIRMED]`** (contact sheet + Blender import): `"AIKA"` and `"AIKA ONLINE"` render **upright** (`y=+0.30 -> v=0.033`, `y=-0.30 -> v=0.967`), gold tail loop at bottom | `[CONFIRMED]` |
 | `Objects/airship01.MS3` | Airship (18 subsets, `pos_normal_uv`) | `X ∈ [-18.2, +18.2]` symmetric, `Y ∈ [-8.0, +44.8]` (keel to balloon), `Z ∈ [-60.1, +24.1]` | `20,397 / 20,397` triangles (`100.0%`) outward normal match; visually intact in contact sheet | `6,038 / 9,676` (`62.4%`) vertical edges have `Δy > 0 ⇒ Δv < 0` | `[CONFIRMED]` |
 | `Objects/aqdsF015.MS3` | Courtyard/building (`pos_normal_uv`) | `X ∈ [-34.1, +35.5]`, `Y ∈ [-0.6, +28.1]` (ground to roof), `Z ∈ [-34.2, +31.8]` | `17,676 / 17,676` triangles (`100.0%`) outward normal match | `5,522 / 6,922` (`79.8%`) vertical edges have `Δy > 0 ⇒ Δv < 0` | `[CONFIRMED]` |
 | `Objects/kahlF0042.MS3` | Structure (`pos_normal_uv_lightmap`) | `X ∈ [-13.1, +13.0]`, `Y ∈ [-1.0, +14.2]`, `Z ∈ [-6.9, +7.7]` | `1,090 / 1,090` triangles (`100.0%`) outward normal match | Visually upright walls/trim in contact sheet | `[CONFIRMED]` |

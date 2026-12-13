@@ -3,7 +3,7 @@
 //! Produces self-contained `.glb` files with embedded PNG textures, 4-byte aligned
 //! binary buffer views, valid `POSITION` min/max bounds, and deterministic JSON output.
 
-use aika_ir::{AlphaModeIr, StaticMeshIr, TextureIr};
+use aika_ir::{AlphaModeIr, BoneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
 use serde_json::{json, Map, Value};
 use thiserror::Error;
 
@@ -364,6 +364,369 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
     glb.extend_from_slice(&bin);
 
     Ok(glb)
+}
+
+/// Serializes a [`SkinnedCharacterIr`] (or skeleton-only hierarchy when `primitives` is empty)
+/// into a self-contained glTF 2.0 `.glb` with `skins`, `JOINTS_0`, `WEIGHTS_0`, and `inverseBindMatrices`.
+pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, GlbError> {
+    if ch.bones.is_empty() {
+        return Err(GlbError::EmptyMesh(ch.name.clone()));
+    }
+
+    let mut bin: Vec<u8> = Vec::new();
+    let mut buffer_views: Vec<Value> = Vec::new();
+    let mut accessors: Vec<Value> = Vec::new();
+    let mut images: Vec<Value> = Vec::new();
+    let mut textures: Vec<Value> = Vec::new();
+    let mut materials: Vec<Value> = Vec::new();
+    let mut primitives: Vec<Value> = Vec::new();
+
+    // 1. Embed PNG textures.
+    for tex in &ch.textures {
+        let png_bytes = encode_rgba8_png(tex)?;
+        let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
+        let img_idx = images.len();
+        images.push(json!({
+            "name": tex.name,
+            "bufferView": bv_idx,
+            "mimeType": "image/png"
+        }));
+        textures.push(json!({
+            "sampler": 0,
+            "source": img_idx
+        }));
+    }
+
+    // 2. Materials.
+    for mat in &ch.materials {
+        let mut pbr = Map::new();
+        pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
+        pbr.insert("metallicFactor".into(), json!(0.0));
+        pbr.insert("roughnessFactor".into(), json!(1.0));
+        if let Some(tex_idx) = mat.base_color_texture {
+            pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
+        }
+        let mut m = Map::new();
+        m.insert("name".into(), json!(mat.name));
+        m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
+        if mat.double_sided {
+            m.insert("doubleSided".into(), json!(true));
+        }
+        match mat.alpha_mode {
+            AlphaModeIr::Opaque => {}
+            AlphaModeIr::Mask { cutoff } => {
+                m.insert("alphaMode".into(), json!("MASK"));
+                m.insert("alphaCutoff".into(), json!(cutoff));
+            }
+            AlphaModeIr::Blend => {
+                m.insert("alphaMode".into(), json!("BLEND"));
+            }
+        }
+        materials.push(Value::Object(m));
+    }
+
+    // 3. Inverse Bind Matrices accessor (`MAT4`, FLOAT, column-major).
+    let mut ibm_bytes = Vec::with_capacity(ch.bones.len() * 64);
+    for bone in &ch.bones {
+        for f in &bone.inverse_bind_matrix {
+            ibm_bytes.extend_from_slice(&f.to_le_bytes());
+        }
+    }
+    let ibm_bv = append_buffer_view(&mut bin, &mut buffer_views, &ibm_bytes, None);
+    let ibm_acc = accessors.len();
+    accessors.push(json!({
+        "bufferView": ibm_bv,
+        "componentType": COMP_FLOAT,
+        "count": ch.bones.len(),
+        "type": "MAT4"
+    }));
+
+    // 4. Skinned primitives.
+    let use_u8_joints = ch.bones.len() <= 256;
+    for prim in &ch.primitives {
+        if prim.positions.is_empty() || prim.indices.is_empty() {
+            continue;
+        }
+        let vcount = prim.positions.len();
+
+        // POSITION
+        let mut min_p = [f32::INFINITY; 3];
+        let mut max_p = [f32::NEG_INFINITY; 3];
+        let mut pos_bytes = Vec::with_capacity(vcount * 12);
+        for p in &prim.positions {
+            for k in 0..3 {
+                if p[k] < min_p[k] {
+                    min_p[k] = p[k];
+                }
+                if p[k] > max_p[k] {
+                    max_p[k] = p[k];
+                }
+                pos_bytes.extend_from_slice(&p[k].to_le_bytes());
+            }
+        }
+        let pos_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &pos_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let pos_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": pos_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC3",
+            "min": min_p,
+            "max": max_p
+        }));
+
+        // NORMAL
+        let mut nrm_bytes = Vec::with_capacity(vcount * 12);
+        for n in &prim.normals {
+            for c in n {
+                nrm_bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        let nrm_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &nrm_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let nrm_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": nrm_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC3"
+        }));
+
+        // TEXCOORD_0
+        let mut uv_bytes = Vec::with_capacity(vcount * 8);
+        for uv in &prim.uvs {
+            uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
+            uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
+        }
+        let uv_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &uv_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let uv_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": uv_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC2"
+        }));
+
+        // JOINTS_0
+        let (j_comp, j_bytes) = if use_u8_joints {
+            let mut out = Vec::with_capacity(vcount * 4);
+            for j in &prim.joints {
+                out.extend_from_slice(&[j[0] as u8, j[1] as u8, j[2] as u8, j[3] as u8]);
+            }
+            (COMP_UNSIGNED_BYTE, out)
+        } else {
+            let mut out = Vec::with_capacity(vcount * 8);
+            for j in &prim.joints {
+                for &x in j {
+                    out.extend_from_slice(&x.to_le_bytes());
+                }
+            }
+            (COMP_UNSIGNED_SHORT, out)
+        };
+        let j_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &j_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let j_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": j_bv,
+            "componentType": j_comp,
+            "count": vcount,
+            "type": "VEC4"
+        }));
+
+        // WEIGHTS_0
+        let mut w_bytes = Vec::with_capacity(vcount * 16);
+        for w in &prim.weights {
+            for c in w {
+                w_bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        let w_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &w_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let w_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": w_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC4"
+        }));
+
+        // Indices
+        let max_idx = prim.indices.iter().copied().max().unwrap_or(0);
+        let (idx_comp, idx_bytes) = if max_idx <= u16::MAX as u32 {
+            let mut out = Vec::with_capacity(prim.indices.len() * 2);
+            for &i in &prim.indices {
+                out.extend_from_slice(&(i as u16).to_le_bytes());
+            }
+            (COMP_UNSIGNED_SHORT, out)
+        } else {
+            let mut out = Vec::with_capacity(prim.indices.len() * 4);
+            for &i in &prim.indices {
+                out.extend_from_slice(&i.to_le_bytes());
+            }
+            (COMP_UNSIGNED_INT, out)
+        };
+        let idx_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &idx_bytes,
+            Some(TARGET_ELEMENT_ARRAY_BUFFER),
+        );
+        let idx_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": idx_bv,
+            "componentType": idx_comp,
+            "count": prim.indices.len(),
+            "type": "SCALAR"
+        }));
+
+        primitives.push(json!({
+            "attributes": {
+                "POSITION": pos_acc,
+                "NORMAL": nrm_acc,
+                "TEXCOORD_0": uv_acc,
+                "JOINTS_0": j_acc,
+                "WEIGHTS_0": w_acc
+            },
+            "indices": idx_acc,
+            "material": prim.material_index
+        }));
+    }
+
+    // 5. Scene node hierarchy:
+    //    Per glTF 2.0 spec §3.7.3.1, skinned mesh node is placed at scene root alongside
+    //    the skeleton root joint(s) so parent transforms cannot conflict with skinning.
+    let has_mesh = !primitives.is_empty();
+    let joint_base = if has_mesh { 1usize } else { 0usize };
+
+    let mut children_by_bone: Vec<Vec<usize>> = vec![Vec::new(); ch.bones.len()];
+    let mut root_bones: Vec<usize> = Vec::new();
+    for (i, b) in ch.bones.iter().enumerate() {
+        if let Some(p) = b.parent_index {
+            children_by_bone[p].push(joint_base + i);
+        } else {
+            root_bones.push(joint_base + i);
+        }
+    }
+
+    let mut scene_roots = Vec::new();
+    if has_mesh {
+        scene_roots.push(0usize);
+    }
+    scene_roots.extend_from_slice(&root_bones);
+
+    let mut nodes: Vec<Value> = Vec::with_capacity(joint_base + ch.bones.len());
+    if has_mesh {
+        nodes.push(json!({
+            "name": ch.name,
+            "mesh": 0,
+            "skin": 0
+        }));
+    }
+    for (i, b) in ch.bones.iter().enumerate() {
+        nodes.push(bone_to_node_json(b, &children_by_bone[i]));
+    }
+
+    let joint_indices: Vec<usize> = (0..ch.bones.len()).map(|i| joint_base + i).collect();
+    let skeleton_root = root_bones.first().copied().unwrap_or(joint_base);
+
+    align4(&mut bin, 0);
+
+    let mut root = Map::new();
+    root.insert(
+        "asset".into(),
+        json!({
+            "version": "2.0",
+            "generator": "aika-rs"
+        }),
+    );
+    root.insert("scene".into(), json!(0));
+    root.insert("scenes".into(), json!([{ "nodes": scene_roots }]));
+    root.insert("nodes".into(), Value::Array(nodes));
+    if has_mesh {
+        root.insert(
+            "meshes".into(),
+            json!([{ "name": ch.name, "primitives": primitives }]),
+        );
+        root.insert(
+            "skins".into(),
+            json!([{
+                "name": format!("{}_armature", ch.name),
+                "inverseBindMatrices": ibm_acc,
+                "joints": joint_indices,
+                "skeleton": skeleton_root
+            }]),
+        );
+        root.insert("materials".into(), Value::Array(materials));
+        if !textures.is_empty() {
+            root.insert(
+                "samplers".into(),
+                json!([{
+                    "magFilter": 9729,
+                    "minFilter": 9987,
+                    "wrapS": 10497,
+                    "wrapT": 10497
+                }]),
+            );
+            root.insert("textures".into(), Value::Array(textures));
+            root.insert("images".into(), Value::Array(images));
+        }
+    }
+    root.insert("accessors".into(), Value::Array(accessors));
+    root.insert("bufferViews".into(), Value::Array(buffer_views));
+    root.insert("buffers".into(), json!([{ "byteLength": bin.len() }]));
+
+    let mut json_bytes = serde_json::to_vec(&Value::Object(root))?;
+    align4(&mut json_bytes, b' ');
+
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut glb = Vec::with_capacity(total_len);
+    glb.extend_from_slice(&GLB_MAGIC.to_le_bytes());
+    glb.extend_from_slice(&GLB_VERSION.to_le_bytes());
+    glb.extend_from_slice(&(total_len as u32).to_le_bytes());
+
+    glb.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_JSON.to_le_bytes());
+    glb.extend_from_slice(&json_bytes);
+
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_BIN.to_le_bytes());
+    glb.extend_from_slice(&bin);
+
+    Ok(glb)
+}
+
+fn bone_to_node_json(bone: &BoneIr, children: &[usize]) -> Value {
+    let mut obj = Map::new();
+    obj.insert("name".into(), json!(bone.name));
+    obj.insert("translation".into(), json!(bone.local_translation));
+    obj.insert("rotation".into(), json!(bone.local_rotation_xyzw));
+    obj.insert("scale".into(), json!(bone.local_scale));
+    if !children.is_empty() {
+        obj.insert("children".into(), json!(children));
+    }
+    Value::Object(obj)
 }
 
 #[cfg(test)]

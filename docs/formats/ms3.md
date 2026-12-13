@@ -30,7 +30,7 @@ Repeated `texture_group_count` times:
 | `lightmap_slot` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
 | `diffuse_slots` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
 
-Slot names retain original authoring extensions (`.tga`, `.dds`, `.jit`, or occasionally `.psd`/`.jpg`); at runtime they resolve by case-insensitive stem against `Texture/MeshTextureList.bin` and client `.jit` textures.
+Slot names retain **artist authoring source filenames** (`.psd`, `.tga`, `.dds`, `.jpg`, `.jit`), not on-disk client filenames; at runtime `aika-convert` strips the extension and resolves each slot by case-insensitive stem through `Texture/MeshTextureList.bin` (with a fallback scan of `<client>/Texture/`, `<client>/Effect/`, `<client>/Objects/`, and `<client>/UI/` for `.jit` files).
 
 ---
 
@@ -68,6 +68,16 @@ Two storage paradigms are used depending on `vertex_flags`:
 | `pos_normal_uv_lightmap` | `0x1` | `1` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v, f32 lu, f32 lv)` | 40 B | 3 / 3 |
 
 Vertex colors (`bgra`) are stored in Direct3D 9 `D3DCOLOR` byte order (`[B, G, R, A]` in little-endian memory) and swizzled to `[R, G, B, A]` for glTF `COLOR_0`.
+
+### Non-Finite UV Floats (`NaN`) in Raw `.MS3` Files `[CONFIRMED]`
+A systematic scan of all `.MS3` files revealed raw `NaN` floats exclusively in UV fields (never in `position` or `normal`), concentrated in `pos_color_uv` and `pos_color_uv_lightmap` effect/prop meshes:
+
+| Profile | Total `.MS3` | Files with `NaN` (any) | Files with `NaN` in `uv` (`TEXCOORD_0`) | Files with `NaN` in `lightmap_uv` (`TEXCOORD_1`) | `NaN` in `position` / `normal` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `header12-suffix6-sl304` | 2,879 | **555** | 418 (`50,842` verts) | 137 (`29,527` verts) | 0 / 0 |
+| `header12-suffix11-sl72` | 2,862 | **566** | 429 (`52,517` verts) | 137 (`29,527` verts) | 0 / 0 |
+
+Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_FLOAT`), `aika-convert` sanitizes non-finite UV components to `0.0` during IR conversion.
 
 ---
 

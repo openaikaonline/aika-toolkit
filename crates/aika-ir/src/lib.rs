@@ -54,6 +54,44 @@ pub struct StaticMeshIr {
     pub textures: Vec<TextureIr>,
 }
 
+/// Canonical bone node in right-handed glTF bind pose.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoneIr {
+    pub bone_id: i32,
+    pub name: String,
+    pub parent_index: Option<usize>,
+    pub local_translation: [f32; 3],
+    pub local_rotation_xyzw: [f32; 4],
+    pub local_scale: [f32; 3],
+    /// Column-major 4x4 inverse bind matrix in right-handed glTF coordinates.
+    pub inverse_bind_matrix: [f32; 16],
+}
+
+/// One skinned draw-call primitive in glTF right-handed (`+Y` up) coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkinnedPrimitiveIr {
+    pub name: String,
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    pub uvs: Vec<[f32; 2]>,
+    /// Indices into `SkinnedCharacterIr::bones`.
+    pub joints: Vec<[u16; 4]>,
+    /// Normalized skinning weights summing to `1.0`.
+    pub weights: Vec<[f32; 4]>,
+    pub indices: Vec<u32>,
+    pub material_index: usize,
+}
+
+/// Assembled skinned character/mob/equipment ready for glTF 2.0 `.glb` export.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkinnedCharacterIr {
+    pub name: String,
+    pub bones: Vec<BoneIr>,
+    pub primitives: Vec<SkinnedPrimitiveIr>,
+    pub materials: Vec<MaterialIr>,
+    pub textures: Vec<TextureIr>,
+}
+
 /// Canonical 3D vertex for skinned meshes (`.msh`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VertexIr {

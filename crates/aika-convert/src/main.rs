@@ -1,9 +1,13 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
+    assemble_skinned_character, audit_client_bon_and_msh, build_character_contact_sheet,
     build_contact_sheet, build_mesh_contact_sheet, convert_jit_to_png, convert_ms3_batch,
-    convert_texture_dir, export_table_json, ms3_to_static_ir, parse_ms3_with_profile,
-    resolve_mesh_target, validate_cross_references, ConvertError, TableKind, TextureResolver,
+    convert_texture_dir, default_test_pose_rotations, evaluate_skinned_pose, export_table_json,
+    load_character_from_target, measure_bind_pose_error, measure_edge_stretch_ratio,
+    ms3_to_static_ir, parse_bon, parse_ms3_with_profile, resolve_bon_path, resolve_mesh_target,
+    validate_cross_references, write_skinned_character_glb, ConvertError, TableKind,
+    TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -135,6 +139,56 @@ enum Commands {
 
         /// Square size in pixels for each orthographic view.
         #[arg(long, default_value_t = 160)]
+        view_size: usize,
+    },
+
+    /// Export a `.bon` skeleton hierarchy to JSON or `.glb` (armature nodes).
+    Skeleton {
+        /// `.bon` file path or skeleton name (e.g. `CH01`, `MT01`).
+        target: String,
+
+        /// Output `.glb` or `.json` path (default: `out/characters/<name>_skeleton.glb`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+
+    /// Assemble a skinned character, mob, NPC, item, or `.msh` part into a single `.glb` with armature.
+    Character {
+        /// Skeleton name (`CH01`, `MT01`, `NP01`, `PR01`), `ItemList` ID, or `.msh` path.
+        target: String,
+
+        /// Output `.glb` file or directory (default: `out/characters/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// Also run the ±30° joint-rotation deformation test and print max edge stretch ratio.
+        #[arg(long)]
+        test_deform: bool,
+    },
+
+    /// Audit 100% of `.bon` and `.msh` files in the configured client (structural + bind-pose identity).
+    SkinAudit {
+        /// Write full JSON audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
+    },
+
+    /// Render a visual verification contact sheet (`Bind Front|Side | Posed Front|Side`) for characters/mobs.
+    CharacterContactSheet {
+        /// List of skeleton names (`CH01`, `MT01`, ...) or `.msh` paths.
+        #[arg(required = true)]
+        inputs: Vec<String>,
+
+        /// Output PNG path (default: `out/characters/contact_sheet_m3.png`).
+        #[arg(short, long, default_value = "out/characters/contact_sheet_m3.png")]
+        out: PathBuf,
+
+        /// Number of character columns.
+        #[arg(long, default_value_t = 3)]
+        cols: usize,
+
+        /// Square size in pixels per orthographic view.
+        #[arg(long, default_value_t = 144)]
         view_size: usize,
     },
 }
@@ -634,6 +688,224 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             println!(
                 "Wrote mesh contact sheet ({} meshes, Front|Side|Top) -> {}",
                 meshes.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        Commands::Skeleton { target, out } => {
+            let resolved_client = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )
+            .ok();
+            let client_root = resolved_client.as_ref().map(|r| r.path.as_path());
+            let bon_path = resolve_bon_path(&target, client_root)?;
+            let raw = fs::read(&bon_path).map_err(|source| ConvertError::Io {
+                path: bon_path.clone(),
+                source,
+            })?;
+            let bon = parse_bon(&raw).map_err(|source| ConvertError::Bon {
+                path: bon_path.clone(),
+                source,
+            })?;
+            let stem = bon_path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "skeleton".into());
+            let out_path = out.unwrap_or_else(|| {
+                PathBuf::from("out")
+                    .join("characters")
+                    .join(format!("{stem}_skeleton.glb"))
+            });
+            if out_path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+            {
+                write_json(&out_path, &bon)?;
+            } else {
+                let ch = assemble_skinned_character(&stem, Some(&bon), &[]);
+                let glb = write_skinned_character_glb(&ch).map_err(|source| ConvertError::Glb {
+                    path: out_path.clone(),
+                    source,
+                })?;
+                write_raw(&out_path, &glb)?;
+            }
+            println!(
+                "Exported skeleton {} ({} bones, {} root(s)) -> {}",
+                stem,
+                bon.bones.len(),
+                bon.root_indices.len(),
+                out_path.display()
+            );
+            Ok(())
+        }
+        Commands::Character {
+            target,
+            out,
+            test_deform,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let resolver = TextureResolver::from_client_dir(&resolved.path);
+            let (name, bon, parts) =
+                load_character_from_target(&target, &resolved.path, &profile, &resolver)?;
+            let ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+            let (bind_max_err, bind_mean_err) = measure_bind_pose_error(&ch);
+
+            let out_path = match out {
+                Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
+                Some(dir) => dir.join(format!("{name}.glb")),
+                None => PathBuf::from("out")
+                    .join("characters")
+                    .join(format!("{name}.glb")),
+            };
+
+            let glb = write_skinned_character_glb(&ch).map_err(|source| ConvertError::Glb {
+                path: out_path.clone(),
+                source,
+            })?;
+            write_raw(&out_path, &glb)?;
+
+            let total_verts: usize = ch.primitives.iter().map(|p| p.positions.len()).sum();
+            let total_tris: usize = ch.primitives.iter().map(|p| p.indices.len() / 3).sum();
+            let unres: Vec<&str> = ch
+                .materials
+                .iter()
+                .filter_map(|m| m.unresolved_texture.as_deref())
+                .collect();
+
+            println!(
+                "Exported character {} -> {} ({} B, {} bones, {} parts, {} verts, {} tris, bind_err max={:.5} mean={:.5})",
+                name,
+                out_path.display(),
+                glb.len(),
+                ch.bones.len(),
+                ch.primitives.len(),
+                total_verts,
+                total_tris,
+                bind_max_err,
+                bind_mean_err
+            );
+            if !unres.is_empty() {
+                println!(
+                    "  unresolved textures (grey placeholder): {}",
+                    unres.join(", ")
+                );
+            }
+            if test_deform && !ch.primitives.is_empty() {
+                let rest = evaluate_skinned_pose(&ch, &[]);
+                let rots = default_test_pose_rotations(&ch);
+                let posed = evaluate_skinned_pose(&ch, &rots);
+                let stretch = measure_edge_stretch_ratio(&rest, &posed);
+                println!(
+                    "  deformation test (+/-30 deg on {} joints): max_edge_stretch={:.3}",
+                    rots.len(),
+                    stretch
+                );
+            }
+            Ok(())
+        }
+        Commands::SkinAudit { report_json } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let rep = audit_client_bon_and_msh(&resolved.path, &profile);
+            println!("Skin audit (profile {} [{}]):", profile.id, profile.status);
+            println!(
+                "  .bon: total={} ok={} self_parent_root={} multi_root={} failed={}",
+                rep.bon_total,
+                rep.bon_ok,
+                rep.bon_self_parent_root,
+                rep.bon_multi_root,
+                rep.bon_failed
+            );
+            println!(
+                "  .msh: total={} ok={} failed={} weights_norm_files={} weights_norm_verts={}",
+                rep.msh_total,
+                rep.msh_ok,
+                rep.msh_failed,
+                rep.msh_weights_normalized_files,
+                rep.msh_weights_normalized_verts
+            );
+            for (fvf, cnt) in &rep.msh_by_fvf {
+                println!("    FVF {fvf}: {cnt}");
+            }
+            println!(
+                "  bind-pose identity: max_err={:.6} failures(>1e-2)={}",
+                rep.bind_pose_max_err, rep.bind_pose_failures
+            );
+            if let Some(rpath) = report_json {
+                write_json(&rpath, &rep)?;
+                println!("  report written to {}", rpath.display());
+            }
+            if rep.bon_failed > 0 || rep.msh_failed > 0 || rep.bind_pose_failures > 0 {
+                return Err(ConvertError::InvalidArgument(
+                    "skin audit reported failures".into(),
+                ));
+            }
+            Ok(())
+        }
+        Commands::CharacterContactSheet {
+            inputs,
+            out,
+            cols,
+            view_size,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let resolver = TextureResolver::from_client_dir(&resolved.path);
+            let mut pairs = Vec::new();
+            for item in &inputs {
+                let (name, bon, parts) =
+                    load_character_from_target(item, &resolved.path, &profile, &resolver)?;
+                if parts.is_empty() {
+                    continue;
+                }
+                let ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+                let rest = evaluate_skinned_pose(&ch, &[]);
+                let rots = default_test_pose_rotations(&ch);
+                let posed = evaluate_skinned_pose(&ch, &rots);
+                let stretch = measure_edge_stretch_ratio(&rest, &posed);
+                let (bind_err, _) = measure_bind_pose_error(&ch);
+                println!(
+                    "  {:<22} bones={:>3} parts={:>2} bind_err={:.5} stretch(+-30d)={:.3}{}",
+                    name,
+                    ch.bones.len(),
+                    ch.primitives.len(),
+                    bind_err,
+                    stretch,
+                    if stretch > 2.0 { " [OUTLIER]" } else { "" }
+                );
+                pairs.push((rest, posed));
+            }
+            build_character_contact_sheet(&pairs, &out, cols, view_size)?;
+            println!(
+                "Wrote character contact sheet ({} assets, Bind|Posed) -> {}",
+                pairs.len(),
                 out.display()
             );
             Ok(())

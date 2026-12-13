@@ -69,6 +69,11 @@ cargo run --release --bin aika-convert -- --client-dir /path/to/client table all
 cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh airship01
 cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh --dry-run --report-json out/meshes/report.json
 
+# Export a skeleton (.bon) or assembled skinned character/mob/item (.bon + .msh) to glTF 2.0 (.glb)
+cargo run --release --bin aika-convert -- --client-dir /path/to/client skeleton CH01
+cargo run --release --bin aika-convert -- --client-dir /path/to/client character CH01 --test-deform
+cargo run --release --bin aika-convert -- --client-dir /path/to/client skin-audit
+
 # Run optional golden SHA-256 verification against your own client
 AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 ```
@@ -82,6 +87,9 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 - [JoyImpact Texture (`.jit`) Format](docs/formats/jit.md)
 - [Binary Data Tables (`.bin`) Format](docs/formats/table.md)
 - [Static Mesh (`.MS3`) Format](docs/formats/ms3.md)
+- [Skeleton Hierarchy (`.bon`) Format](docs/formats/bon.md)
+- [Skinned Mesh (`.msh`) Format](docs/formats/msh.md)
+- [Character Assembly & Linking](docs/formats/character.md)
 - [Research Credits](docs/credits.md)
 
 ## License
