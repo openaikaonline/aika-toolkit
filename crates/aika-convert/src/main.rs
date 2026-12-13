@@ -1,15 +1,16 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
-    assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
-    build_animation_filmstrip, build_character_contact_sheet, build_contact_sheet,
-    build_events_sidecar, build_mesh_contact_sheet, convert_jit_to_png, convert_ms3_batch,
-    convert_texture_dir, default_test_pose_rotations, evaluate_animation_frame,
-    evaluate_clip_motion_sanity, evaluate_skinned_pose, export_table_json,
-    load_animations_for_character, load_character_from_target, lock_root_clips,
+    assemble_sector_scene, assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
+    audit_client_maps, build_animation_filmstrip, build_character_contact_sheet,
+    build_contact_sheet, build_events_sidecar, build_mesh_contact_sheet, build_world_map_sheet,
+    convert_jit_to_png, convert_ms3_batch, convert_texture_dir, default_test_pose_rotations,
+    discover_sectors, evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
+    export_table_json, load_animations_for_character, load_character_from_target, lock_root_clips,
     measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
-    parse_ms3_with_profile, resolve_bon_path, resolve_mesh_target, validate_cross_references,
-    write_skinned_character_glb, ConvertError, TableKind, TextureResolver,
+    parse_ms3_with_profile, parse_sector_id, resolve_bon_path, resolve_mesh_target,
+    validate_cross_references, write_rgba_png, write_skinned_character_glb, ConvertError,
+    SectorExportOptions, TableKind, TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -260,6 +261,50 @@ enum Commands {
         /// Square size in pixels per orthographic view.
         #[arg(long, default_value_t = 144)]
         view_size: usize,
+    },
+
+    /// List available map sectors (`map list`) or export one sector (`map <z01XXYY|x,y>`) to glTF 2.0 + PNG + JSON.
+    Map {
+        /// `"list"` to enumerate all sectors, or a sector identifier (`z010808`, `0808`, `8,8`).
+        target: String,
+
+        /// Output `.glb` path or directory (default: `out/maps/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// Skip placing `.MS3` static objects from `z*.dat`.
+        #[arg(long)]
+        no_objects: bool,
+
+        /// Skip extracting NavMesh JSON and debug `.glb`.
+        #[arg(long)]
+        no_navmesh: bool,
+
+        /// Terrain LOD (`0` = 256x256 `.hgt`, `1` = 129x129 `.akm` default, `2` = 65x65).
+        #[arg(long, default_value_t = 1)]
+        lod: u8,
+
+        /// Size guard threshold in MiB (decimates terrain if exceeded; default 64 MiB).
+        #[arg(long, default_value_t = 64)]
+        max_mb: usize,
+    },
+
+    /// Render a world overview PNG of all 16x16 sectors (shaded heightmap + attribute overlay).
+    MapSheet {
+        /// Output PNG path (default: `out/maps/world_map_sheet.png`).
+        #[arg(short, long, default_value = "out/maps/world_map_sheet.png")]
+        out: PathBuf,
+
+        /// Pixels per sector tile (default: 128 -> 2048x2048 overview).
+        #[arg(long, default_value_t = 128)]
+        sector_px: usize,
+    },
+
+    /// Audit 100% of terrain, placement, and navmesh files in the configured client.
+    MapAudit {
+        /// Write full JSON audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
     },
 }
 
@@ -1217,6 +1262,231 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             if let Some(rpath) = report_json {
                 write_json(&rpath, &sanity_list)?;
                 println!("  motion sanity report written to {}", rpath.display());
+            }
+            Ok(())
+        }
+        Commands::Map {
+            target,
+            out,
+            no_objects,
+            no_navmesh,
+            lod,
+            max_mb,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+
+            if target.eq_ignore_ascii_case("list") {
+                let sectors = discover_sectors(&resolved.path)?;
+                println!(
+                    "Found {} sectors in {} (profile {} [{}]):",
+                    sectors.len(),
+                    resolved.path.join("Env").display(),
+                    profile.id,
+                    profile.status
+                );
+                println!("  SECTOR   X  Y  HGT AKM ATT CLR DAT NVI   OBJS");
+                for s in &sectors {
+                    println!(
+                        "  {} {:2} {:2}   {}   {}   {}   {}   {}   {}  {:>5}",
+                        s.name,
+                        s.sector_x,
+                        s.sector_y,
+                        if s.has_hgt { "Y" } else { "." },
+                        if s.has_akm { "Y" } else { "." },
+                        if s.has_att { "Y" } else { "." },
+                        if s.has_clr { "Y" } else { "." },
+                        if s.has_dat { "Y" } else { "." },
+                        if s.has_nvi { "Y" } else { "." },
+                        s.object_count
+                    );
+                }
+                return Ok(());
+            }
+
+            let (sx, sy) = parse_sector_id(&target).ok_or_else(|| {
+                ConvertError::InvalidArgument(format!(
+                    "invalid sector identifier '{target}' (expected e.g. z010808, 0808, or 8,8)"
+                ))
+            })?;
+            let opts = SectorExportOptions {
+                include_objects: !no_objects,
+                include_navmesh: !no_navmesh,
+                lod,
+                tile_px: 8,
+                max_glb_bytes: max_mb.saturating_mul(1024 * 1024),
+            };
+            let bundle = assemble_sector_scene(&resolved.path, &profile, sx, sy, &opts)?;
+            let sec_name = &bundle.report.sector;
+
+            let (glb_path, aux_dir) = match out {
+                Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => {
+                    let dir = p
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    (p, dir)
+                }
+                Some(dir) => (dir.join(format!("{sec_name}.glb")), dir),
+                None => {
+                    let dir = PathBuf::from("out").join("maps");
+                    (dir.join(format!("{sec_name}.glb")), dir)
+                }
+            };
+
+            write_raw(&glb_path, &bundle.glb_bytes)?;
+            write_json(
+                &aux_dir.join(format!("{sec_name}_objects.json")),
+                &bundle.objects_json,
+            )?;
+            write_json(
+                &aux_dir.join(format!("{sec_name}_report.json")),
+                &bundle.report,
+            )?;
+            if let Some(ref att_sum) = bundle.att_summary {
+                write_json(&aux_dir.join(format!("{sec_name}_att.json")), att_sum)?;
+            }
+            if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
+                write_rgba_png(&aux_dir.join(format!("{sec_name}_att.png")), w, h, rgba)?;
+            }
+            if let Some(ref nj) = bundle.navmesh_json {
+                write_json(&aux_dir.join(format!("{sec_name}_navmesh.json")), nj)?;
+            }
+            if let Some(ref nglb) = bundle.navmesh_glb {
+                write_raw(&aux_dir.join(format!("{sec_name}_navmesh.glb")), nglb)?;
+            }
+
+            if bundle.report.size_guard_triggered {
+                eprintln!(
+                    "warning: sector {sec_name} exceeded {} MiB size guard; decimated to LOD {}",
+                    max_mb, bundle.report.lod_used
+                );
+            }
+            println!(
+                "Exported sector {} -> {} ({:.2} MiB, lod={}, terrain={}v/{}t, avg_ny={:.3}, objs={}/{} [{} unique], nav={}t)",
+                sec_name,
+                glb_path.display(),
+                bundle.report.glb_bytes as f64 / (1024.0 * 1024.0),
+                bundle.report.lod_used,
+                bundle.report.terrain_verts,
+                bundle.report.terrain_tris,
+                bundle.report.terrain_avg_normal_y,
+                bundle.report.objects_placed,
+                bundle.report.objects_total,
+                bundle.report.unique_object_meshes,
+                bundle.report.navmesh_tris,
+            );
+            Ok(())
+        }
+        Commands::MapSheet { out, sector_px } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let (w, h, count) = build_world_map_sheet(&resolved.path, &out, sector_px)?;
+            println!(
+                "Wrote world map overview ({w}x{h}, {count} sectors) -> {}",
+                out.display()
+            );
+            Ok(())
+        }
+        Commands::MapAudit { report_json } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let rep = audit_client_maps(&resolved.path, &profile);
+            println!("Map audit (profile {} [{}]):", profile.id, profile.status);
+            println!(
+                "  .hgt: {}/{} ok ({} fail) | .akm: {}/{} ok ({} fail)",
+                rep.hgt_ok,
+                rep.hgt_total,
+                rep.hgt_failed,
+                rep.akm_ok,
+                rep.akm_total,
+                rep.akm_failed
+            );
+            println!(
+                "  .att: {}/{} ok ({} empty skipped, {} fail) | .clr: {}/{} ok ({} fail)",
+                rep.att_ok,
+                rep.att_total,
+                rep.att_skipped_empty,
+                rep.att_failed,
+                rep.clr_ok,
+                rep.clr_total,
+                rep.clr_failed
+            );
+            println!(
+                "  z*.dat: {}/{} ok ({} fail) | .nvi: ok={} ({} cells, {} verts, {} tris)",
+                rep.zdat_ok,
+                rep.zdat_total,
+                rep.zdat_failed,
+                rep.nvi_ok,
+                rep.nvi_cells,
+                rep.nvi_verts,
+                rep.nvi_tris
+            );
+            println!(
+                "  AKM seams: EW {} pairs (median={:.3}m, exact_zero={}), NS {} pairs (median={:.3}m, exact_zero={})",
+                rep.akm_ew_pairs,
+                rep.akm_ew_seam_median_m,
+                rep.akm_ew_seam_exact_zero,
+                rep.akm_ns_pairs,
+                rep.akm_ns_seam_median_m,
+                rep.akm_ns_seam_exact_zero
+            );
+            println!(
+                "  Objects: {}/{} resolved ({} orphans, {} unique orphan IDs) | height offset p10={:+.2}m med={:+.2}m p90={:+.2}m",
+                rep.resolved_placed_objects,
+                rep.total_placed_objects,
+                rep.orphan_placed_objects,
+                rep.orphan_mesh_ids_unique,
+                rep.object_height_offset_p10_m,
+                rep.object_height_offset_median_m,
+                rep.object_height_offset_p90_m
+            );
+            println!(
+                "  Tiles: {}/{} unique non-void IDs resolved ({} orphans) | sectors missing >=1 companion: {}",
+                rep.akm_resolved_tile_ids,
+                rep.akm_unique_tile_ids,
+                rep.akm_orphan_tile_ids,
+                rep.sectors_missing_companions
+            );
+            println!(
+                "  NavMesh vs .att: {} rasterized cells -> {:.1}% on walkable/safe/special, {:.3}% on deep-water-blocked (0x1000)",
+                rep.nvi_cells_rasterized,
+                rep.nvi_on_att_walkable_or_safe_pct,
+                rep.nvi_on_att_deep_water_pct
+            );
+            if let Some(rpath) = report_json {
+                write_json(&rpath, &rep)?;
+                println!("  report written to {}", rpath.display());
+            }
+            if rep.hgt_failed > 0
+                || rep.akm_failed > 0
+                || rep.att_failed > 0
+                || rep.clr_failed > 0
+                || rep.zdat_failed > 0
+                || !rep.nvi_ok
+            {
+                return Err(ConvertError::InvalidArgument(
+                    "map audit reported parse failures".into(),
+                ));
             }
             Ok(())
         }

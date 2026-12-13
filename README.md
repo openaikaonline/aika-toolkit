@@ -81,6 +81,16 @@ cargo run --release --bin aika-convert -- --client-dir /path/to/client an2-audit
 "$BLENDER_PATH" --background --python tools/blender/render_m4_filmstrip.py -- \
   --inputs out/animations/samples/<profile>/CH01.glb --out out/animations/filmstrip_blender_m4.png
 
+# Inspect, audit, and export world map sectors (Env/* -> glTF 2.0 + PNG + JSON)
+cargo run --release --bin aika-convert -- --client-dir /path/to/client map list
+cargo run --release --bin aika-convert -- --client-dir /path/to/client map z010408
+cargo run --release --bin aika-convert -- --client-dir /path/to/client map-sheet --out out/maps/world_map_sheet.png
+cargo run --release --bin aika-convert -- --client-dir /path/to/client map-audit
+
+# Optional: render map sectors (Top | Iso | Low-Angle) + hero render in headless Blender
+"$BLENDER_PATH" --background --python tools/blender/render_m5_maps.py -- \
+  --inputs out/maps/samples/<profile>/z010408.glb --out out/maps/contact_sheet_m5_blender.png
+
 # Run optional golden SHA-256 verification against your own client
 AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 ```
@@ -98,6 +108,9 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 - [Skinned Mesh (`.msh`) Format](docs/formats/msh.md)
 - [Skeletal Animation (`.an2`) Format](docs/formats/an2.md)
 - [Character Assembly & Linking](docs/formats/character.md)
+- [Terrain & Sector Formats (`.hgt`/`.akm`/`.att`/`.clr`)](docs/formats/terrain.md)
+- [Sector Object Placement (`z*.dat`)](docs/formats/zdat.md)
+- [Global Navigation Mesh (`NaviMeshData.nvi`)](docs/formats/nvi.md)
 - [Research Credits](docs/credits.md)
 
 ## License

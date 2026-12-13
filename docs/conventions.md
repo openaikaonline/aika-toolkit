@@ -54,3 +54,12 @@ Taking the dot product with the transformed vertex normal $n' = M n$:
 $$((p'_2 - p'_0) \times_{\text{RH}} (p'_1 - p'_0)) \cdot n' = (e_1 \times_{\text{RH}} e_2) \cdot n > 0$$
 
 Thus negating `Z` and swapping `(i1, i2)` preserves outward normal orientation on 100% of triangles while producing right-handed glTF geometry.
+
+## Terrain, Placed Objects & NavMesh (`M5`) `[CONFIRMED]`
+
+- **Sector footprint**: `256.0 × 256.0` world units (`col = X`, `row = Z`), mapped to glTF RH `[x, y, -z]` (`x ∈ [0, 256]`, `z_gltf ∈ [-256, 0]`).
+- **Height scale**: `.hgt` (`256×256` `i16`) and `.akm` (`129×129` `i16`) use signed 16-bit heights with `world_y = raw_i16 * 0.1` (`+Y` up). Adjacent `.akm` sectors share exact border rows/columns (`median seam error = 0.000 m`).
+- **Terrain winding**: CCW triangles `(v00, v10, v11)` and `(v00, v11, v01)` with `Z = -wz` produce strictly upward-facing normals (`avg_ny = 0.68..1.00` across all exported sectors).
+- **Placed objects (`z*.dat`)**: sector-local `[pos_x, pos_y, -pos_z]`, scale `[scale_xz, scale_y, scale_xz]`, Euler `[yaw, pitch, roll]` converted under Z-reflection (`-yaw, -pitch, +roll`). Median vertical offset relative to terrain is `-0.20 m` across `134k+` objects in both clients.
+- **NavMesh (`NaviMeshData.nvi`)**: sector-local `[x, y, -z]` with flipped winding `(i0, i2, i1)`.
+

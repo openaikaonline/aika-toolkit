@@ -4,6 +4,7 @@
 pub mod an2;
 pub mod bon;
 pub mod jit;
+pub mod map;
 pub mod ms3;
 pub mod msh;
 pub mod table;

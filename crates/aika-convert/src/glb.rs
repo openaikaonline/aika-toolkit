@@ -3,7 +3,7 @@
 //! Produces self-contained `.glb` files with embedded PNG textures, 4-byte aligned
 //! binary buffer views, valid `POSITION` min/max bounds, and deterministic JSON output.
 
-use aika_ir::{AlphaModeIr, BoneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
+use aika_ir::{AlphaModeIr, BoneIr, SceneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use thiserror::Error;
@@ -1011,6 +1011,299 @@ fn bone_to_node_json(bone: &BoneIr, children: &[usize]) -> Value {
         obj.insert("children".into(), json!(children));
     }
     Value::Object(obj)
+}
+
+/// Serializes a multi-mesh [`SceneIr`] (e.g. terrain + instanced `.MS3` objects)
+/// into a self-contained glTF 2.0 Binary (`.glb`) using glTF node instancing.
+pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
+    let mut bin: Vec<u8> = Vec::new();
+    let mut buffer_views: Vec<Value> = Vec::new();
+    let mut accessors: Vec<Value> = Vec::new();
+    let mut images: Vec<Value> = Vec::new();
+    let mut textures: Vec<Value> = Vec::new();
+    let mut materials: Vec<Value> = Vec::new();
+
+    // 1. Embed PNG images (stripping alpha channel for OPAQUE textures).
+    for (ti, tex) in scene.textures.iter().enumerate() {
+        let all_opaque = scene
+            .materials
+            .iter()
+            .filter(|m| m.base_color_texture == Some(ti))
+            .all(|m| matches!(m.alpha_mode, AlphaModeIr::Opaque));
+        let drop_alpha = all_opaque && classify_texture_alpha(&tex.rgba8).drop_alpha_channel;
+        let png_bytes = encode_texture_png(tex, drop_alpha)?;
+        let bv = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
+        let img_idx = images.len();
+        images.push(json!({
+            "name": tex.name,
+            "mimeType": "image/png",
+            "bufferView": bv
+        }));
+        textures.push(json!({
+            "sampler": 0,
+            "source": img_idx
+        }));
+    }
+
+    // 2. Materials.
+    for mat in &scene.materials {
+        let mut pbr = Map::new();
+        pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
+        pbr.insert("metallicFactor".into(), json!(0.0));
+        pbr.insert("roughnessFactor".into(), json!(1.0));
+        if let Some(ti) = mat.base_color_texture {
+            pbr.insert("baseColorTexture".into(), json!({ "index": ti }));
+        }
+        let mut m = Map::new();
+        m.insert("name".into(), json!(mat.name));
+        m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
+        if mat.double_sided {
+            m.insert("doubleSided".into(), json!(true));
+        }
+        match mat.alpha_mode {
+            AlphaModeIr::Opaque => {}
+            AlphaModeIr::Mask { cutoff } => {
+                m.insert("alphaMode".into(), json!("MASK"));
+                m.insert("alphaCutoff".into(), json!(cutoff));
+            }
+            AlphaModeIr::Blend => {
+                m.insert("alphaMode".into(), json!("BLEND"));
+            }
+        }
+        materials.push(Value::Object(m));
+    }
+
+    // 3. Meshes (each unique mesh emitted once; referenced by 1..N nodes).
+    let mut gltf_meshes: Vec<Value> = Vec::with_capacity(scene.meshes.len());
+    let mut mesh_remap: Vec<Option<usize>> = vec![None; scene.meshes.len()];
+    for (mi, (mname, prims)) in scene.meshes.iter().enumerate() {
+        let mut gltf_prims: Vec<Value> = Vec::new();
+        for prim in prims {
+            if prim.positions.is_empty() || prim.indices.is_empty() {
+                continue;
+            }
+            let vcount = prim.positions.len();
+            let mut min_p = [f32::INFINITY; 3];
+            let mut max_p = [f32::NEG_INFINITY; 3];
+            let mut pos_bytes = Vec::with_capacity(vcount * 12);
+            for p in &prim.positions {
+                for k in 0..3 {
+                    if p[k] < min_p[k] {
+                        min_p[k] = p[k];
+                    }
+                    if p[k] > max_p[k] {
+                        max_p[k] = p[k];
+                    }
+                    pos_bytes.extend_from_slice(&p[k].to_le_bytes());
+                }
+            }
+            let pos_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &pos_bytes,
+                Some(TARGET_ARRAY_BUFFER),
+            );
+            let pos_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": pos_bv,
+                "componentType": COMP_FLOAT,
+                "count": vcount,
+                "type": "VEC3",
+                "min": min_p,
+                "max": max_p
+            }));
+
+            let mut nrm_bytes = Vec::with_capacity(vcount * 12);
+            for n in &prim.normals {
+                for c in n {
+                    nrm_bytes.extend_from_slice(&c.to_le_bytes());
+                }
+            }
+            let nrm_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &nrm_bytes,
+                Some(TARGET_ARRAY_BUFFER),
+            );
+            let nrm_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": nrm_bv,
+                "componentType": COMP_FLOAT,
+                "count": vcount,
+                "type": "VEC3"
+            }));
+
+            let mut attrs = Map::new();
+            attrs.insert("POSITION".into(), json!(pos_acc));
+            attrs.insert("NORMAL".into(), json!(nrm_acc));
+
+            if prim.uvs.len() == vcount {
+                let mut uv_bytes = Vec::with_capacity(vcount * 8);
+                for uv in &prim.uvs {
+                    uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
+                    uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
+                }
+                let uv_bv = append_buffer_view(
+                    &mut bin,
+                    &mut buffer_views,
+                    &uv_bytes,
+                    Some(TARGET_ARRAY_BUFFER),
+                );
+                let uv_acc = accessors.len();
+                accessors.push(json!({
+                    "bufferView": uv_bv,
+                    "componentType": COMP_FLOAT,
+                    "count": vcount,
+                    "type": "VEC2"
+                }));
+                attrs.insert("TEXCOORD_0".into(), json!(uv_acc));
+            }
+
+            if let Some(colors) = &prim.colors_rgba8 {
+                if colors.len() == vcount {
+                    let mut col_bytes = Vec::with_capacity(vcount * 4);
+                    for c in colors {
+                        col_bytes.extend_from_slice(c);
+                    }
+                    let col_bv = append_buffer_view(
+                        &mut bin,
+                        &mut buffer_views,
+                        &col_bytes,
+                        Some(TARGET_ARRAY_BUFFER),
+                    );
+                    let col_acc = accessors.len();
+                    accessors.push(json!({
+                        "bufferView": col_bv,
+                        "componentType": COMP_UNSIGNED_BYTE,
+                        "normalized": true,
+                        "count": vcount,
+                        "type": "VEC4"
+                    }));
+                    attrs.insert("COLOR_0".into(), json!(col_acc));
+                }
+            }
+
+            let max_idx = prim.indices.iter().copied().max().unwrap_or(0);
+            let (idx_comp, idx_bytes) = if max_idx <= u16::MAX as u32 {
+                let mut out = Vec::with_capacity(prim.indices.len() * 2);
+                for &i in &prim.indices {
+                    out.extend_from_slice(&(i as u16).to_le_bytes());
+                }
+                (COMP_UNSIGNED_SHORT, out)
+            } else {
+                let mut out = Vec::with_capacity(prim.indices.len() * 4);
+                for &i in &prim.indices {
+                    out.extend_from_slice(&i.to_le_bytes());
+                }
+                (COMP_UNSIGNED_INT, out)
+            };
+            let idx_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &idx_bytes,
+                Some(TARGET_ELEMENT_ARRAY_BUFFER),
+            );
+            let idx_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": idx_bv,
+                "componentType": idx_comp,
+                "count": prim.indices.len(),
+                "type": "SCALAR"
+            }));
+
+            gltf_prims.push(json!({
+                "attributes": Value::Object(attrs),
+                "indices": idx_acc,
+                "material": prim.material_index
+            }));
+        }
+        if !gltf_prims.is_empty() {
+            let new_idx = gltf_meshes.len();
+            mesh_remap[mi] = Some(new_idx);
+            gltf_meshes.push(json!({ "name": mname, "primitives": gltf_prims }));
+        }
+    }
+
+    // 4. Scene nodes (instancing shared meshes via `mesh` index).
+    let mut nodes: Vec<Value> = Vec::with_capacity(scene.nodes.len());
+    let mut root_indices: Vec<usize> = Vec::with_capacity(scene.nodes.len());
+    for nd in &scene.nodes {
+        let Some(mapped_mesh) = mesh_remap.get(nd.mesh_index).and_then(|x| *x) else {
+            continue;
+        };
+        let mut obj = Map::new();
+        obj.insert("name".into(), json!(nd.name));
+        obj.insert("mesh".into(), json!(mapped_mesh));
+        if nd.translation != [0.0, 0.0, 0.0] {
+            obj.insert("translation".into(), json!(nd.translation));
+        }
+        if nd.rotation_xyzw != [0.0, 0.0, 0.0, 1.0] {
+            obj.insert("rotation".into(), json!(nd.rotation_xyzw));
+        }
+        if nd.scale != [1.0, 1.0, 1.0] {
+            obj.insert("scale".into(), json!(nd.scale));
+        }
+        root_indices.push(nodes.len());
+        nodes.push(Value::Object(obj));
+    }
+
+    align4(&mut bin, 0);
+
+    let mut root = Map::new();
+    root.insert(
+        "asset".into(),
+        json!({
+            "version": "2.0",
+            "generator": "aika-rs"
+        }),
+    );
+    root.insert("scene".into(), json!(0));
+    root.insert(
+        "scenes".into(),
+        json!([{ "name": scene.name, "nodes": root_indices }]),
+    );
+    root.insert("nodes".into(), Value::Array(nodes));
+    if !gltf_meshes.is_empty() {
+        root.insert("meshes".into(), Value::Array(gltf_meshes));
+    }
+    if !materials.is_empty() {
+        root.insert("materials".into(), Value::Array(materials));
+    }
+    if !textures.is_empty() {
+        root.insert(
+            "samplers".into(),
+            json!([{
+                "magFilter": 9729,
+                "minFilter": 9987,
+                "wrapS": 10497,
+                "wrapT": 10497
+            }]),
+        );
+        root.insert("textures".into(), Value::Array(textures));
+        root.insert("images".into(), Value::Array(images));
+    }
+    root.insert("accessors".into(), Value::Array(accessors));
+    root.insert("bufferViews".into(), Value::Array(buffer_views));
+    root.insert("buffers".into(), json!([{ "byteLength": bin.len() }]));
+
+    let mut json_bytes = serde_json::to_vec(&Value::Object(root))?;
+    align4(&mut json_bytes, b' ');
+
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut glb = Vec::with_capacity(total_len);
+    glb.extend_from_slice(&GLB_MAGIC.to_le_bytes());
+    glb.extend_from_slice(&GLB_VERSION.to_le_bytes());
+    glb.extend_from_slice(&(total_len as u32).to_le_bytes());
+
+    glb.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_JSON.to_le_bytes());
+    glb.extend_from_slice(&json_bytes);
+
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_BIN.to_le_bytes());
+    glb.extend_from_slice(&bin);
+
+    Ok(glb)
 }
 
 #[cfg(test)]

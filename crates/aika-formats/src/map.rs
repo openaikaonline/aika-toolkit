@@ -1,0 +1,695 @@
+//! Clean-room parsers for Aika Online terrain and world map formats (`Env/*`):
+//! - `.hgt` (sector `256x256` signed `i16` heightmap, or `4096x4096` world heightmap)
+//! - `.att` (sector `256x256` `u16` cell attribute bitmask)
+//! - `.clr` (sector `256x256` `u16` RGB565 ground lightmap/color)
+//! - `.akm` (`197,208`-byte sector map: 6 B header, `128x128` 10-byte tile cells,
+//!   `129x129` `i16` vertex heights, lighting tail)
+//! - `z*.dat` (sector object placement list: 2 B `(sx, sy)` + `N * 40` B records)
+//! - `NaviMeshData.nvi` (global navigation mesh, `magic = 7777`)
+
+use thiserror::Error;
+
+/// Sector heightmap/attribute/color grid dimension (`256 x 256` cells).
+pub const SECTOR_GRID_DIM: usize = 256;
+/// Exact byte size of a sector `.hgt`, `.att`, or `.clr` file (`256 * 256 * 2`).
+pub const SECTOR_U16_GRID_BYTES: usize = SECTOR_GRID_DIM * SECTOR_GRID_DIM * 2;
+/// World heightmap dimension (`4096 x 4096` = `16 x 16` sectors).
+pub const WORLD_HGT_DIM: usize = 4096;
+/// Exact byte size of the world heightmap (`4 + 4096 * 4096 * 2`).
+pub const WORLD_HGT_BYTES: usize = 4 + WORLD_HGT_DIM * WORLD_HGT_DIM * 2;
+
+/// `.akm` tile grid dimension (`128 x 128` tile cells, `2.0` world units per tile).
+pub const AKM_TILE_DIM: usize = 128;
+/// `.akm` vertex height grid dimension (`129 x 129`, sharing borders between adjacent sectors).
+pub const AKM_HEIGHT_DIM: usize = 129;
+/// Exact byte size of a version-3 `.akm` sector file.
+pub const AKM_FILE_BYTES: usize = 197_208;
+/// Expected `.akm` format version.
+pub const AKM_VERSION: u8 = 3;
+
+/// Number of terrain material indices in the triangular tile ID table (`0..40`).
+pub const AKM_TILE_MATERIALS: usize = 40;
+/// Variants per `(material_a, material_b)` pair (`0..5`).
+pub const AKM_TILE_VARIANTS: usize = 5;
+/// Void/untextured sentinel tile IDs (`(39, 39, 0)` and `(39, 39, 1)`).
+pub const AKM_VOID_TILE_BASE: u16 = 4095;
+
+/// Confirmed vertical height scale (`0.1` world units per `i16` height unit).
+pub const HEIGHT_SCALE: f32 = 0.1;
+/// Confirmed sector width/depth in world units (`256.0 x 256.0`).
+pub const SECTOR_WORLD_SIZE: f32 = 256.0;
+
+/// Byte size of one object placement record in `z*.dat`.
+pub const ZDAT_RECORD_BYTES: usize = 40;
+/// Expected magic number of `NaviMeshData.nvi`.
+pub const NVI_MAGIC: u32 = 7777;
+
+#[derive(Debug, Error)]
+pub enum MapError {
+    #[error("unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})")]
+    UnexpectedEof {
+        offset: usize,
+        need: usize,
+        len: usize,
+    },
+    #[error("invalid file size for {kind}: expected {expected} bytes, got {actual}")]
+    InvalidSize {
+        kind: &'static str,
+        expected: usize,
+        actual: usize,
+    },
+    #[error("unsupported .akm version {found} at offset 0x0 (expected {expected})")]
+    UnsupportedAkmVersion { expected: u8, found: u8 },
+    #[error("invalid z*.dat size {actual}: must be 2 + N * 40 bytes")]
+    InvalidZDatSize { actual: usize },
+    #[error("non-finite float in {kind} at offset 0x{offset:X}")]
+    NonFiniteFloat { kind: &'static str, offset: usize },
+    #[error("invalid .nvi magic 0x{found:08X} at offset 0x0 (expected {expected})")]
+    InvalidNviMagic { expected: u32, found: u32 },
+    #[error("out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}")]
+    InvalidNviIndex {
+        offset: usize,
+        index: u16,
+        vertex_count: usize,
+    },
+    #[error("trailing {remaining} unconsumed bytes at offset 0x{offset:X} in {kind}")]
+    TrailingBytes {
+        kind: &'static str,
+        offset: usize,
+        remaining: usize,
+    },
+}
+
+struct Cursor<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    fn take(&mut self, n: usize) -> Result<&'a [u8], MapError> {
+        let end = self.pos.checked_add(n).ok_or(MapError::UnexpectedEof {
+            offset: self.pos,
+            need: n,
+            len: self.data.len(),
+        })?;
+        if end > self.data.len() {
+            return Err(MapError::UnexpectedEof {
+                offset: self.pos,
+                need: n,
+                len: self.data.len(),
+            });
+        }
+        let s = &self.data[self.pos..end];
+        self.pos = end;
+        Ok(s)
+    }
+
+    fn read_u8(&mut self) -> Result<u8, MapError> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn read_u16(&mut self) -> Result<u16, MapError> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn read_i16(&mut self) -> Result<i16, MapError> {
+        let b = self.take(2)?;
+        Ok(i16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn read_u32(&mut self) -> Result<u32, MapError> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn read_f32(&mut self, kind: &'static str) -> Result<f32, MapError> {
+        let off = self.pos;
+        let b = self.take(4)?;
+        let v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        if !v.is_finite() {
+            return Err(MapError::NonFiniteFloat { kind, offset: off });
+        }
+        Ok(v)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// .hgt — Heightmap (256x256 i16 sector or 4096x4096 i16 world)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HgtFile {
+    pub width: usize,
+    pub height: usize,
+    pub header_version: Option<u32>,
+    /// Row-major (`row = Z`, `col = X`) signed 16-bit heights (`world_y = raw * 0.1`).
+    pub heights: Vec<i16>,
+}
+
+impl HgtFile {
+    /// Returns the world-space height at integer `(x, z)` clamped to grid bounds.
+    pub fn sample_world_y(&self, x: usize, z: usize) -> f32 {
+        let cx = x.min(self.width.saturating_sub(1));
+        let cz = z.min(self.height.saturating_sub(1));
+        self.heights[cz * self.width + cx] as f32 * HEIGHT_SCALE
+    }
+
+    /// Bilinearly samples the world-space height at sector-local `(x, z)`.
+    pub fn sample_bilinear_y(&self, x: f32, z: f32) -> f32 {
+        let max_x = (self.width.saturating_sub(1)) as f32;
+        let max_z = (self.height.saturating_sub(1)) as f32;
+        let fx = x.clamp(0.0, max_x);
+        let fz = z.clamp(0.0, max_z);
+        let x0 = (fx.floor() as usize).min(self.width.saturating_sub(2));
+        let z0 = (fz.floor() as usize).min(self.height.saturating_sub(2));
+        let tx = fx - x0 as f32;
+        let tz = fz - z0 as f32;
+        let h00 = self.heights[z0 * self.width + x0] as f32;
+        let h10 = self.heights[z0 * self.width + x0 + 1] as f32;
+        let h01 = self.heights[(z0 + 1) * self.width + x0] as f32;
+        let h11 = self.heights[(z0 + 1) * self.width + x0 + 1] as f32;
+        let top = h00 * (1.0 - tx) + h10 * tx;
+        let bot = h01 * (1.0 - tx) + h11 * tx;
+        (top * (1.0 - tz) + bot * tz) * HEIGHT_SCALE
+    }
+}
+
+pub fn parse_hgt(data: &[u8]) -> Result<HgtFile, MapError> {
+    let (width, height, header_version, start) = if data.len() == SECTOR_U16_GRID_BYTES {
+        (SECTOR_GRID_DIM, SECTOR_GRID_DIM, None, 0usize)
+    } else if data.len() == WORLD_HGT_BYTES {
+        let ver = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+        (WORLD_HGT_DIM, WORLD_HGT_DIM, Some(ver), 4usize)
+    } else {
+        return Err(MapError::InvalidSize {
+            kind: ".hgt",
+            expected: SECTOR_U16_GRID_BYTES,
+            actual: data.len(),
+        });
+    };
+
+    let count = width * height;
+    let mut heights = Vec::with_capacity(count);
+    for chunk in data[start..].as_chunks::<2>().0 {
+        heights.push(i16::from_le_bytes(*chunk));
+    }
+    Ok(HgtFile {
+        width,
+        height,
+        header_version,
+        heights,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// .att — Cell Attributes (256x256 u16 bitmask)
+// ---------------------------------------------------------------------------
+
+/// Known/hypothesized `.att` bit flags.
+pub mod att_flags {
+    /// Bit 0: Walkable terrain flag `[CONFIRMED]`.
+    pub const WALKABLE: u16 = 0x0001;
+    /// Bit 1: Safe zone / town / elevated walkable `[HYPOTHESIS]`.
+    pub const SAFE_OR_OBJECT_WALK: u16 = 0x0002;
+    /// Bit 2: Shallow water `[HYPOTHESIS]`.
+    pub const SHALLOW_WATER: u16 = 0x0004;
+    /// Bit 4: Deep water / submerged `[HYPOTHESIS]`.
+    pub const SUBMERGED: u16 = 0x0010;
+    /// Bit 5: Sector-wide field/PvP zone flag `[HYPOTHESIS]`.
+    pub const SECTOR_ZONE_A: u16 = 0x0020;
+    /// Bit 6: Underwater / riverbed `[HYPOTHESIS]`.
+    pub const RIVERBED: u16 = 0x0040;
+    /// Bit 8: Sector-wide town/instance zone flag `[HYPOTHESIS]`.
+    pub const SECTOR_ZONE_B: u16 = 0x0100;
+    /// Bit 11: 100%-navmesh walkable pad/sanctuary `[CONFIRMED: walkable]`.
+    pub const SPECIAL_WALKABLE: u16 = 0x0800;
+    /// Bit 12: Impassable deep water / ocean (`0%` navmesh, `100%` `hgt < 0`) `[CONFIRMED]`.
+    pub const DEEP_WATER_BLOCKED: u16 = 0x1000;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttFile {
+    pub width: usize,
+    pub height: usize,
+    /// Row-major (`row = Z`, `col = X`) 16-bit attribute masks.
+    pub cells: Vec<u16>,
+}
+
+pub fn parse_att(data: &[u8]) -> Result<AttFile, MapError> {
+    if data.len() != SECTOR_U16_GRID_BYTES {
+        return Err(MapError::InvalidSize {
+            kind: ".att",
+            expected: SECTOR_U16_GRID_BYTES,
+            actual: data.len(),
+        });
+    }
+    let mut cells = Vec::with_capacity(SECTOR_GRID_DIM * SECTOR_GRID_DIM);
+    for chunk in data.as_chunks::<2>().0 {
+        cells.push(u16::from_le_bytes(*chunk));
+    }
+    Ok(AttFile {
+        width: SECTOR_GRID_DIM,
+        height: SECTOR_GRID_DIM,
+        cells,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// .clr — Vertex/Ground Color Lightmap (256x256 u16 RGB565)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClrFile {
+    pub width: usize,
+    pub height: usize,
+    /// Row-major (`row = Z`, `col = X`) raw RGB565 values (`0x8430` ≈ neutral 50% grey for `MODULATE2X`).
+    pub rgb565: Vec<u16>,
+}
+
+/// Decodes a 16-bit RGB565 pixel to 8-bit `[R, G, B]`.
+pub fn decode_rgb565(v: u16) -> [u8; 3] {
+    let r5 = ((v >> 11) & 0x1F) as u8;
+    let g6 = ((v >> 5) & 0x3F) as u8;
+    let b5 = (v & 0x1F) as u8;
+    [
+        (r5 << 3) | (r5 >> 2),
+        (g6 << 2) | (g6 >> 4),
+        (b5 << 3) | (b5 >> 2),
+    ]
+}
+
+pub fn parse_clr(data: &[u8]) -> Result<ClrFile, MapError> {
+    if data.len() != SECTOR_U16_GRID_BYTES {
+        return Err(MapError::InvalidSize {
+            kind: ".clr",
+            expected: SECTOR_U16_GRID_BYTES,
+            actual: data.len(),
+        });
+    }
+    let mut rgb565 = Vec::with_capacity(SECTOR_GRID_DIM * SECTOR_GRID_DIM);
+    for chunk in data.as_chunks::<2>().0 {
+        rgb565.push(u16::from_le_bytes(*chunk));
+    }
+    Ok(ClrFile {
+        width: SECTOR_GRID_DIM,
+        height: SECTOR_GRID_DIM,
+        rgb565,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// .akm — Aika Map Sector (197,208 B exact)
+// ---------------------------------------------------------------------------
+
+/// One 10-byte tile cell in the `128 x 128` `.akm` tile grid (`2.0` world units per cell).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AkmTileCell {
+    /// Base tile ID (triangular-40 index into `tileAABB_V.jit` / `MTileAABB_V.jit`).
+    pub layer0_tile_id: u16,
+    /// Base tile rotation/flip code (`0..7`).
+    pub layer0_rot: u8,
+    /// Base layer blend/detail byte (`0..255`).
+    pub layer0_blend: u8,
+    /// Secondary overlay tile ID (`0` when unused).
+    pub layer1_tile_id: u16,
+    /// Secondary tile rotation/flip code (`0..7`).
+    pub layer1_rot: u8,
+    /// Always `0` in observed clients.
+    pub unk_0x07: u8,
+    /// Tertiary detail/water byte (`0..61`).
+    pub unk_0x08: u8,
+    /// Secondary layer blend/alpha weight (`0..255`).
+    pub layer1_blend: u8,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AkmFile {
+    pub version: u8,
+    pub zone_tag: [u8; 3],
+    pub sector_x: u8,
+    pub sector_y: u8,
+    /// `128 x 128` tile cells (`row = Z/2`, `col = X/2`).
+    pub tiles: Vec<AkmTileCell>,
+    /// `129 x 129` signed `i16` vertex heights (`row = Z/2`, `col = X/2`, `world_y = raw * 0.1`).
+    /// Adjacent sectors share exact border rows/columns (`col 128 == next col 0`).
+    pub vertex_heights: Vec<i16>,
+    /// 16 × 4-byte lighting/ambient parameters at offset `0x30218` (`64` B).
+    pub light_params: [[u8; 4]; 16],
+    /// 4 trailing `f32` sector parameters at offset `0x30258` (`16` B).
+    pub tail_floats: [f32; 4],
+}
+
+impl AkmFile {
+    /// Bilinearly samples the `129 x 129` vertex height grid at sector-local `(x, z)` in `[0, 256]`.
+    pub fn sample_bilinear_y(&self, x: f32, z: f32) -> f32 {
+        let fx = (x * 0.5).clamp(0.0, 128.0);
+        let fz = (z * 0.5).clamp(0.0, 128.0);
+        let x0 = (fx.floor() as usize).min(127);
+        let z0 = (fz.floor() as usize).min(127);
+        let tx = fx - x0 as f32;
+        let tz = fz - z0 as f32;
+        let h00 = self.vertex_heights[z0 * AKM_HEIGHT_DIM + x0] as f32;
+        let h10 = self.vertex_heights[z0 * AKM_HEIGHT_DIM + x0 + 1] as f32;
+        let h01 = self.vertex_heights[(z0 + 1) * AKM_HEIGHT_DIM + x0] as f32;
+        let h11 = self.vertex_heights[(z0 + 1) * AKM_HEIGHT_DIM + x0 + 1] as f32;
+        let top = h00 * (1.0 - tx) + h10 * tx;
+        let bot = h01 * (1.0 - tx) + h11 * tx;
+        (top * (1.0 - tz) + bot * tz) * HEIGHT_SCALE
+    }
+}
+
+/// Decodes an `.akm` tile ID into `(material_a, material_b, variant)` using the confirmed
+/// triangular-40 indexing (`0 <= a <= b < 40`, `0 <= v < 5`).
+///
+/// Returns `None` for `0` (unused) or `>= 4095` (void sentinel `(39, 39, 0/1)`).
+pub fn decode_akm_tile_id(tile_id: u16) -> Option<(u8, u8, u8)> {
+    if tile_id == 0 || tile_id >= AKM_VOID_TILE_BASE {
+        return None;
+    }
+    let pair_idx = (tile_id as usize) / AKM_TILE_VARIANTS;
+    let variant = ((tile_id as usize) % AKM_TILE_VARIANTS) as u8;
+    let mut rem = pair_idx;
+    for a in 0..AKM_TILE_MATERIALS {
+        let row_len = AKM_TILE_MATERIALS - a;
+        if rem < row_len {
+            let b = a + rem;
+            return Some((a as u8, b as u8, variant));
+        }
+        rem -= row_len;
+    }
+    None
+}
+
+pub fn parse_akm(data: &[u8]) -> Result<AkmFile, MapError> {
+    if data.len() != AKM_FILE_BYTES {
+        return Err(MapError::InvalidSize {
+            kind: ".akm",
+            expected: AKM_FILE_BYTES,
+            actual: data.len(),
+        });
+    }
+    let mut cur = Cursor::new(data);
+    let version = cur.read_u8()?;
+    if version != AKM_VERSION {
+        return Err(MapError::UnsupportedAkmVersion {
+            expected: AKM_VERSION,
+            found: version,
+        });
+    }
+    let z = cur.take(3)?;
+    let zone_tag = [z[0], z[1], z[2]];
+    let sector_x = cur.read_u8()?;
+    let sector_y = cur.read_u8()?;
+
+    let mut tiles = Vec::with_capacity(AKM_TILE_DIM * AKM_TILE_DIM);
+    for _ in 0..(AKM_TILE_DIM * AKM_TILE_DIM) {
+        tiles.push(AkmTileCell {
+            layer0_tile_id: cur.read_u16()?,
+            layer0_rot: cur.read_u8()?,
+            layer0_blend: cur.read_u8()?,
+            layer1_tile_id: cur.read_u16()?,
+            layer1_rot: cur.read_u8()?,
+            unk_0x07: cur.read_u8()?,
+            unk_0x08: cur.read_u8()?,
+            layer1_blend: cur.read_u8()?,
+        });
+    }
+
+    let mut vertex_heights = Vec::with_capacity(AKM_HEIGHT_DIM * AKM_HEIGHT_DIM);
+    for _ in 0..(AKM_HEIGHT_DIM * AKM_HEIGHT_DIM) {
+        vertex_heights.push(cur.read_i16()?);
+    }
+
+    let mut light_params = [[0u8; 4]; 16];
+    for slot in &mut light_params {
+        let b = cur.take(4)?;
+        *slot = [b[0], b[1], b[2], b[3]];
+    }
+
+    let tail_floats = [
+        cur.read_f32(".akm")?,
+        cur.read_f32(".akm")?,
+        cur.read_f32(".akm")?,
+        cur.read_f32(".akm")?,
+    ];
+
+    Ok(AkmFile {
+        version,
+        zone_tag,
+        sector_x,
+        sector_y,
+        tiles,
+        vertex_heights,
+        light_params,
+        tail_floats,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// z*.dat — Sector Object Placements (2 B header + N * 40 B records)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ZDatObject {
+    /// Mesh ID into `Objects/MeshList.bin`.
+    pub mesh_id: u32,
+    /// Sector-local X in `[0, 256]` (D3D9 LH).
+    pub pos_x: f32,
+    /// Sector-local Z in `[0, 256]` (D3D9 LH).
+    pub pos_z: f32,
+    /// World height Y in meters (D3D9 LH, `+Y` up).
+    pub pos_y: f32,
+    /// Euler rotation angles in radians (`[yaw_y, pitch_x, roll_z]` `[HYPOTHESIS]`).
+    pub rot_rad: [f32; 3],
+    /// Per-instance color/flag word (usually `0xFFFFFFFF`).
+    pub color_flags: u32,
+    /// Horizontal scale (`X`/`Z`).
+    pub scale_xz: f32,
+    /// Vertical scale (`Y`).
+    pub scale_y: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ZDatFile {
+    pub sector_x: u8,
+    pub sector_y: u8,
+    pub objects: Vec<ZDatObject>,
+}
+
+pub fn parse_zdat(data: &[u8]) -> Result<ZDatFile, MapError> {
+    if data.len() < 2 || !(data.len() - 2).is_multiple_of(ZDAT_RECORD_BYTES) {
+        return Err(MapError::InvalidZDatSize { actual: data.len() });
+    }
+    let mut cur = Cursor::new(data);
+    let sector_x = cur.read_u8()?;
+    let sector_y = cur.read_u8()?;
+    let count = (data.len() - 2) / ZDAT_RECORD_BYTES;
+    let mut objects = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mesh_id = cur.read_u32()?;
+        let pos_x = cur.read_f32("z*.dat")?;
+        let pos_z = cur.read_f32("z*.dat")?;
+        let pos_y = cur.read_f32("z*.dat")?;
+        let rot_rad = [
+            cur.read_f32("z*.dat")?,
+            cur.read_f32("z*.dat")?,
+            cur.read_f32("z*.dat")?,
+        ];
+        let color_flags = cur.read_u32()?;
+        let scale_xz = cur.read_f32("z*.dat")?;
+        let scale_y = cur.read_f32("z*.dat")?;
+        objects.push(ZDatObject {
+            mesh_id,
+            pos_x,
+            pos_z,
+            pos_y,
+            rot_rad,
+            color_flags,
+            scale_xz,
+            scale_y,
+        });
+    }
+    Ok(ZDatFile {
+        sector_x,
+        sector_y,
+        objects,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// NaviMeshData.nvi — Global Navigation Mesh (magic 7777)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NviCell {
+    pub sector_x: u32,
+    pub sector_y: u32,
+    pub sub_x: u32,
+    pub sub_y: u32,
+    /// Sector-local D3D9 LH vertices `[x, y_up, z]`.
+    pub vertices: Vec<[f32; 3]>,
+    /// Triangle index triples into `vertices`.
+    pub triangles: Vec<[u16; 3]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NviFile {
+    pub magic: u32,
+    pub sector_groups: u32,
+    pub cells: Vec<NviCell>,
+}
+
+pub fn parse_nvi(data: &[u8]) -> Result<NviFile, MapError> {
+    let mut cur = Cursor::new(data);
+    let magic = cur.read_u32()?;
+    if magic != NVI_MAGIC {
+        return Err(MapError::InvalidNviMagic {
+            expected: NVI_MAGIC,
+            found: magic,
+        });
+    }
+    let sector_groups = cur.read_u32()?;
+    let mut cells = Vec::new();
+    for _ in 0..sector_groups {
+        let inner_count = cur.read_u32()?;
+        for _ in 0..inner_count {
+            let sector_x = cur.read_u32()?;
+            let sector_y = cur.read_u32()?;
+            let sub_x = cur.read_u32()?;
+            let sub_y = cur.read_u32()?;
+            let nverts = cur.read_u32()? as usize;
+            let mut vertices = Vec::with_capacity(nverts);
+            for _ in 0..nverts {
+                let x = cur.read_f32(".nvi")?;
+                let y = cur.read_f32(".nvi")?;
+                let z = cur.read_f32(".nvi")?;
+                vertices.push([x, y, z]);
+            }
+            let ntris = cur.read_u32()? as usize;
+            let mut triangles = Vec::with_capacity(ntris);
+            for _ in 0..ntris {
+                let tri_off = cur.pos;
+                let i0 = cur.read_u16()?;
+                let i1 = cur.read_u16()?;
+                let i2 = cur.read_u16()?;
+                for idx in [i0, i1, i2] {
+                    if (idx as usize) >= nverts {
+                        return Err(MapError::InvalidNviIndex {
+                            offset: tri_off,
+                            index: idx,
+                            vertex_count: nverts,
+                        });
+                    }
+                }
+                triangles.push([i0, i1, i2]);
+            }
+            cells.push(NviCell {
+                sector_x,
+                sector_y,
+                sub_x,
+                sub_y,
+                vertices,
+                triangles,
+            });
+        }
+    }
+    if cur.pos != data.len() {
+        return Err(MapError::TrailingBytes {
+            kind: ".nvi",
+            offset: cur.pos,
+            remaining: data.len() - cur.pos,
+        });
+    }
+    Ok(NviFile {
+        magic,
+        sector_groups,
+        cells,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_synthetic_hgt_att_clr() {
+        let mut hgt_raw = vec![0u8; SECTOR_U16_GRID_BYTES];
+        hgt_raw[0..2].copy_from_slice(&(-150i16).to_le_bytes());
+        hgt_raw[2..4].copy_from_slice(&(250i16).to_le_bytes());
+        let hgt = parse_hgt(&hgt_raw).expect("hgt");
+        assert_eq!(hgt.width, 256);
+        assert!((hgt.sample_world_y(0, 0) - (-15.0)).abs() < 1e-5);
+        assert!((hgt.sample_world_y(1, 0) - 25.0).abs() < 1e-5);
+
+        let mut att_raw = vec![0u8; SECTOR_U16_GRID_BYTES];
+        att_raw[0..2].copy_from_slice(&0x0021u16.to_le_bytes());
+        let att = parse_att(&att_raw).expect("att");
+        assert_eq!(att.cells[0], 0x0021);
+        assert!(parse_att(&[]).is_err());
+
+        let mut clr_raw = vec![0u8; SECTOR_U16_GRID_BYTES];
+        clr_raw[0..2].copy_from_slice(&0x8430u16.to_le_bytes());
+        let clr = parse_clr(&clr_raw).expect("clr");
+        let rgb = decode_rgb565(clr.rgb565[0]);
+        assert_eq!(rgb, [132, 134, 132]);
+    }
+
+    #[test]
+    fn parses_synthetic_akm_and_decodes_triangular_tile_ids() {
+        assert_eq!(decode_akm_tile_id(0), None);
+        assert_eq!(decode_akm_tile_id(4095), None);
+        assert_eq!(decode_akm_tile_id(1), Some((0, 0, 1)));
+        assert_eq!(decode_akm_tile_id(200), Some((1, 1, 0)));
+        assert_eq!(decode_akm_tile_id(3770), Some((29, 29, 0)));
+
+        let mut raw = vec![0u8; AKM_FILE_BYTES];
+        raw[0] = 3;
+        raw[1..4].copy_from_slice(b"z01");
+        raw[4] = 8;
+        raw[5] = 8;
+        raw[6..8].copy_from_slice(&200u16.to_le_bytes());
+        raw[163_846..163_848].copy_from_slice(&100i16.to_le_bytes());
+        let akm = parse_akm(&raw).expect("akm");
+        assert_eq!((akm.sector_x, akm.sector_y), (8, 8));
+        assert_eq!(akm.tiles[0].layer0_tile_id, 200);
+        assert!((akm.sample_bilinear_y(0.0, 0.0) - 10.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn parses_synthetic_zdat_and_nvi() {
+        let mut zraw = vec![8u8, 8u8];
+        zraw.extend_from_slice(&3762u32.to_le_bytes());
+        for f in [120.5f32, 64.0, 10.2, 1.57, 0.0, 0.0] {
+            zraw.extend_from_slice(&f.to_le_bytes());
+        }
+        zraw.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        zraw.extend_from_slice(&1.25f32.to_le_bytes());
+        zraw.extend_from_slice(&1.50f32.to_le_bytes());
+        let zd = parse_zdat(&zraw).expect("zdat");
+        assert_eq!(zd.objects.len(), 1);
+        assert_eq!(zd.objects[0].mesh_id, 3762);
+        assert!(parse_zdat(&[0u8; 5]).is_err());
+
+        let mut nraw = Vec::new();
+        for w in [NVI_MAGIC, 1, 1, 8, 8, 0, 0, 3] {
+            nraw.extend_from_slice(&w.to_le_bytes());
+        }
+        for v in [[0.0f32, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 1.0]] {
+            for c in v {
+                nraw.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        nraw.extend_from_slice(&1u32.to_le_bytes());
+        for idx in [0u16, 1, 2] {
+            nraw.extend_from_slice(&idx.to_le_bytes());
+        }
+        let nvi = parse_nvi(&nraw).expect("nvi");
+        assert_eq!(nvi.cells.len(), 1);
+        assert_eq!(nvi.cells[0].triangles, vec![[0, 1, 2]]);
+    }
+}

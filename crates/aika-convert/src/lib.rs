@@ -4,6 +4,7 @@
 pub mod animations;
 pub mod character;
 pub mod glb;
+pub mod maps;
 pub mod meshes;
 pub mod render;
 pub mod tables;
@@ -14,6 +15,10 @@ pub use aika_formats::an2::{
 };
 pub use aika_formats::bon::{parse_bon, BonEntry, BonError, BonFile};
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
+pub use aika_formats::map::{
+    decode_akm_tile_id, decode_rgb565, parse_akm, parse_att, parse_clr, parse_hgt, parse_nvi,
+    parse_zdat, AkmFile, AttFile, ClrFile, HgtFile, MapError, NviFile, ZDatFile,
+};
 pub use aika_formats::ms3::{
     parse_ms3, parse_ms3_with_profile, Ms3Error, Ms3File, Ms3VertexFormat,
 };
@@ -41,8 +46,15 @@ pub use character::{
     measure_edge_stretch_ratio, resolve_bon_path, ClientSkinAuditReport, SkinnedPartInput,
 };
 pub use glb::{
-    classify_texture_alpha, write_skinned_character_glb, write_static_mesh_glb,
+    classify_texture_alpha, write_scene_glb, write_skinned_character_glb, write_static_mesh_glb,
     AlphaClassification, GlbError,
+};
+pub use maps::{
+    assemble_sector_scene, audit_client_maps, bake_akm_splat_texture, build_terrain_primitive,
+    build_world_map_sheet, d3d9_euler_to_gltf_quat, discover_sectors, extract_sector_navmesh,
+    format_sector_name, parse_sector_id, render_att_rgba, summarize_att, write_rgba_png,
+    AttSummaryJson, ClientMapAuditReport, NavMeshJson, PlacedObjectJson, SectorExportBundle,
+    SectorExportOptions, SectorExportReport, SectorInventory, DEFAULT_MAX_GLB_BYTES,
 };
 pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
@@ -132,6 +144,13 @@ pub enum ConvertError {
         path: PathBuf,
         #[source]
         source: An2Error,
+    },
+
+    #[error("failed to parse map asset {path}: {source}")]
+    Map {
+        path: PathBuf,
+        #[source]
+        source: MapError,
     },
 
     #[error("{0}")]

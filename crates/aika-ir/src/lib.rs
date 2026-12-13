@@ -179,3 +179,57 @@ pub struct AnimationIr {
     /// Frame-major (`num_frames * num_bones`) transforms.
     pub tracks: Vec<BoneKeyframeIr>,
 }
+
+/// Version-agnostic terrain sector data (`.hgt` / `.akm` / `.att` / `.clr`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerrainIr {
+    pub sector_x: u8,
+    pub sector_y: u8,
+    pub grid_dim: usize,
+    pub world_size: f32,
+    /// Row-major (`row = Z`, `col = X`) heights in world units (`+Y` up).
+    pub heights_y: Vec<f32>,
+    /// Optional row-major RGB8 vertex/ground colors decoded from `.clr`.
+    pub colors_rgb8: Option<Vec<[u8; 3]>>,
+    /// Optional row-major `256x256` cell attribute bitmasks from `.att`.
+    pub attributes: Option<Vec<u16>>,
+}
+
+/// One placed static object instance in a map sector (`z*.dat`), converted to RH glTF space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedObjectIr {
+    pub mesh_id: u32,
+    pub mesh_name: Option<String>,
+    pub translation: [f32; 3],
+    pub rotation_xyzw: [f32; 4],
+    pub scale: [f32; 3],
+}
+
+/// Navigation mesh for a sector (`NaviMeshData.nvi`), converted to RH glTF space (`+Y` up).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavMeshIr {
+    pub sector_x: u32,
+    pub sector_y: u32,
+    pub vertices: Vec<[f32; 3]>,
+    pub indices: Vec<u32>,
+}
+
+/// One scene node in a multi-mesh glTF 2.0 scene (supports instancing via `mesh_index`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneNodeIr {
+    pub name: String,
+    pub mesh_index: usize,
+    pub translation: [f32; 3],
+    pub rotation_xyzw: [f32; 4],
+    pub scale: [f32; 3],
+}
+
+/// Multi-mesh glTF 2.0 scene (terrain + instanced static objects) ready for `.glb` export.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneIr {
+    pub name: String,
+    pub meshes: Vec<(String, Vec<MeshPrimitiveIr>)>,
+    pub nodes: Vec<SceneNodeIr>,
+    pub materials: Vec<MaterialIr>,
+    pub textures: Vec<TextureIr>,
+}
