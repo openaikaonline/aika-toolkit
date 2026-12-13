@@ -1,0 +1,23 @@
+# Known Limitations & Open Hypotheses
+
+This document lists intentional export approximations, client data quirks, and remaining `[UNKNOWN]` / `[HYPOTHESIS]` items at the end of Phase 1 (`M0–M6`).
+
+## Export Approximations
+- **Terrain tile splatting (`.akm`)**: glTF 2.0 has no native two-layer per-cell tile splat material; `aika-convert map` bakes the `128 × 128` `.akm` tile grid into a per-sector `1024 × 1024` RGB PNG (`tile_px = 8`), with `.clr` RGB565 lightmaps exported as `COLOR_0` vertex colors (`2×` clamped).
+- **Procedural ground grass (`Objects\GR*.MS3`)**: `~82k` placed instances in `z*.dat` reference `GR*` entries in `MeshList.bin` that have no `.MS3` mesh on disk (only `Texture/GR*.jit` billboard sprites synthesized by the engine at runtime). They are reported in `<sector>_objects.json` rather than hidden.
+- **Visual effects (`Effect/*.bin`)**: `MeshEffects` and `BillEffect` export `.glb` geometry/quads with textures and alpha modes; runtime UV scrolling, camera-facing billboarding, additive shader blending, and `PartEffect`/`TailEffect` emitters cannot be represented natively in core glTF 2.0 and are preserved in JSON sidecars.
+
+## Source Client Data Quirks
+- **`Effect/STextures/S_AutoFishingBuff01.jit`**: `4,096`-byte file with corrupt `"JT3\0__CO1\0\0\0ting"` header; rejected via `JitError::CorruptHeader`.
+- **Empty `.att` in Client B**: one `0`-byte `.att` file is skipped with a warning during audits.
+- **Multi-part `.msh` bind-pose divergence**: some multi-part characters (`CH01..CH05`, `MT03`, `MT06`, `PR03`, `MT41`) contain `.msh` parts exported in different 3ds Max bind poses; `aika-convert` preserves per-part IBMs via multiple glTF `skins` sharing one joint hierarchy.
+- **Unresolved player armor (`2.5%`)**: `128 / 5,040` items with `mesh_id_variant > 0` have no matching `.msh` file on disk (deprecated/event variants).
+
+## Remaining `[HYPOTHESIS]` & `[UNKNOWN]` Fields
+- `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`) and header `event_words` trailing flag codes `[UNKNOWN]`.
+- `An2Chunk.bin` header fields `unk_0x0404` and `unk_0x580C` `[UNKNOWN]`.
+- `.akm` tile cell `layer0_blend`, `unk_0x07`, `unk_0x08`, and trailing `tail_floats` (`0x30248`) `[UNKNOWN]`.
+- `z*.dat` `rot_rad` Euler order `[HYPOTHESIS]` and `color_flags` (`0x1C`, non-`0xFFFFFFFF` in `< 0.02%` of records) `[UNKNOWN]`.
+- `.msh` `trailing_flags` (`t0`/`t1` alpha/two-sided correlation `[HYPOTHESIS]`) and `unk_0x04` `[UNKNOWN]`.
+- `Effect/*.bin` extended curve/parameter tails beyond the documented header fields `[UNKNOWN]`.
+- `UI/*Scene*.bin` secondary widget types beyond Panel (`1`), Button (`4`), and EditBox (`15`) `[HYPOTHESIS]`.

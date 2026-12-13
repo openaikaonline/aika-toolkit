@@ -1,0 +1,75 @@
+[package]
+name = "aika-formats-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.9"
+aika-formats = { path = "../crates/aika-formats" }
+
+[[bin]]
+name = "fuzz_jit"
+path = "fuzz_targets/fuzz_jit.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_table"
+path = "fuzz_targets/fuzz_table.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ms3"
+path = "fuzz_targets/fuzz_ms3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_msh"
+path = "fuzz_targets/fuzz_msh.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_bon"
+path = "fuzz_targets/fuzz_bon.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_an2"
+path = "fuzz_targets/fuzz_an2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_akm"
+path = "fuzz_targets/fuzz_akm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_zdat"
+path = "fuzz_targets/fuzz_zdat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_nvi"
+path = "fuzz_targets/fuzz_nvi.rs"
+test = false
+doc = false
+bench = false

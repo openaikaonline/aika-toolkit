@@ -2,15 +2,17 @@
 
 use aika_convert::{
     assemble_sector_scene, assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
-    audit_client_maps, build_animation_filmstrip, build_character_contact_sheet,
-    build_contact_sheet, build_events_sidecar, build_mesh_contact_sheet, build_world_map_sheet,
-    convert_jit_to_png, convert_ms3_batch, convert_texture_dir, default_test_pose_rotations,
-    discover_sectors, evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
-    export_table_json, load_animations_for_character, load_character_from_target, lock_root_clips,
-    measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
-    parse_ms3_with_profile, parse_sector_id, resolve_bon_path, resolve_mesh_target,
-    validate_cross_references, write_rgba_png, write_skinned_character_glb, ConvertError,
-    SectorExportOptions, TableKind, TextureResolver,
+    audit_client_effects, audit_client_maps, build_animation_filmstrip,
+    build_character_contact_sheet, build_contact_sheet, build_events_sidecar,
+    build_mesh_contact_sheet, build_world_map_sheet, convert_jit_to_png, convert_ms3_batch,
+    convert_texture_dir, default_test_pose_rotations, discover_sectors, evaluate_animation_frame,
+    evaluate_clip_motion_sanity, evaluate_skinned_pose, export_effect_samples, export_table_json,
+    export_ui_assets, extract_audio_and_inventory, load_animations_for_character,
+    load_character_from_target, lock_root_clips, measure_bind_pose_error,
+    measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
+    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind,
+    validate_cross_references, write_rgba_png, write_skinned_character_glb, BatchKind,
+    ConvertError, SectorExportOptions, TableKind, TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -303,6 +305,70 @@ enum Commands {
     /// Audit 100% of terrain, placement, and navmesh files in the configured client.
     MapAudit {
         /// Write full JSON audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
+    },
+
+    /// Audit and export visual effects (`Effect/*.bin` -> JSON + glTF 2.0 `.glb`).
+    Effects {
+        /// Output directory for exported effects (default: `out/effects/`).
+        #[arg(short, long, default_value = "out/effects")]
+        out: PathBuf,
+
+        /// Maximum number of `.glb` + JSON effect samples to export.
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+
+        /// Run structural + cross-reference audit only (do not write `.glb` samples).
+        #[arg(long)]
+        audit_only: bool,
+
+        /// Write JSON audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
+    },
+
+    /// Export UI atlases, per-item icon crops, string tables, `.dat` files, and layout previews.
+    Ui {
+        /// Output directory (default: `out/ui/`).
+        #[arg(short, long, default_value = "out/ui")]
+        out: PathBuf,
+
+        /// Maximum number of individual per-item icon PNG crops to write (contact sheet always has 80).
+        #[arg(long, default_value_t = 120)]
+        max_icons: usize,
+    },
+
+    /// Inventory `Sound/`, `BGM/`, and `Shader/`, and optionally extract/rename raw MP3/WAV files.
+    Audio {
+        /// Output directory (default: `out/audio/`).
+        #[arg(short, long, default_value = "out/audio")]
+        out: PathBuf,
+
+        /// Inventory only without copying audio files.
+        #[arg(long)]
+        dry_run: bool,
+    },
+
+    /// Parallel, resumable full-client batch conversion across one or more asset kinds.
+    All {
+        /// Asset kind(s): `textures`, `tables`, `meshes`, `characters`, `animations`, `maps`, `effects`, `ui`.
+        #[arg(long, required = true)]
+        kind: Vec<String>,
+
+        /// Output root directory (default: `out/batch/`).
+        #[arg(short, long, default_value = "out/batch")]
+        out: PathBuf,
+
+        /// Number of parallel worker threads (defaults to available CPU count).
+        #[arg(long)]
+        jobs: Option<usize>,
+
+        /// Skip items whose output file already exists and is non-empty.
+        #[arg(long)]
+        resume: bool,
+
+        /// Write consolidated JSON batch report to this path.
         #[arg(long)]
         report_json: Option<PathBuf>,
     },
@@ -1487,6 +1553,159 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 return Err(ConvertError::InvalidArgument(
                     "map audit reported parse failures".into(),
                 ));
+            }
+            Ok(())
+        }
+        Commands::Effects {
+            out,
+            limit,
+            audit_only,
+            report_json,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let audit = audit_client_effects(&resolved.path);
+            println!(
+                "Effects audit (profile {} [{}]): {}/{} tables OK ({} fail)",
+                profile.id,
+                profile.status,
+                audit.tables_ok,
+                audit.tables_total,
+                audit.tables_failed
+            );
+            println!(
+                "  MeshEffects: {} active (mesh resolved={}, tex resolved={})",
+                audit.mesh_effects_active,
+                audit.mesh_effects_mesh_resolved,
+                audit.mesh_effects_tex_resolved
+            );
+            println!(
+                "  BillEffect: {} active (tex resolved={}) | PartEffect: {} active",
+                audit.bill_effects_active,
+                audit.bill_effects_tex_resolved,
+                audit.part_effects_active
+            );
+            println!(
+                "  SkillEffect: {} active (links resolved={}/{}) | JT30 BC7 decoded={}, JT3\\0 corrupt={}",
+                audit.skill_effects_active,
+                audit.skill_effect_links_resolved,
+                audit.skill_effect_links_total,
+                audit.jt30_bc7_decoded,
+                audit.jt3_null_corrupt
+            );
+            if let Some(rp) = report_json {
+                write_json(&rp, &audit)?;
+            }
+            if !audit_only {
+                let exported = export_effect_samples(&resolved.path, &profile, &out, limit)?;
+                println!(
+                    "Exported {} effect samples (.glb + .json) -> {}",
+                    exported.len(),
+                    out.display()
+                );
+            }
+            Ok(())
+        }
+        Commands::Ui { out, max_icons } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let rep = export_ui_assets(&resolved.path, &profile, &out, max_icons)?;
+            println!(
+                "UI export (profile {}): {} atlases, icons resolved {}/{} (total items={}, crops={}), strdef={}, UITextureList={}, .dat={}, layouts={:?}",
+                profile.id,
+                rep.atlases_exported,
+                rep.items_icon_resolved,
+                rep.items_with_icon_id,
+                rep.items_total,
+                rep.icon_crops_written,
+                rep.strdef_entries,
+                rep.ui_textures_listed,
+                rep.dat_files_exported,
+                rep.scene_layouts_exported
+            );
+            write_json(&out.join("ui_report.json"), &rep)?;
+            Ok(())
+        }
+        Commands::Audio { out, dry_run } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let rep = extract_audio_and_inventory(&resolved.path, &out, !dry_run)?;
+            println!(
+                "Audio/Shader inventory: Sound MP3={}, WAV={}, other_skipped={} | BGM MP3={} | Shader .bin={}",
+                rep.sound_mp3,
+                rep.sound_wav,
+                rep.sound_other_skipped,
+                rep.bgm_mp3,
+                rep.shader_bins_inventoried
+            );
+            if !dry_run {
+                write_json(&out.join("audio_inventory.json"), &rep)?;
+            }
+            Ok(())
+        }
+        Commands::All {
+            kind,
+            out,
+            jobs,
+            resume,
+            report_json,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let workers = jobs.unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4)
+            });
+            let mut reports = Vec::new();
+            for kstr in &kind {
+                let bk = BatchKind::parse(kstr).ok_or_else(|| {
+                    ConvertError::InvalidArgument(format!("unknown batch kind '{kstr}'"))
+                })?;
+                let rep = run_batch_kind(bk, &resolved.path, &profile, &out, workers, resume)?;
+                println!(
+                    "Batch [{}] ({} threads): total={} converted={} skipped={} failed={} size={:.2} MiB time={:.2}s",
+                    rep.kind,
+                    workers,
+                    rep.total,
+                    rep.converted,
+                    rep.skipped,
+                    rep.failed,
+                    rep.output_bytes as f64 / (1024.0 * 1024.0),
+                    rep.elapsed_secs
+                );
+                reports.push(rep);
+            }
+            if let Some(rp) = report_json {
+                write_json(&rp, &reports)?;
+                println!("Batch report written to {}", rp.display());
             }
             Ok(())
         }

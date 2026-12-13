@@ -2,12 +2,15 @@
 //! and format decoders for Aika Online file formats.
 
 pub mod an2;
+pub mod bc7;
 pub mod bon;
+pub mod effects;
 pub mod jit;
 pub mod map;
 pub mod ms3;
 pub mod msh;
 pub mod table;
+pub mod ui;
 
 use aika_profile::Confidence;
 use std::fmt;

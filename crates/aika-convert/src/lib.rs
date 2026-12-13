@@ -2,12 +2,15 @@
 //! (PNG, glTF 2.0, JSON) written under `out/`.
 
 pub mod animations;
+pub mod batch;
 pub mod character;
+pub mod effects;
 pub mod glb;
 pub mod maps;
 pub mod meshes;
 pub mod render;
 pub mod tables;
+pub mod ui;
 
 pub use aika_formats::an2::{
     parse_an2, parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2Error, An2File,
@@ -40,10 +43,15 @@ pub use animations::{
     measure_filtered_edge_elongation, mesh_bbox_diagonal, ClientAn2AuditReport, ClipEventsSidecar,
     ClipMotionSanity,
 };
+pub use batch::{run_batch_kind, BatchFailure, BatchKind, BatchKindReport};
 pub use character::{
     assemble_skinned_character, audit_client_bon_and_msh, default_test_pose_rotations,
     evaluate_skinned_pose, load_character_from_target, measure_bind_pose_error,
     measure_edge_stretch_ratio, resolve_bon_path, ClientSkinAuditReport, SkinnedPartInput,
+};
+pub use effects::{
+    audit_client_effects, export_bill_effect, export_effect_samples, export_mesh_effect,
+    ClientEffectAuditReport, EffectTableAudit, ExportedEffectJson,
 };
 pub use glb::{
     classify_texture_alpha, write_scene_glb, write_skinned_character_glb, write_static_mesh_glb,
@@ -64,6 +72,7 @@ pub use render::{
     build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,
 };
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
+pub use ui::{export_ui_assets, extract_audio_and_inventory, AudioExportReport, UiExportReport};
 
 use aika_profile::is_skipped_dir_name;
 use serde::Serialize;

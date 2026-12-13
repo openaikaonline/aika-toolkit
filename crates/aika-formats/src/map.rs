@@ -563,6 +563,18 @@ pub fn parse_nvi(data: &[u8]) -> Result<NviFile, MapError> {
             let sub_x = cur.read_u32()?;
             let sub_y = cur.read_u32()?;
             let nverts = cur.read_u32()? as usize;
+            let vert_bytes = nverts.checked_mul(12).ok_or(MapError::UnexpectedEof {
+                offset: cur.pos,
+                need: usize::MAX,
+                len: data.len(),
+            })?;
+            if cur.pos.saturating_add(vert_bytes) > data.len() {
+                return Err(MapError::UnexpectedEof {
+                    offset: cur.pos,
+                    need: vert_bytes,
+                    len: data.len(),
+                });
+            }
             let mut vertices = Vec::with_capacity(nverts);
             for _ in 0..nverts {
                 let x = cur.read_f32(".nvi")?;
@@ -571,6 +583,18 @@ pub fn parse_nvi(data: &[u8]) -> Result<NviFile, MapError> {
                 vertices.push([x, y, z]);
             }
             let ntris = cur.read_u32()? as usize;
+            let tri_bytes = ntris.checked_mul(6).ok_or(MapError::UnexpectedEof {
+                offset: cur.pos,
+                need: usize::MAX,
+                len: data.len(),
+            })?;
+            if cur.pos.saturating_add(tri_bytes) > data.len() {
+                return Err(MapError::UnexpectedEof {
+                    offset: cur.pos,
+                    need: tri_bytes,
+                    len: data.len(),
+                });
+            }
             let mut triangles = Vec::with_capacity(ntris);
             for _ in 0..ntris {
                 let tri_off = cur.pos;

@@ -1,0 +1,392 @@
+//! Clean-room parsers for Aika Online UI assets (`UI/*.bin`, `UI/*.dat`).
+//!
+//! Covers:
+//! - `UI/UITextureList.bin` (`260`-byte `MAX_PATH` texture list)
+//! - `UI/strdef*.bin` (`128`-byte CP1252 string table)
+//! - `UI/CharInfo*.dat` & `UI/Story.dat` (`RRGGBB text` CP1252 colored lines)
+//! - `UI/YPoint.dat` & `UI/YPointL.dat` (world map waypoint graph)
+//! - `UI/LoginScene*.bin`, `UI/SelCharScene*.bin`, `UI/FieldScene*.bin` (tagged UI widget layouts)
+
+use crate::table::decode_cp1252_cstr;
+use serde::Serialize;
+use thiserror::Error;
+
+pub const UI_TEXTURE_RECORD_SIZE: usize = 260;
+pub const STRDEF_RECORD_SIZE: usize = 128;
+/// Confirmed icon tile size in `UI/ItemIconsNN.jit` (`1024x1024` atlases with 16 px right/bottom margin).
+pub const ITEM_ICON_SIZE: u32 = 42;
+pub const ITEM_ICONS_PER_ROW: u32 = 24;
+pub const ITEM_ICONS_PER_ATLAS: u32 = ITEM_ICONS_PER_ROW * ITEM_ICONS_PER_ROW; // 576
+
+#[derive(Debug, Error)]
+pub enum UiError {
+    #[error("invalid size for {table}: {actual} bytes is not a multiple of {record_size}")]
+    InvalidMultiple {
+        table: &'static str,
+        actual: usize,
+        record_size: usize,
+    },
+    #[error("unexpected EOF at offset 0x{offset:X} in {table} (len {len})")]
+    UnexpectedEof {
+        table: &'static str,
+        offset: usize,
+        len: usize,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UiTextureEntry {
+    pub id: usize,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StrDefEntry {
+    pub id: usize,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ColoredTextLine {
+    pub color_hex: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct YPointNode {
+    pub id: i32,
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct YPointLink {
+    pub link_id: i32,
+    pub from_id: i32,
+    pub to_id: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UiWidgetRecord {
+    pub offset: usize,
+    pub widget_type: i32,
+    pub id: i32,
+    pub parent_id: i32,
+    pub texture_id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub color: u32,
+    pub string_id: Option<i32>,
+}
+
+/// Maps an `ItemList` `icon_id` to `(atlas_1based, col, row, px_x, px_y)` in `ItemIconsNN.jit`.
+pub fn map_item_icon_id(icon_id: u32) -> Option<(u32, u32, u32, u32, u32)> {
+    if icon_id == 0 {
+        return None;
+    }
+    let atlas = (icon_id / ITEM_ICONS_PER_ATLAS) + 1;
+    let slot = icon_id % ITEM_ICONS_PER_ATLAS;
+    let row = slot / ITEM_ICONS_PER_ROW;
+    let col = slot % ITEM_ICONS_PER_ROW;
+    Some((atlas, col, row, col * ITEM_ICON_SIZE, row * ITEM_ICON_SIZE))
+}
+
+pub fn parse_ui_texture_list(data: &[u8]) -> Result<Vec<UiTextureEntry>, UiError> {
+    if !data.len().is_multiple_of(UI_TEXTURE_RECORD_SIZE) {
+        return Err(UiError::InvalidMultiple {
+            table: "UITextureList.bin",
+            actual: data.len(),
+            record_size: UI_TEXTURE_RECORD_SIZE,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in data
+        .as_chunks::<UI_TEXTURE_RECORD_SIZE>()
+        .0
+        .iter()
+        .enumerate()
+    {
+        let path = decode_cp1252_cstr(rec);
+        if !path.is_empty() {
+            out.push(UiTextureEntry { id, path });
+        }
+    }
+    Ok(out)
+}
+
+pub fn parse_strdef(data: &[u8]) -> Result<Vec<StrDefEntry>, UiError> {
+    if !data.len().is_multiple_of(STRDEF_RECORD_SIZE) {
+        return Err(UiError::InvalidMultiple {
+            table: "strdef.bin",
+            actual: data.len(),
+            record_size: STRDEF_RECORD_SIZE,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in data.as_chunks::<STRDEF_RECORD_SIZE>().0.iter().enumerate() {
+        let text = decode_cp1252_cstr(rec);
+        if !text.is_empty() {
+            out.push(StrDefEntry { id, text });
+        }
+    }
+    Ok(out)
+}
+
+/// Parses CP1252 `RRGGBB text` lines (`CharInfo01..06.dat`, `Story.dat`).
+pub fn parse_colored_text_dat(data: &[u8]) -> Vec<ColoredTextLine> {
+    let mut out = Vec::new();
+    for raw_line in data.split(|&b| b == b'\n') {
+        let trimmed = raw_line.strip_suffix(b"\r").unwrap_or(raw_line);
+        let s = decode_cp1252_cstr(trimmed);
+        let s = s.trim_end();
+        if s.is_empty() {
+            continue;
+        }
+        if s.len() >= 7
+            && s.as_bytes()[6] == b' '
+            && s.as_bytes()[..6].iter().all(|b| b.is_ascii_hexdigit())
+        {
+            out.push(ColoredTextLine {
+                color_hex: s[..6].to_string(),
+                text: s[7..].to_string(),
+            });
+        } else {
+            out.push(ColoredTextLine {
+                color_hex: "FFFFFF".to_string(),
+                text: s.to_string(),
+            });
+        }
+    }
+    out
+}
+
+pub fn parse_ypoint_dat(data: &[u8]) -> Result<Vec<YPointNode>, UiError> {
+    if data.len() < 4 {
+        return Err(UiError::UnexpectedEof {
+            table: "YPoint.dat",
+            offset: 0,
+            len: data.len(),
+        });
+    }
+    let count = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    let need =
+        count
+            .checked_mul(12)
+            .and_then(|n| n.checked_add(4))
+            .ok_or(UiError::UnexpectedEof {
+                table: "YPoint.dat",
+                offset: usize::MAX,
+                len: data.len(),
+            })?;
+    if data.len() < need {
+        return Err(UiError::UnexpectedEof {
+            table: "YPoint.dat",
+            offset: need,
+            len: data.len(),
+        });
+    }
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let off = 4 + i * 12;
+        out.push(YPointNode {
+            id: i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]),
+            x: i32::from_le_bytes([data[off + 4], data[off + 5], data[off + 6], data[off + 7]]),
+            y: i32::from_le_bytes([data[off + 8], data[off + 9], data[off + 10], data[off + 11]]),
+        });
+    }
+    Ok(out)
+}
+
+pub fn parse_ypoint_links_dat(data: &[u8]) -> Result<Vec<YPointLink>, UiError> {
+    if data.len() < 4 {
+        return Err(UiError::UnexpectedEof {
+            table: "YPointL.dat",
+            offset: 0,
+            len: data.len(),
+        });
+    }
+    let count = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    let need =
+        count
+            .checked_mul(12)
+            .and_then(|n| n.checked_add(4))
+            .ok_or(UiError::UnexpectedEof {
+                table: "YPoint.dat",
+                offset: usize::MAX,
+                len: data.len(),
+            })?;
+    if data.len() < need {
+        return Err(UiError::UnexpectedEof {
+            table: "YPointL.dat",
+            offset: need,
+            len: data.len(),
+        });
+    }
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let off = 4 + i * 12;
+        out.push(YPointLink {
+            link_id: i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]),
+            from_id: i32::from_le_bytes([
+                data[off + 4],
+                data[off + 5],
+                data[off + 6],
+                data[off + 7],
+            ]),
+            to_id: i32::from_le_bytes([
+                data[off + 8],
+                data[off + 9],
+                data[off + 10],
+                data[off + 11],
+            ]),
+        });
+    }
+    Ok(out)
+}
+
+/// Scans a tagged UI scene layout binary (`LoginScene*.bin`, `SelCharScene*.bin`,
+/// `FieldScene*.bin`) and extracts widget headers `(type, id, parent, tex_id, x, y, w, h, color)`.
+///
+/// Known exact widget byte sizes:
+/// - `type 1` (Panel/Background): `48` B
+/// - `type 4` (Button): `176` B (`string_id` at `+0x28`)
+/// - `type 15` (EditBox/TextInput): `188` B
+///
+/// For scene files containing additional widget types whose exact stride varies by version,
+/// falls back to a validated 4-byte aligned scan so every valid panel/button/label rect is recovered
+/// without panicking.
+pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
+    let read_i32 = |off: usize| -> i32 {
+        i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+    };
+
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    let mut exact_mode = true;
+
+    while pos + 48 <= data.len() {
+        let wtype = read_i32(pos);
+        let id = read_i32(pos + 4);
+        let parent_id = read_i32(pos + 8);
+        let texture_id = read_i32(pos + 12);
+        let x = read_i32(pos + 16);
+        let y = read_i32(pos + 20);
+        let width = read_i32(pos + 24);
+        let height = read_i32(pos + 28);
+        let color = read_i32(pos + 32) as u32;
+
+        let plausible = (1..=32).contains(&wtype)
+            && id > 0
+            && id < 100_000
+            && (0..100_000).contains(&parent_id)
+            && (-1..=512).contains(&texture_id)
+            && (-2048..=4096).contains(&x)
+            && (-2048..=4096).contains(&y)
+            && (1..=2048).contains(&width)
+            && (1..=2048).contains(&height);
+
+        if exact_mode && plausible {
+            let stride_opt = match wtype {
+                1 => Some(48usize),
+                4 => Some(176usize),
+                15 => Some(188usize),
+                _ => None,
+            };
+            if let Some(stride) = stride_opt {
+                if pos + stride <= data.len() {
+                    let string_id = if wtype == 4 && pos + 44 <= data.len() {
+                        let sid = read_i32(pos + 36);
+                        (sid > 0 && sid < 10_000).then_some(sid)
+                    } else {
+                        None
+                    };
+                    out.push(UiWidgetRecord {
+                        offset: pos,
+                        widget_type: wtype,
+                        id,
+                        parent_id,
+                        texture_id,
+                        x,
+                        y,
+                        width,
+                        height,
+                        color,
+                        string_id,
+                    });
+                    pos += stride;
+                    continue;
+                }
+            }
+            exact_mode = false;
+        }
+
+        if plausible && (color == 0xFFFF_FFFF || (color >> 24) != 0) {
+            let string_id = if wtype == 4 && pos + 44 <= data.len() {
+                let sid = read_i32(pos + 36);
+                (sid > 0 && sid < 10_000).then_some(sid)
+            } else {
+                None
+            };
+            out.push(UiWidgetRecord {
+                offset: pos,
+                widget_type: wtype,
+                id,
+                parent_id,
+                texture_id,
+                x,
+                y,
+                width,
+                height,
+                color,
+                string_id,
+            });
+            pos += 48;
+        } else {
+            pos += 4;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_icon_ids_and_parses_synthetic_ui_files() {
+        assert_eq!(map_item_icon_id(0), None);
+        assert_eq!(map_item_icon_id(1), Some((1, 1, 0, 42, 0)));
+        assert_eq!(map_item_icon_id(576), Some((2, 0, 0, 0, 0)));
+
+        let mut sd = vec![0u8; STRDEF_RECORD_SIZE * 2];
+        sd[STRDEF_RECORD_SIZE..STRDEF_RECORD_SIZE + 5].copy_from_slice(b"Hello");
+        let parsed = parse_strdef(&sd).expect("strdef");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].id, 1);
+        assert_eq!(parsed[0].text, "Hello");
+
+        let lines = parse_colored_text_dat(b"AAFFAA Warrior\r\nFFFFFF Line 2\n");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].color_hex, "AAFFAA");
+        assert_eq!(lines[0].text, "Warrior");
+
+        // Synthetic 48-byte panel widget
+        let mut scene = Vec::new();
+        for v in [1i32, 17, 0, 6, 347, 210, 330, 224, -1, 4, 0, 0] {
+            scene.extend_from_slice(&v.to_le_bytes());
+        }
+        let widgets = parse_ui_scene_layout(&scene);
+        assert_eq!(widgets.len(), 1);
+        assert_eq!(
+            (
+                widgets[0].x,
+                widgets[0].y,
+                widgets[0].width,
+                widgets[0].height
+            ),
+            (347, 210, 330, 224)
+        );
+    }
+}

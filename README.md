@@ -91,12 +91,23 @@ cargo run --release --bin aika-convert -- --client-dir /path/to/client map-audit
 "$BLENDER_PATH" --background --python tools/blender/render_m5_maps.py -- \
   --inputs out/maps/samples/<profile>/z010408.glb --out out/maps/contact_sheet_m5_blender.png
 
+# Audit and export visual effects (Effect/*.bin -> JSON + .glb) and UI assets (UI/* -> PNG + JSON)
+cargo run --release --bin aika-convert -- --client-dir /path/to/client effects --limit 30
+cargo run --release --bin aika-convert -- --client-dir /path/to/client ui --out out/ui
+cargo run --release --bin aika-convert -- --client-dir /path/to/client audio --dry-run
+
+# Parallel, resumable full-client batch conversion
+cargo run --release --bin aika-convert -- --client-dir /path/to/client all \
+  --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
+
 # Run optional golden SHA-256 verification against your own client
 AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 ```
 
 ## Documentation
 
+- [Asset Format Index](docs/formats/README.md)
+- [Known Limitations & Open Hypotheses](docs/limitations.md)
 - [Asset Inventory](docs/inventory.md)
 - [Client Version Matrix](docs/versions.md)
 - [Generated Client Profiles](docs/profiles.md) ([Schema](profiles/README.md))
@@ -111,6 +122,8 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 - [Terrain & Sector Formats (`.hgt`/`.akm`/`.att`/`.clr`)](docs/formats/terrain.md)
 - [Sector Object Placement (`z*.dat`)](docs/formats/zdat.md)
 - [Global Navigation Mesh (`NaviMeshData.nvi`)](docs/formats/nvi.md)
+- [Visual Effects (`Effect/*.bin`, `JT30` BC7)](docs/formats/effects.md)
+- [UI Assets, Icons, Strings & Audio (`UI/*`, `Sound/*`)](docs/formats/ui.md)
 - [Research Credits](docs/credits.md)
 
 ## License

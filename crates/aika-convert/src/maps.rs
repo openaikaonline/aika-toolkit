@@ -717,6 +717,10 @@ fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32,
     map
 }
 
+pub fn build_objects_index_public(client_dir: &Path) -> HashMap<String, PathBuf> {
+    build_objects_index(client_dir)
+}
+
 fn build_objects_index(client_dir: &Path) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
     for dir_name in ["Objects", "Effect", "Mesh"] {

@@ -33,3 +33,15 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+
+  fuzz-build:
+    name: Build Fuzz Targets (Compile Only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "fuzz -> fuzz/target"
+      - name: Check fuzz targets compile
+        run: cargo check --manifest-path fuzz/Cargo.toml --bins

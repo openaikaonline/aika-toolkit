@@ -81,6 +81,9 @@ pub enum JitError {
     #[error("truncated .jit header: expected >= {expected} B, got {actual} B")]
     TruncatedHeader { expected: usize, actual: usize },
 
+    #[error("corrupt .jit header (source file damaged): magic {0:02X?}")]
+    CorruptHeader([u8; 4]),
+
     #[error("unsupported .jit magic: {0:02X?}")]
     UnsupportedMagic([u8; 4]),
 
@@ -119,24 +122,58 @@ pub fn decode_jit(data: &[u8]) -> Result<DecodedJit, JitError> {
         b"JT33" => decode_bcn(data, JitVariant::Jt33, BcKind::Bc2),
         b"JT35" => decode_bcn(data, JitVariant::Jt35, BcKind::Bc3),
         b"JT20" => decode_jt20_tga(data),
-        b"JT30" => {
-            if data.len() < 16 {
-                return Err(JitError::TruncatedHeader {
-                    expected: 16,
-                    actual: data.len(),
-                });
-            }
-            let width = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
-            let height = u32::from_le_bytes([data[8], data[9], data[10], data[11]]);
-            let dxgi_format = u32::from_le_bytes([data[12], data[13], data[14], data[15]]);
-            Err(JitError::UnsupportedDx10 {
-                dxgi_format,
-                width,
-                height,
-            })
-        }
+        b"JT30" => decode_jt30_dx10(data),
+        b"JT3\0" => Err(JitError::CorruptHeader(magic)),
         _ => Err(JitError::UnsupportedMagic(magic)),
     }
+}
+
+fn decode_jt30_dx10(data: &[u8]) -> Result<DecodedJit, JitError> {
+    if data.len() < 32 {
+        return Err(JitError::TruncatedHeader {
+            expected: 32,
+            actual: data.len(),
+        });
+    }
+    let width = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
+    let height = u32::from_le_bytes([data[8], data[9], data[10], data[11]]);
+    let dxgi_format = u32::from_le_bytes([data[12], data[13], data[14], data[15]]);
+    if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
+        return Err(JitError::InvalidDimensions { width, height });
+    }
+    // DXGI_FORMAT_BC7_UNORM = 98, DXGI_FORMAT_BC7_UNORM_SRGB = 99
+    if dxgi_format != 98 && dxgi_format != 99 {
+        return Err(JitError::UnsupportedDx10 {
+            dxgi_format,
+            width,
+            height,
+        });
+    }
+    let bx = (width as usize).div_ceil(4);
+    let by = (height as usize).div_ceil(4);
+    let mip0_bytes = bx * by * 16;
+    let payload = &data[32..];
+    if payload.len() < mip0_bytes {
+        return Err(JitError::TruncatedPayload {
+            expected: 32 + mip0_bytes,
+            actual: data.len(),
+        });
+    }
+    let rgba =
+        crate::bc7::decode_bc7_surface(width as usize, height as usize, &payload[..mip0_bytes]);
+    Ok(DecodedJit {
+        header: JitHeader {
+            variant: JitVariant::Jt30Dx10,
+            width,
+            height,
+            has_extra_mips: payload.len() > mip0_bytes,
+            tga_bpp: None,
+            tga_rle: false,
+            truncated_tail_bytes: 0,
+            dxgi_format: Some(dxgi_format),
+        },
+        rgba,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -417,6 +454,9 @@ fn decode_jt20_tga(data: &[u8]) -> Result<DecodedJit, JitError> {
     let stream = &tga[pixel_start..];
     let w = width as usize;
     let h = height as usize;
+    if w > 16_384 || h > 16_384 {
+        return Err(JitError::InvalidDimensions { width, height });
+    }
     let total_pixels = w * h;
 
     let mut raw_pixels = Vec::with_capacity(total_pixels * 4);
@@ -654,22 +694,39 @@ mod tests {
     }
 
     #[test]
-    fn rejects_dx10_and_unknown_magic() {
+    fn decodes_jt30_bc7_and_rejects_corrupt_or_unknown() {
+        // Synthetic 4x4 JT30 BC7 (DXGI_FORMAT_BC7_UNORM = 98), Mode 6 solid white block.
         let mut jt30 = Vec::from(*b"JT30");
-        jt30.extend_from_slice(&256u32.to_le_bytes());
-        jt30.extend_from_slice(&256u32.to_le_bytes());
+        jt30.extend_from_slice(&4u32.to_le_bytes());
+        jt30.extend_from_slice(&4u32.to_le_bytes());
         jt30.extend_from_slice(&98u32.to_le_bytes());
+        jt30.extend_from_slice(&[0u8; 16]); // remaining DX10 header
+                                            // Mode 6: bits 0..6 = 0, bit 6 = 1 (0x40), all endpoint bits = 1 -> opaque white.
+        let mut blk = [0xFFu8; 16];
+        blk[0] = 0xC0; // 0b1100_0000 -> mode 6 (6 zeros + 1) + first endpoint bit 1
+        jt30.extend_from_slice(&blk);
+        let dec = decode_jit(&jt30).expect("jt30 bc7");
+        assert_eq!(dec.header.variant, JitVariant::Jt30Dx10);
+        assert_eq!(dec.header.dxgi_format, Some(98));
+        assert_eq!(dec.rgba.len(), 64);
+        assert_eq!(&dec.rgba[0..4], &[255, 255, 255, 255]);
+
+        // Unsupported DX10 format is rejected cleanly.
+        let mut bad_dx10 = Vec::from(*b"JT30");
+        bad_dx10.extend_from_slice(&4u32.to_le_bytes());
+        bad_dx10.extend_from_slice(&4u32.to_le_bytes());
+        bad_dx10.extend_from_slice(&999u32.to_le_bytes());
+        bad_dx10.extend_from_slice(&[0u8; 16]);
         assert!(matches!(
-            decode_jit(&jt30),
+            decode_jit(&bad_dx10),
             Err(JitError::UnsupportedDx10 {
-                dxgi_format: 98,
-                width: 256,
-                height: 256
+                dxgi_format: 999,
+                ..
             })
         ));
         assert!(matches!(
             decode_jit(b"JT3\0xxxx"),
-            Err(JitError::UnsupportedMagic([0x4A, 0x54, 0x33, 0x00]))
+            Err(JitError::CorruptHeader([0x4A, 0x54, 0x33, 0x00]))
         ));
     }
 }

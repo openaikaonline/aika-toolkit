@@ -268,6 +268,26 @@ fn parse_msh_inner(data: &[u8], expected_version: u32) -> Result<MshFile, MshErr
     };
 
     let nbone = bone_count as usize;
+    let nvert = vertex_count as usize;
+    let nidx = index_count as usize;
+    let min_needed = nbone
+        .checked_mul(68)
+        .and_then(|a| nvert.checked_mul(vertex_stride as usize)?.checked_add(a))
+        .and_then(|a| nidx.checked_mul(2)?.checked_add(a))
+        .and_then(|a| a.checked_add(2))
+        .ok_or(MshError::UnexpectedEof {
+            offset: cur.pos,
+            need: usize::MAX,
+            len: data.len(),
+        })?;
+    if cur.pos.saturating_add(min_needed) > data.len() {
+        return Err(MshError::UnexpectedEof {
+            offset: cur.pos,
+            need: min_needed,
+            len: data.len(),
+        });
+    }
+
     let mut inverse_bind_matrices = Vec::with_capacity(nbone);
     for _ in 0..nbone {
         let mut m = [0.0f32; 16];

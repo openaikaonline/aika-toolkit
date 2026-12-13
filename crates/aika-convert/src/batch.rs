@@ -1,0 +1,385 @@
+//! Parallel, resumable full-client batch converter (`aika-convert all`).
+//!
+//! Uses `std::thread::scope` with an atomic work queue so zero extra threading
+//! dependencies are needed. Supports `--resume` (skips already-written non-empty outputs)
+//! and writes a consolidated JSON report per kind.
+
+use crate::animations::{build_events_sidecar, load_animations_for_character};
+use crate::character::{assemble_skinned_character, load_character_from_target};
+use crate::effects::{audit_client_effects, export_effect_samples};
+use crate::glb::write_skinned_character_glb;
+use crate::maps::{assemble_sector_scene, discover_sectors, write_rgba_png, SectorExportOptions};
+use crate::meshes::{collect_ms3_files, convert_ms3_bytes_to_glb, TextureResolver};
+use crate::tables::{export_table_json, TableKind};
+use crate::ui::export_ui_assets;
+use crate::{convert_jit_to_png, ConvertError};
+use aika_profile::VersionProfile;
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BatchKind {
+    Textures,
+    Tables,
+    Meshes,
+    Characters,
+    Animations,
+    Maps,
+    Effects,
+    Ui,
+}
+
+impl BatchKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "textures" | "texture" => Some(Self::Textures),
+            "tables" | "table" => Some(Self::Tables),
+            "meshes" | "mesh" => Some(Self::Meshes),
+            "characters" | "character" => Some(Self::Characters),
+            "animations" | "animation" => Some(Self::Animations),
+            "maps" | "map" => Some(Self::Maps),
+            "effects" | "effect" => Some(Self::Effects),
+            "ui" => Some(Self::Ui),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Textures => "textures",
+            Self::Tables => "tables",
+            Self::Meshes => "meshes",
+            Self::Characters => "characters",
+            Self::Animations => "animations",
+            Self::Maps => "maps",
+            Self::Effects => "effects",
+            Self::Ui => "ui",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchFailure {
+    pub item: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchKindReport {
+    pub kind: String,
+    pub total: usize,
+    pub converted: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    pub output_bytes: u64,
+    pub elapsed_secs: f64,
+    pub failures: Vec<BatchFailure>,
+}
+
+fn dir_bytes(path: &Path) -> u64 {
+    let mut sum = 0u64;
+    if let Ok(rd) = fs::read_dir(path) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                sum += dir_bytes(&p);
+            } else if let Ok(m) = p.metadata() {
+                sum += m.len();
+            }
+        }
+    }
+    sum
+}
+
+fn is_nonempty_file(p: &Path) -> bool {
+    fs::metadata(p)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+}
+
+fn run_parallel<T, F>(items: &[T], jobs: usize, f: F) -> (usize, usize, Vec<BatchFailure>)
+where
+    T: Sync + ToString,
+    F: Fn(&T) -> Result<bool, String> + Sync,
+{
+    let workers = jobs.max(1).min(items.len().max(1));
+    let next = AtomicUsize::new(0);
+    let converted = AtomicUsize::new(0);
+    let skipped = AtomicUsize::new(0);
+    let failures: Mutex<Vec<BatchFailure>> = Mutex::new(Vec::new());
+
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let idx = next.fetch_add(1, Ordering::Relaxed);
+                if idx >= items.len() {
+                    break;
+                }
+                let item = &items[idx];
+                match f(item) {
+                    Ok(true) => {
+                        converted.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Ok(false) => {
+                        skipped.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(err) => {
+                        if let Ok(mut guard) = failures.lock() {
+                            guard.push(BatchFailure {
+                                item: item.to_string(),
+                                error: err,
+                            });
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    let fails = failures.into_inner().unwrap_or_default();
+    (
+        converted.load(Ordering::Relaxed),
+        skipped.load(Ordering::Relaxed),
+        fails,
+    )
+}
+
+/// Runs batch conversion for one [`BatchKind`] with `jobs` worker threads and optional `--resume`.
+pub fn run_batch_kind(
+    kind: BatchKind,
+    client_dir: &Path,
+    profile: &VersionProfile,
+    out_root: &Path,
+    jobs: usize,
+    resume: bool,
+) -> Result<BatchKindReport, ConvertError> {
+    let t0 = Instant::now();
+    let kind_dir = out_root.join(kind.as_str());
+    fs::create_dir_all(&kind_dir).map_err(|source| ConvertError::Io {
+        path: kind_dir.clone(),
+        source,
+    })?;
+
+    let (total, converted, skipped, failures) = match kind {
+        BatchKind::Textures => {
+            let mut jits = Vec::new();
+            collect_ext_files(client_dir, "jit", &mut jits);
+            jits.sort();
+            let items: Vec<String> = jits
+                .iter()
+                .filter_map(|p| {
+                    p.strip_prefix(client_dir)
+                        .ok()
+                        .map(|r| r.to_string_lossy().into_owned())
+                })
+                .collect();
+            let (c, s, f) = run_parallel(&items, jobs, |rel| {
+                let src = client_dir.join(rel);
+                let dst = kind_dir.join(rel).with_extension("png");
+                if resume && is_nonempty_file(&dst) {
+                    return Ok(false);
+                }
+                convert_jit_to_png(&src, &dst)
+                    .map(|_| true)
+                    .map_err(|e| e.to_string())
+            });
+            (items.len(), c, s, f)
+        }
+        BatchKind::Tables => {
+            let items: Vec<String> = TableKind::ALL
+                .iter()
+                .map(|k| k.canonical_name().to_string())
+                .collect();
+            let (c, s, f) = run_parallel(&items, jobs, |name| {
+                let Some(tk) = TableKind::ALL.iter().find(|k| k.canonical_name() == name) else {
+                    return Err(format!("unknown table {name}"));
+                };
+                let dst = kind_dir.join(format!("{name}.json"));
+                if resume && is_nonempty_file(&dst) {
+                    return Ok(false);
+                }
+                let src = client_dir.join(tk.relative_path(profile));
+                let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+                let (_meta, bytes) =
+                    export_table_json(*tk, &raw, profile, &src).map_err(|e| e.to_string())?;
+                fs::write(&dst, bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
+                Ok(true)
+            });
+            (items.len(), c, s, f)
+        }
+        BatchKind::Meshes => {
+            let mut ms3s = Vec::new();
+            for sub in ["Objects", "Effect", "Mesh"] {
+                let d = client_dir.join(sub);
+                if d.is_dir() {
+                    if let Ok(found) = collect_ms3_files(&d) {
+                        ms3s.extend(found);
+                    }
+                }
+            }
+            ms3s.sort();
+            let items: Vec<String> = ms3s
+                .iter()
+                .filter_map(|p| {
+                    p.strip_prefix(client_dir)
+                        .ok()
+                        .map(|r| r.to_string_lossy().into_owned())
+                })
+                .collect();
+            let resolver = TextureResolver::from_client_dir(client_dir);
+            let (c, s, f) = run_parallel(&items, jobs, |rel| {
+                let src = client_dir.join(rel);
+                let dst = kind_dir.join(rel).with_extension("glb");
+                if resume && is_nonempty_file(&dst) {
+                    return Ok(false);
+                }
+                let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+                let stem = src
+                    .file_stem()
+                    .map(|x| x.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "mesh".into());
+                let (glb_opt, _rec) =
+                    convert_ms3_bytes_to_glb(&raw, rel, &stem, profile, &resolver)
+                        .map_err(|e| e.to_string())?;
+                let Some(glb) = glb_opt else {
+                    return Ok(false);
+                };
+                if let Some(p) = dst.parent() {
+                    let _ = fs::create_dir_all(p);
+                }
+                fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
+                Ok(true)
+            });
+            (items.len(), c, s, f)
+        }
+        BatchKind::Characters | BatchKind::Animations => {
+            let mut bons = Vec::new();
+            collect_ext_files(&client_dir.join("Ani"), "bon", &mut bons);
+            bons.sort();
+            let items: Vec<String> = bons
+                .iter()
+                .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .collect();
+            let resolver = TextureResolver::from_client_dir(client_dir);
+            let with_anims = kind == BatchKind::Animations;
+            let (c, s, f) = run_parallel(&items, jobs, |skel| {
+                let dst = kind_dir.join(format!("{skel}.glb"));
+                if resume && is_nonempty_file(&dst) {
+                    return Ok(false);
+                }
+                let (name, bon, parts) =
+                    load_character_from_target(skel, client_dir, profile, &resolver)
+                        .map_err(|e| e.to_string())?;
+                if parts.is_empty() {
+                    return Ok(false);
+                }
+                let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+                if with_anims {
+                    let prefix = if name.len() >= 4 { &name[..4] } else { &name };
+                    ch.animations = load_animations_for_character(
+                        client_dir,
+                        prefix,
+                        profile,
+                        ch.bones.len(),
+                        None,
+                        false,
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                let glb = write_skinned_character_glb(&ch).map_err(|e| e.to_string())?;
+                fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
+                if with_anims && !ch.animations.is_empty() {
+                    let ev = build_events_sidecar(&ch.animations);
+                    if let Ok(txt) = serde_json::to_string_pretty(&ev) {
+                        let _ = fs::write(dst.with_extension("events.json"), txt);
+                    }
+                }
+                Ok(true)
+            });
+            (items.len(), c, s, f)
+        }
+        BatchKind::Maps => {
+            let sectors = discover_sectors(client_dir)?;
+            let items: Vec<String> = sectors.iter().map(|s| s.name.clone()).collect();
+            let opts = SectorExportOptions::default();
+            let (c, s, f) = run_parallel(&items, jobs, |sec_name| {
+                let dst = kind_dir.join(format!("{sec_name}.glb"));
+                if resume && is_nonempty_file(&dst) {
+                    return Ok(false);
+                }
+                let Some((sx, sy)) = crate::maps::parse_sector_id(sec_name) else {
+                    return Err(format!("invalid sector {sec_name}"));
+                };
+                let bundle = assemble_sector_scene(client_dir, profile, sx, sy, &opts)
+                    .map_err(|e| e.to_string())?;
+                fs::write(&dst, &bundle.glb_bytes)
+                    .map_err(|e| format!("{}: {e}", dst.display()))?;
+                if let Ok(txt) = serde_json::to_string_pretty(&bundle.objects_json) {
+                    let _ = fs::write(kind_dir.join(format!("{sec_name}_objects.json")), txt);
+                }
+                if let Some(ref att_sum) = bundle.att_summary {
+                    if let Ok(txt) = serde_json::to_string_pretty(att_sum) {
+                        let _ = fs::write(kind_dir.join(format!("{sec_name}_att.json")), txt);
+                    }
+                }
+                if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
+                    let _ =
+                        write_rgba_png(&kind_dir.join(format!("{sec_name}_att.png")), w, h, rgba);
+                }
+                Ok(true)
+            });
+            (items.len(), c, s, f)
+        }
+        BatchKind::Effects => {
+            let audit = audit_client_effects(client_dir);
+            let _ = fs::write(
+                kind_dir.join("effects_audit.json"),
+                serde_json::to_string_pretty(&audit).unwrap_or_default(),
+            );
+            let exported = export_effect_samples(client_dir, profile, &kind_dir, 40)?;
+            (exported.len(), exported.len(), 0, Vec::new())
+        }
+        BatchKind::Ui => {
+            let rep = export_ui_assets(client_dir, profile, &kind_dir, 200)?;
+            let _ = fs::write(
+                kind_dir.join("ui_report.json"),
+                serde_json::to_string_pretty(&rep).unwrap_or_default(),
+            );
+            let count =
+                rep.atlases_exported + rep.dat_files_exported + rep.scene_layouts_exported.len();
+            (count, count, 0, Vec::new())
+        }
+    };
+
+    let output_bytes = dir_bytes(&kind_dir);
+    let elapsed_secs = t0.elapsed().as_secs_f64();
+
+    Ok(BatchKindReport {
+        kind: kind.as_str().to_string(),
+        total,
+        converted,
+        skipped,
+        failed: failures.len(),
+        output_bytes,
+        elapsed_secs,
+        failures,
+    })
+}
+
+fn collect_ext_files(root: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+    if let Ok(rd) = fs::read_dir(root) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                collect_ext_files(&p, ext, out);
+            } else if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+                out.push(p);
+            }
+        }
+    }
+}

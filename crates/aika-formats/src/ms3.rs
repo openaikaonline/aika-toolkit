@@ -292,7 +292,8 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
     };
 
     // Texture slot table: `texture_group_count` groups.
-    let mut texture_groups = Vec::with_capacity(texture_group_count as usize);
+    let mut texture_groups =
+        Vec::with_capacity((texture_group_count as usize).min(cur.remaining() / 4));
     for _ in 0..texture_group_count {
         let declared_count = cur.read_u32()?;
         // Lightmap slot is stored before diffuse slots when has_lightmap != 0 AND vertex_flags != 0x1.
@@ -307,7 +308,8 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
         } else {
             declared_count as usize
         };
-        let mut textures = Vec::with_capacity(slot_count);
+        let mut textures =
+            Vec::with_capacity(slot_count.min(cur.remaining() / MS3_TEXTURE_SLOT_SIZE));
         for _ in 0..slot_count {
             let raw = cur.take(MS3_TEXTURE_SLOT_SIZE)?;
             textures.push(decode_cp1252_cstr(raw));
@@ -321,7 +323,7 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
 
     // `mesh_count == 0` still carries 1 geometry chunk in observed clients (e.g. aqdsF002/015).
     let chunk_count = mesh_count.max(1) as usize;
-    let mut chunks = Vec::with_capacity(chunk_count);
+    let mut chunks = Vec::with_capacity(chunk_count.min(cur.remaining() / 34));
     let mut is_empty_placeholder = false;
 
     for _ in 0..chunk_count {
@@ -337,10 +339,11 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
             cur.read_u32()?,
         ];
 
-        let mut vertices = Vec::with_capacity(vertex_count as usize);
+        let mut vertices = Vec::with_capacity((vertex_count as usize).min(cur.remaining() / 24));
         match vertex_format {
             Ms3VertexFormat::PosNormalUv | Ms3VertexFormat::PosNormalUvLightmap => {
-                let mut pos_nrm = Vec::with_capacity(vertex_count as usize);
+                let mut pos_nrm =
+                    Vec::with_capacity((vertex_count as usize).min(cur.remaining() / 24));
                 for _ in 0..vertex_count {
                     let px = cur.read_f32()?;
                     let py = cur.read_f32()?;
@@ -372,7 +375,8 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
             | Ms3VertexFormat::PosUvLightmap
             | Ms3VertexFormat::PosColorUv
             | Ms3VertexFormat::PosColorUvLightmap => {
-                let mut positions = Vec::with_capacity(position_count as usize);
+                let mut positions =
+                    Vec::with_capacity((position_count as usize).min(cur.remaining() / 12));
                 for _ in 0..position_count {
                     positions.push([cur.read_f32()?, cur.read_f32()?, cur.read_f32()?]);
                 }
@@ -421,7 +425,7 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
         }
 
         // Triangle indices (`triangle_count * 3 x u16`).
-        let mut triangles = Vec::with_capacity(triangle_count as usize);
+        let mut triangles = Vec::with_capacity((triangle_count as usize).min(cur.remaining() / 6));
         for _ in 0..triangle_count {
             let tri_off = cur.pos;
             let i0 = cur.read_u16()?;
@@ -460,7 +464,7 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
         }
 
         let subset_count = cur.read_u16()? as usize;
-        let mut subsets = Vec::with_capacity(subset_count);
+        let mut subsets = Vec::with_capacity(subset_count.min(cur.remaining() / 20));
         for _ in 0..subset_count {
             let texture_index = cur.read_u16()?;
             let num_faces = cur.read_u16()?;

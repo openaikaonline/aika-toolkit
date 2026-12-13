@@ -181,12 +181,32 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
     };
 
     let key_size = if version == 2 { 28usize } else { 40usize };
-    let total_keys = (num_frames as usize) * (animated_bone_count as usize);
-    let expected_end = AN2_HEADER_SIZE + total_keys * key_size;
+    let total_keys = (num_frames as usize)
+        .checked_mul(animated_bone_count as usize)
+        .ok_or(An2Error::UnexpectedEof {
+            offset: AN2_HEADER_SIZE,
+            need: usize::MAX,
+            len: data.len(),
+        })?;
+    let payload_bytes = total_keys
+        .checked_mul(key_size)
+        .ok_or(An2Error::UnexpectedEof {
+            offset: AN2_HEADER_SIZE,
+            need: usize::MAX,
+            len: data.len(),
+        })?;
+    let expected_end =
+        AN2_HEADER_SIZE
+            .checked_add(payload_bytes)
+            .ok_or(An2Error::UnexpectedEof {
+                offset: AN2_HEADER_SIZE,
+                need: payload_bytes,
+                len: data.len(),
+            })?;
     if data.len() < expected_end {
         return Err(An2Error::UnexpectedEof {
             offset: AN2_HEADER_SIZE,
-            need: total_keys * key_size,
+            need: payload_bytes,
             len: data.len(),
         });
     }
@@ -315,9 +335,30 @@ pub fn parse_an2_chunk_summary(data: &[u8]) -> Result<An2ChunkSummary, An2Error>
                 trans_bytes,
             });
         }
-        let rot_bytes = (trans_bytes / 12) as usize * 16;
-        let payload = trans_bytes as usize + rot_bytes + scale_bytes as usize;
-        let next_off = off + AN2_CHUNK_SKEL_HEADER_SIZE + payload;
+        let rot_bytes =
+            ((trans_bytes / 12) as usize)
+                .checked_mul(16)
+                .ok_or(An2Error::UnexpectedEof {
+                    offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
+                    need: usize::MAX,
+                    len: data.len(),
+                })?;
+        let payload = (trans_bytes as usize)
+            .checked_add(rot_bytes)
+            .and_then(|v| v.checked_add(scale_bytes as usize))
+            .ok_or(An2Error::UnexpectedEof {
+                offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
+                need: usize::MAX,
+                len: data.len(),
+            })?;
+        let next_off = off
+            .checked_add(AN2_CHUNK_SKEL_HEADER_SIZE)
+            .and_then(|v| v.checked_add(payload))
+            .ok_or(An2Error::UnexpectedEof {
+                offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
+                need: payload,
+                len: data.len(),
+            })?;
         if next_off > data.len() {
             return Err(An2Error::UnexpectedEof {
                 offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,

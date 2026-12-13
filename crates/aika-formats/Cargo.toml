@@ -9,3 +9,6 @@ publish.workspace = true
 aika-profile = { path = "../aika-profile" }
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = "=1.6.0"

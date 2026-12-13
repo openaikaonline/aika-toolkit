@@ -1,0 +1,22 @@
+# Golden SHA-256 hashes for M6 (UI strdef/layout JSON + Effect .glb samples).
+# Format: <sha256_hex>  <profile_id>  <kind>  <rel_name>
+
+3759c017eb48f8c3d467774d081eac2dbf6d626278efabfba28b3fc625cefb7b  header12-suffix6-sl304  ui  strdef.json
+6e1a070630ea43fdca186583ee39b31a6cb246a4e8d4fea48ec1295a52f95124  header12-suffix6-sl304  ui  layout_login.json
+597f222fa80b073fc202e204ca705b49af26d099b7386cbf23c477b3a38a68c3  header12-suffix6-sl304  ui  ui_texture_list.json
+e55fb727edb2c28ecc236e9696b962d91ae16bfe0e649e054e29446b54817c98  header12-suffix6-sl304  effect_glb  bill_fx_0001.glb
+b9bdf3e2fc7b89b8c769c76e6f799a883695db8bf210dfbebe72e1b8cdf0864a  header12-suffix6-sl304  effect_glb  bill_fx_0002.glb
+462c93c67ea43eb0bbc77d3c8959d52825d0c974b124a1ee61893d35d0b7a32f  header12-suffix6-sl304  effect_glb  bill_fx_0003.glb
+b8162c1b2ece355cd472e27dda19bb87a3857cb1c5aea894c410d70836a9749d  header12-suffix6-sl304  effect_glb  bill_fx_0005.glb
+428024f6e43a25abb64a5516316ded669076c6f5e5b863c9c7a990c9eb4bd2bb  header12-suffix6-sl304  effect_glb  bill_fx_0006.glb
+aff0f60956fbb7601e931ad638ad595f22d8bda917eac4d29fc1058eb8e3fe33  header12-suffix6-sl304  effect_glb  bill_fx_0009.glb
+
+3f08213c02d1c2411e0e5128bbf79f8657bfc628ec9752e37f6f35304a1cae01  header12-suffix11-sl72  ui  strdef.json
+5909bcdb778e012e45232d695bd4a324752aa977bd561a51d532fb68348ebe74  header12-suffix11-sl72  ui  layout_login.json
+b18629ad59237e989c6c13451ff15568e8451e2a3ee9c6a23e7434b180e8de14  header12-suffix11-sl72  ui  ui_texture_list.json
+e55fb727edb2c28ecc236e9696b962d91ae16bfe0e649e054e29446b54817c98  header12-suffix11-sl72  effect_glb  bill_fx_0001.glb
+b9bdf3e2fc7b89b8c769c76e6f799a883695db8bf210dfbebe72e1b8cdf0864a  header12-suffix11-sl72  effect_glb  bill_fx_0002.glb
+462c93c67ea43eb0bbc77d3c8959d52825d0c974b124a1ee61893d35d0b7a32f  header12-suffix11-sl72  effect_glb  bill_fx_0003.glb
+b8162c1b2ece355cd472e27dda19bb87a3857cb1c5aea894c410d70836a9749d  header12-suffix11-sl72  effect_glb  bill_fx_0005.glb
+428024f6e43a25abb64a5516316ded669076c6f5e5b863c9c7a990c9eb4bd2bb  header12-suffix11-sl72  effect_glb  bill_fx_0006.glb
+aff0f60956fbb7601e931ad638ad595f22d8bda917eac4d29fc1058eb8e3fe33  header12-suffix11-sl72  effect_glb  bill_fx_0009.glb

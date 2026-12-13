@@ -1,0 +1,608 @@
+//! Visual effects conversion and auditing (`Effect/*` -> JSON + glTF 2.0 `.glb`).
+
+use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
+use crate::maps::build_objects_index_public;
+use crate::meshes::{ms3_to_static_ir, TextureResolver};
+use crate::ConvertError;
+use aika_formats::effects::{
+    count_fixed_records, parse_bill_effects, parse_effect_mesh_list, parse_effect_texture_list,
+    parse_mesh_effects, parse_part_effects, parse_skill_effects, BillEffectRecord,
+    MeshEffectRecord, DECAL_EFFECT_RECORD, TAIL_EFFECT_RECORD,
+};
+use aika_formats::jit::decode_jit;
+use aika_formats::ms3::parse_ms3_with_profile;
+use aika_ir::{AlphaModeIr, MaterialIr, MeshPrimitiveIr, StaticMeshIr, TextureIr};
+use aika_profile::VersionProfile;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EffectTableAudit {
+    pub file: String,
+    pub bytes: usize,
+    pub total_slots: usize,
+    pub active_records: usize,
+    pub ok: bool,
+    pub note: String,
+}
+
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct ClientEffectAuditReport {
+    pub tables_total: usize,
+    pub tables_ok: usize,
+    pub tables_failed: usize,
+    pub tables: Vec<EffectTableAudit>,
+    pub mesh_effects_active: usize,
+    pub mesh_effects_mesh_resolved: usize,
+    pub mesh_effects_tex_resolved: usize,
+    pub bill_effects_active: usize,
+    pub bill_effects_tex_resolved: usize,
+    pub part_effects_active: usize,
+    pub skill_effects_active: usize,
+    pub skill_effect_links_total: usize,
+    pub skill_effect_links_resolved: usize,
+    pub jt30_bc7_decoded: usize,
+    pub jt3_null_corrupt: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportedEffectJson {
+    pub kind: String,
+    pub id: usize,
+    pub mesh_id: Option<u32>,
+    pub mesh_path: Option<String>,
+    pub texture_id: Option<u32>,
+    pub texture_path: Option<String>,
+    pub blend_mode: u32,
+    pub duration_fps: f32,
+    pub uv_scroll: Option<[f32; 2]>,
+    pub size_xyz: Option<[i32; 3]>,
+    pub approximation_note: String,
+}
+
+fn find_effect_texture(client_dir: &Path, raw_path: &str) -> Option<PathBuf> {
+    let norm = raw_path.replace('\\', "/");
+    let direct = client_dir.join(&norm);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let fname = Path::new(&norm).file_name()?;
+    for sub in ["Effect", "Effect/STextures", "Texture"] {
+        let cand = client_dir.join(sub).join(fname);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+/// Runs a 100% structural and cross-reference audit of `Effect/*.bin` and special `.jit` files.
+pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
+    let mut rep = ClientEffectAuditReport::default();
+    let eff = client_dir.join("Effect");
+    let obj_idx = build_objects_index_public(client_dir);
+
+    let mut mesh_list: HashMap<usize, String> = HashMap::new();
+    let mut tex_list: HashMap<usize, String> = HashMap::new();
+
+    if let Ok(raw) = fs::read(eff.join("EffectMeshList.bin")) {
+        rep.tables_total += 1;
+        match parse_effect_mesh_list(&raw) {
+            Ok(v) => {
+                rep.tables_ok += 1;
+                for e in &v {
+                    mesh_list.insert(e.id, e.path.clone());
+                }
+                rep.tables.push(EffectTableAudit {
+                    file: "EffectMeshList.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: raw.len() / 100,
+                    active_records: v.len(),
+                    ok: true,
+                    note: "100 B/rec".into(),
+                });
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                rep.tables.push(EffectTableAudit {
+                    file: "EffectMeshList.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: 0,
+                    active_records: 0,
+                    ok: false,
+                    note: e.to_string(),
+                });
+            }
+        }
+    }
+
+    for tname in ["EffectTextureList.bin", "EffectSTextureList.bin"] {
+        if let Ok(raw) = fs::read(eff.join(tname)) {
+            rep.tables_total += 1;
+            match parse_effect_texture_list(&raw, tname) {
+                Ok(v) => {
+                    rep.tables_ok += 1;
+                    if tname == "EffectTextureList.bin" {
+                        for e in &v {
+                            tex_list.insert(e.id, e.path.clone());
+                        }
+                    }
+                    rep.tables.push(EffectTableAudit {
+                        file: tname.into(),
+                        bytes: raw.len(),
+                        total_slots: raw.len() / 260,
+                        active_records: v.len(),
+                        ok: true,
+                        note: "260 B/rec MAX_PATH".into(),
+                    });
+                }
+                Err(e) => {
+                    rep.tables_failed += 1;
+                    rep.tables.push(EffectTableAudit {
+                        file: tname.into(),
+                        bytes: raw.len(),
+                        total_slots: 0,
+                        active_records: 0,
+                        ok: false,
+                        note: e.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    let mut valid_effect_ids: BTreeMap<usize, ()> = BTreeMap::new();
+
+    if let Ok(raw) = fs::read(eff.join("MeshEffects.bin")) {
+        rep.tables_total += 1;
+        match parse_mesh_effects(&raw) {
+            Ok(v) => {
+                rep.tables_ok += 1;
+                rep.mesh_effects_active = v.len();
+                for r in &v {
+                    valid_effect_ids.insert(r.id, ());
+                    if let Some(mp) = mesh_list.get(&(r.mesh_id as usize)) {
+                        let key = Path::new(mp)
+                            .file_stem()
+                            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+                            .unwrap_or_default();
+                        if obj_idx.contains_key(&key) {
+                            rep.mesh_effects_mesh_resolved += 1;
+                        }
+                    }
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
+                        if find_effect_texture(client_dir, tp).is_some() {
+                            rep.mesh_effects_tex_resolved += 1;
+                        }
+                    }
+                }
+                rep.tables.push(EffectTableAudit {
+                    file: "MeshEffects.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: raw.len() / 624,
+                    active_records: v.len(),
+                    ok: true,
+                    note: "624 B/rec".into(),
+                });
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                rep.tables.push(EffectTableAudit {
+                    file: "MeshEffects.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: 0,
+                    active_records: 0,
+                    ok: false,
+                    note: e.to_string(),
+                });
+            }
+        }
+    }
+
+    if let Ok(raw) = fs::read(eff.join("BillEffect.bin")) {
+        rep.tables_total += 1;
+        match parse_bill_effects(&raw) {
+            Ok(v) => {
+                rep.tables_ok += 1;
+                rep.bill_effects_active = v.len();
+                for r in &v {
+                    valid_effect_ids.insert(r.id, ());
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
+                        if find_effect_texture(client_dir, tp).is_some() {
+                            rep.bill_effects_tex_resolved += 1;
+                        }
+                    }
+                }
+                rep.tables.push(EffectTableAudit {
+                    file: "BillEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: raw.len() / 352,
+                    active_records: v.len(),
+                    ok: true,
+                    note: "352 B/rec".into(),
+                });
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                rep.tables.push(EffectTableAudit {
+                    file: "BillEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: 0,
+                    active_records: 0,
+                    ok: false,
+                    note: e.to_string(),
+                });
+            }
+        }
+    }
+
+    if let Ok(raw) = fs::read(eff.join("PartEffect.bin")) {
+        rep.tables_total += 1;
+        match parse_part_effects(&raw) {
+            Ok(v) => {
+                rep.tables_ok += 1;
+                rep.part_effects_active = v.len();
+                for r in &v {
+                    valid_effect_ids.insert(r.id, ());
+                }
+                rep.tables.push(EffectTableAudit {
+                    file: "PartEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: raw.len() / 6820,
+                    active_records: v.len(),
+                    ok: true,
+                    note: "6820 B/rec".into(),
+                });
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                rep.tables.push(EffectTableAudit {
+                    file: "PartEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: 0,
+                    active_records: 0,
+                    ok: false,
+                    note: e.to_string(),
+                });
+            }
+        }
+    }
+
+    if let Ok(raw) = fs::read(eff.join("SkillEffect.bin")) {
+        rep.tables_total += 1;
+        match parse_skill_effects(&raw) {
+            Ok(v) => {
+                rep.tables_ok += 1;
+                rep.skill_effects_active = v.len();
+                for r in &v {
+                    for &eid in &r.effect_ids {
+                        if eid > 0 {
+                            rep.skill_effect_links_total += 1;
+                            if valid_effect_ids.contains_key(&(eid as usize)) {
+                                rep.skill_effect_links_resolved += 1;
+                            }
+                        }
+                    }
+                }
+                rep.tables.push(EffectTableAudit {
+                    file: "SkillEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: raw.len() / 88,
+                    active_records: v.len(),
+                    ok: true,
+                    note: "88 B/rec".into(),
+                });
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                rep.tables.push(EffectTableAudit {
+                    file: "SkillEffect.bin".into(),
+                    bytes: raw.len(),
+                    total_slots: 0,
+                    active_records: 0,
+                    ok: false,
+                    note: e.to_string(),
+                });
+            }
+        }
+    }
+
+    // Audit remaining fixed-stride Effect/*.bin tables.
+    for (fname, stride) in [
+        ("DecalEffect.bin", DECAL_EFFECT_RECORD),
+        ("TailEffect.bin", TAIL_EFFECT_RECORD),
+        ("ContainEffect.bin", 320),
+        ("MobEffect.bin", 64),
+        ("ObjEffect.bin", 48),
+        ("SetitemEffect.bin", 64),
+        ("SkinEffect.bin", 200),
+        ("Swing.bin", 24),
+        ("WeaponEff.bin", 84),
+        ("WeaponEff2.bin", 84),
+        ("WeaponEff3.bin", 84),
+    ] {
+        if let Ok(raw) = fs::read(eff.join(fname)) {
+            rep.tables_total += 1;
+            match count_fixed_records(&raw, fname, stride) {
+                Ok((tot, nz)) => {
+                    rep.tables_ok += 1;
+                    rep.tables.push(EffectTableAudit {
+                        file: fname.into(),
+                        bytes: raw.len(),
+                        total_slots: tot,
+                        active_records: nz,
+                        ok: true,
+                        note: format!("{stride} B/rec"),
+                    });
+                }
+                Err(e) => {
+                    rep.tables_failed += 1;
+                    rep.tables.push(EffectTableAudit {
+                        file: fname.into(),
+                        bytes: raw.len(),
+                        total_slots: 0,
+                        active_records: 0,
+                        ok: false,
+                        note: e.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    // Check JT30 (BC7) and JT3\0 (corrupt) files under Effect/
+    for rel in [
+        "Effect/S_DecalValhallaCircle.jit",
+        "Effect/STextures/S_DecalValhallaCircle.jit",
+        "Effect/STextures/S_AutoFishingBuff01.jit",
+    ] {
+        let p = client_dir.join(rel);
+        if let Ok(raw) = fs::read(&p) {
+            match decode_jit(&raw) {
+                Ok(dec) if dec.header.dxgi_format == Some(98) => rep.jt30_bc7_decoded += 1,
+                Err(aika_formats::jit::JitError::CorruptHeader(_)) => rep.jt3_null_corrupt += 1,
+                _ => {}
+            }
+        }
+    }
+
+    rep
+}
+
+/// Builds a `.glb` + JSON export for one `MeshEffectRecord` (`.MS3` + optional effect texture).
+pub fn export_mesh_effect(
+    client_dir: &Path,
+    profile: &VersionProfile,
+    rec: &MeshEffectRecord,
+    mesh_list: &HashMap<usize, String>,
+    tex_list: &HashMap<usize, String>,
+    obj_idx: &HashMap<String, PathBuf>,
+    resolver: &TextureResolver,
+) -> Result<(ExportedEffectJson, Option<Vec<u8>>), ConvertError> {
+    let mesh_path = mesh_list.get(&(rec.mesh_id as usize)).cloned();
+    let tex_path = tex_list.get(&(rec.texture_id as usize)).cloned();
+
+    let json = ExportedEffectJson {
+        kind: "mesh_effect".into(),
+        id: rec.id,
+        mesh_id: Some(rec.mesh_id),
+        mesh_path: mesh_path.clone(),
+        texture_id: Some(rec.texture_id),
+        texture_path: tex_path.clone(),
+        blend_mode: rec.blend_mode,
+        duration_fps: rec.duration_fps,
+        uv_scroll: Some([rec.uv_scroll_u, rec.uv_scroll_v]),
+        size_xyz: None,
+        approximation_note: "Static mesh geometry with effect texture override and BLEND/OPAQUE alpha classification; runtime UV scroll and shader additive pass stored in JSON sidecar.".into(),
+    };
+
+    let glb_opt = mesh_path.as_ref().and_then(|mp| {
+        let key = Path::new(mp)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let ms3_p = obj_idx.get(&key)?;
+        let raw = fs::read(ms3_p).ok()?;
+        let ms3 = parse_ms3_with_profile(&raw, profile).ok()?;
+        let (mut ir, _, _) = ms3_to_static_ir(&ms3, &format!("mesh_fx_{:04}", rec.id), resolver);
+
+        // If the effect specifies an explicit texture override, decode and apply it.
+        if let Some(tp_str) = &tex_path {
+            if let Some(tp) = find_effect_texture(client_dir, tp_str) {
+                if let Ok(traw) = fs::read(&tp) {
+                    if let Ok(dec) = decode_jit(&traw) {
+                        let cls = classify_texture_alpha(&dec.rgba);
+                        let ti = ir.textures.len();
+                        ir.textures.push(TextureIr {
+                            name: tp
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| format!("fx_tex_{}", rec.texture_id)),
+                            width: dec.header.width,
+                            height: dec.header.height,
+                            rgba8: dec.rgba,
+                        });
+                        for mat in &mut ir.materials {
+                            mat.base_color_texture = Some(ti);
+                            mat.alpha_mode = cls.mode;
+                            mat.double_sided = true;
+                        }
+                    }
+                }
+            }
+        }
+        write_static_mesh_glb(&ir).ok()
+    });
+
+    Ok((json, glb_opt))
+}
+
+/// Builds a billboard quad `.glb` + JSON sidecar for one `BillEffectRecord`.
+pub fn export_bill_effect(
+    client_dir: &Path,
+    rec: &BillEffectRecord,
+    tex_list: &HashMap<usize, String>,
+) -> Result<(ExportedEffectJson, Option<Vec<u8>>), ConvertError> {
+    let tex_path = tex_list.get(&(rec.texture_id as usize)).cloned();
+    let json = ExportedEffectJson {
+        kind: "billboard_effect".into(),
+        id: rec.id,
+        mesh_id: None,
+        mesh_path: None,
+        texture_id: Some(rec.texture_id),
+        texture_path: tex_path.clone(),
+        blend_mode: rec.blend_mode,
+        duration_fps: rec.duration_fps,
+        uv_scroll: None,
+        size_xyz: Some(rec.size_xyz),
+        approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; additive/billboard facing behavior stored in JSON sidecar.".into(),
+    };
+
+    let glb_opt = tex_path.as_ref().and_then(|tp_str| {
+        let tp = find_effect_texture(client_dir, tp_str)?;
+        let traw = fs::read(&tp).ok()?;
+        let dec = decode_jit(&traw).ok()?;
+        let cls = classify_texture_alpha(&dec.rgba);
+        let sx = (rec.size_xyz[0].max(50) as f32 * 0.005).clamp(0.5, 5.0);
+        let sy = (rec.size_xyz[1].max(50) as f32 * 0.005).clamp(0.5, 5.0);
+        let hw = sx * 0.5;
+        let hh = sy * 0.5;
+        let ir = StaticMeshIr {
+            name: format!("bill_fx_{:04}", rec.id),
+            primitives: vec![MeshPrimitiveIr {
+                positions: vec![
+                    [-hw, 0.0, 0.0],
+                    [hw, 0.0, 0.0],
+                    [hw, sy, 0.0],
+                    [-hw, sy, 0.0],
+                ],
+                normals: vec![[0.0, 0.0, 1.0]; 4],
+                uvs: vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+                uvs1: None,
+                colors_rgba8: None,
+                indices: vec![0, 1, 2, 0, 2, 3],
+                material_index: 0,
+            }],
+            materials: vec![MaterialIr {
+                name: format!("bill_fx_{:04}_mat", rec.id),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(0),
+                double_sided: true,
+                alpha_mode: if matches!(cls.mode, AlphaModeIr::Opaque) {
+                    AlphaModeIr::Blend
+                } else {
+                    cls.mode
+                },
+                unresolved_texture: None,
+            }],
+            textures: vec![TextureIr {
+                name: tp
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| format!("bill_tex_{}", rec.texture_id)),
+                width: dec.header.width,
+                height: dec.header.height,
+                rgba8: dec.rgba,
+            }],
+        };
+        let _ = hh;
+        write_static_mesh_glb(&ir).ok()
+    });
+
+    Ok((json, glb_opt))
+}
+
+/// Exports up to `limit` resolved mesh & billboard effects (JSON + `.glb`) into `out_dir`.
+pub fn export_effect_samples(
+    client_dir: &Path,
+    profile: &VersionProfile,
+    out_dir: &Path,
+    limit: usize,
+) -> Result<Vec<ExportedEffectJson>, ConvertError> {
+    fs::create_dir_all(out_dir).map_err(|source| ConvertError::Io {
+        path: out_dir.to_path_buf(),
+        source,
+    })?;
+    let eff = client_dir.join("Effect");
+    let obj_idx = build_objects_index_public(client_dir);
+    let resolver = TextureResolver::from_client_dir(client_dir);
+
+    let mesh_list: HashMap<usize, String> = fs::read(eff.join("EffectMeshList.bin"))
+        .ok()
+        .and_then(|r| parse_effect_mesh_list(&r).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| (e.id, e.path))
+        .collect();
+    let tex_list: HashMap<usize, String> = fs::read(eff.join("EffectTextureList.bin"))
+        .ok()
+        .and_then(|r| parse_effect_texture_list(&r, "EffectTextureList.bin").ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| (e.id, e.path))
+        .collect();
+
+    let mut exported = Vec::new();
+    let mesh_limit = (limit * 2) / 3;
+    if let Ok(raw) = fs::read(eff.join("MeshEffects.bin")) {
+        if let Ok(recs) = parse_mesh_effects(&raw) {
+            for r in recs {
+                if exported.len() >= mesh_limit {
+                    break;
+                }
+                let (j, glb_opt) = export_mesh_effect(
+                    client_dir, profile, &r, &mesh_list, &tex_list, &obj_idx, &resolver,
+                )?;
+                if let Some(glb) = glb_opt {
+                    let stem = format!("mesh_fx_{:04}", r.id);
+                    fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
+                        ConvertError::Io {
+                            path: out_dir.join(format!("{stem}.glb")),
+                            source,
+                        }
+                    })?;
+                    let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
+                    fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
+                        ConvertError::Io {
+                            path: out_dir.join(format!("{stem}.json")),
+                            source,
+                        }
+                    })?;
+                    exported.push(j);
+                }
+            }
+        }
+    }
+
+    if let Ok(raw) = fs::read(eff.join("BillEffect.bin")) {
+        if let Ok(recs) = parse_bill_effects(&raw) {
+            for r in recs {
+                if exported.len() >= limit {
+                    break;
+                }
+                let (j, glb_opt) = export_bill_effect(client_dir, &r, &tex_list)?;
+                if let Some(glb) = glb_opt {
+                    let stem = format!("bill_fx_{:04}", r.id);
+                    fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
+                        ConvertError::Io {
+                            path: out_dir.join(format!("{stem}.glb")),
+                            source,
+                        }
+                    })?;
+                    let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
+                    fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
+                        ConvertError::Io {
+                            path: out_dir.join(format!("{stem}.json")),
+                            source,
+                        }
+                    })?;
+                    exported.push(j);
+                }
+            }
+        }
+    }
+
+    Ok(exported)
+}
