@@ -79,7 +79,7 @@ Verdict categories:
 | `.att` bit `6` (`0x0040`) | `SECONDARY_BLOCKED` (`[HYPOTHESIS]`) | Movement/pathfinding checks `(att & 0x41) == 0` (secondary impassable flag alongside bit 0) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
 | `.att` bit `9` (`0x0200`) | Never set (`0` cells on disk) | Runtime-only dynamic occupancy/gate flag toggled in memory (`att ^= 0x200`) and checked in pathfinding `(att & 0x200) == 0` | **`NEW INFORMATION`** *(explains 0 on disk)* |
 | `.att` bits `1, 3, 5, 7, 8, 10, 11, 12` | Partial hypotheses (`7` and `8` observed in client checks) | Bit `7` (`0x80`) and bit `8` (`0x100`) are tested directly in client gameplay checks; remaining bits are server-side or not directly branched on in analyzed paths | **`CANNOT DETERMINE`** *(partial)* |
-| `z*.dat` framing & coordinates | `(file_size - 2) / 40` records after `(sector_x, sector_z)`; world origin `(sector << 7) * cell_size` | Identical; also supports optional companion `Env/z01XXYY.scl` (`u32 count`, `(u32 idx, f32 scale)[]`) scale overrides | **`MATCH`** *(+ `NEW INFORMATION`)* |
+| `z*.dat` framing & coordinates | `(file_size - 2) / 40` records after `(sector_x, sector_z)`; world origin `(sector << 7) * cell_size` | Identical; also supports optional companion `Env/z01XXYY.scl` (`u32 count`, `(f32 scale_x, f32 scale_z)[]`) water-plane scale overrides | **`MATCH`** *(+ `NEW INFORMATION`)* |
 | `PartEffect.bin` stride & `0x00..0x40` | `6,820` B; `mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_shape @0x08`, `emitter_params: [f32; 8] @0x20..0x40` | Identical | **`MATCH`** |
 | `PartEffect.bin` `0x4C` & `0x50` | Previously `src_blend: u32`, `dst_blend: u32` | `0x4C` = `keyframe_count: i32` (`3..=8` confirmed on real data); `0x50` = `track_count: i32` (`1..=15` confirmed on real data) | **`MISMATCH`** *(parser + docs fixed)* |
 | `PartEffect.bin` `0x54` | Previously `emit_rate: f32` | `cull_distance: f32` (compared `dist_sq <= cull_distance^2` for camera culling; `-50..500` on real data) | **`MISMATCH`** *(parser + docs fixed)* |
@@ -88,9 +88,17 @@ Verdict categories:
 
 ---
 
-## 6. Not Analyzed in This Pass
+## 6. Additional Formats Verified in Phase 1 Close-Out
 
-The following areas were outside the priority scope of this verification pass and remain documented from data-driven analysis:
-- Full field-by-field semantic mapping of `MeshEffects.bin` (`624` B), `BillEffect.bin` (`352` B), `TailEffect.bin` (`466` B), and `DecalEffect.bin` (`224` B) extended tails.
-- `NaviMeshData.nvi` runtime pathfinding internals (structure already 100% validated against real files in M5).
-- `UI/*Scene*.bin` secondary widget flags and `UI/strdef.bin` string-table indexing.
+| Item | Our Value / Implementation | Client Behavior | Verdict |
+| :--- | :--- | :--- | :---: |
+| `.MS3` chunk header (`34` B) | `chunk_type == 0`, `position_count`, `vertex_count`, `triangle_count`, `normal_count`, `bounding_center[3]`, `reserved_0x1e` | Identical; non-zero `chunk_type` rejected, `reserved_0x1e` skipped (`+0x22`) | **`MATCH`** *(resolved `unk_pad`, `unk_0x0c`)* |
+| `MeshEffects.bin` (`624` B) | `64` B header (`cull_distance @0x2C`, `keyframe_count @0x30`, `offset_xyz @0x34..0x40`) + `14 × 40` B curves (`10` keys/block) | Identical (`%f, %X, %f × 12` per keyframe) | **`MISMATCH`** *(parser + docs fixed)* |
+| `BillEffect.bin` (`352` B) | `48` B header (`cull_distance @0x1C`, `keyframe_count @0x20`, `offset_xyz @0x24..0x30`) + `9 × 32` B curves (`8` keys/block) + `16` B tail | Identical (`%f, %X, %f × 7` per keyframe) | **`MISMATCH`** *(parser + docs fixed)* |
+| `DecalEffect.bin` (`256` B × `350`) | Previously `224` B × `400`; updated to `256` B × `350` (`60` B header + `6 × 32` B curves + `4` B tail) | Identical (`240` active in both clients) | **`MISMATCH`** *(parser + docs fixed)* |
+| `TailEffect.bin` (`932` B × `150`) | Previously `466` B × `300`; updated to `932` B × `150` (`44` B header + `12`-keyframe ribbon arrays) | Identical (`55` active in both clients) | **`MISMATCH`** *(parser + docs fixed)* |
+| `BoneAniList.bin` (`+0x88`, `+0x4AC`) | `reserved_ptr_0x88` (`[CONFIRMED-UNUSED]`), `speed_override_0x4ac` (`8` non-zero skeletons in both clients) | `+0x88` overwritten with heap pointer; `+0x4AC` overrides `ms_per_subframe` | **`NEW INFORMATION`** |
+| `AniTable.bin` (`+0x02`) | Previously `variant_id`; updated to `sound_id: i16` | Passed directly to audio trigger | **`MISMATCH`** *(parser + docs fixed)* |
+| `Env/z01XXYY.scl` | `u32 count` + `count × [f32; 2]` `(scale_x, scale_z)` applied to water planes (`z011102.scl`: `2` entries) | Identical | **`NEW INFORMATION`** *(implemented)* |
+| `NaviMeshData.nvi` (`0x1E61`) | `magic = 7777`, `16×16` sectors × `8×8` subcells | Identical | **`MATCH`** |
+| `UI/strdef<suffix>.bin` | `3,096 × 128` B CP1252 null-terminated string table (`396,288` B) | Identical | **`MATCH`** |

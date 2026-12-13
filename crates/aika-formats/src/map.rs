@@ -591,6 +591,40 @@ pub struct ZDatFile {
     pub objects: Vec<ZDatObject>,
 }
 
+/// Optional companion `Env/z01XXYY.scl` water-plane scale override table
+/// (`u32 count` + `count x [f32; 2]` `(scale_x, scale_z)` pairs).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SclFile {
+    pub scales: Vec<[f32; 2]>,
+}
+
+pub fn parse_scl(data: &[u8]) -> Result<SclFile, MapError> {
+    if data.len() < 4 {
+        return Err(MapError::UnexpectedEof {
+            offset: 0,
+            need: 4,
+            len: data.len(),
+        });
+    }
+    let mut cur = Cursor::new(data);
+    let count = cur.read_u32()? as usize;
+    let expected = 4usize.saturating_add(count.saturating_mul(8));
+    if data.len() < expected {
+        return Err(MapError::UnexpectedEof {
+            offset: 4,
+            need: count * 8,
+            len: data.len(),
+        });
+    }
+    let mut scales = Vec::with_capacity(count);
+    for _ in 0..count {
+        let sx = cur.read_f32("z*.scl")?;
+        let sz = cur.read_f32("z*.scl")?;
+        scales.push([sx, sz]);
+    }
+    Ok(SclFile { scales })
+}
+
 pub fn parse_zdat(data: &[u8]) -> Result<ZDatFile, MapError> {
     if data.len() < 2 || !(data.len() - 2).is_multiple_of(ZDAT_RECORD_BYTES) {
         return Err(MapError::InvalidZDatSize { actual: data.len() });

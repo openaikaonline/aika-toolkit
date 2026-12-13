@@ -420,22 +420,33 @@ pub fn assemble_skinned_character(
 
     for part in parts {
         let mat_idx = materials.len();
+        let msh_double_sided = part.msh.double_sided();
+        let msh_blend_mode = part.msh.render_blend_mode();
+        let resolve_msh_alpha = |hist: AlphaModeIr| -> AlphaModeIr {
+            match msh_blend_mode {
+                3 | 5 => AlphaModeIr::Blend,
+                1 | 10 => match hist {
+                    AlphaModeIr::Opaque => AlphaModeIr::Mask { cutoff: 0.5 },
+                    other => other,
+                },
+                _ => hist,
+            }
+        };
         if let Some(ref tpath) = part.texture_path {
             if let Some(&existing_tex) = tex_cache.get(tpath) {
-                let alpha_mode = detect_alpha_mode(&textures[existing_tex].rgba8);
+                let alpha_mode =
+                    resolve_msh_alpha(detect_alpha_mode(&textures[existing_tex].rgba8));
                 materials.push(MaterialIr {
                     name: part.name.clone(),
                     base_color_factor: [1.0, 1.0, 1.0, 1.0],
                     base_color_texture: Some(existing_tex),
                     alpha_mode,
-                    double_sided: matches!(
-                        alpha_mode,
-                        AlphaModeIr::Mask { .. } | AlphaModeIr::Blend
-                    ),
+                    double_sided: msh_double_sided
+                        || matches!(alpha_mode, AlphaModeIr::Mask { .. } | AlphaModeIr::Blend),
                     unresolved_texture: None,
                 });
             } else if let Ok((_hdr, tex_ir)) = decode_jit_file(tpath) {
-                let alpha_mode = detect_alpha_mode(&tex_ir.rgba8);
+                let alpha_mode = resolve_msh_alpha(detect_alpha_mode(&tex_ir.rgba8));
                 let tidx = textures.len();
                 textures.push(tex_ir);
                 tex_cache.insert(tpath.clone(), tidx);
@@ -444,10 +455,8 @@ pub fn assemble_skinned_character(
                     base_color_factor: [1.0, 1.0, 1.0, 1.0],
                     base_color_texture: Some(tidx),
                     alpha_mode,
-                    double_sided: matches!(
-                        alpha_mode,
-                        AlphaModeIr::Mask { .. } | AlphaModeIr::Blend
-                    ),
+                    double_sided: msh_double_sided
+                        || matches!(alpha_mode, AlphaModeIr::Mask { .. } | AlphaModeIr::Blend),
                     unresolved_texture: None,
                 });
             } else {
@@ -456,7 +465,7 @@ pub fn assemble_skinned_character(
                     base_color_factor: PLACEHOLDER_GREY,
                     base_color_texture: None,
                     alpha_mode: AlphaModeIr::Opaque,
-                    double_sided: false,
+                    double_sided: msh_double_sided,
                     unresolved_texture: Some(tpath.display().to_string()),
                 });
             }
@@ -466,7 +475,7 @@ pub fn assemble_skinned_character(
                 base_color_factor: PLACEHOLDER_GREY,
                 base_color_texture: None,
                 alpha_mode: AlphaModeIr::Opaque,
-                double_sided: false,
+                double_sided: msh_double_sided,
                 unresolved_texture: Some(format!("{}.jit", part.name)),
             });
         }
@@ -1267,9 +1276,9 @@ mod tests {
             description: String::new(),
             is_stackable: 0,
             item_type,
-            unk_0x104: 0,
-            unk_0x108: 0,
-            unk_0x10c: 0,
+            use_flag_0x104: 0,
+            subtype_0x108: 0,
+            effect_group_0x10c: 0,
             honor_cost: 0,
             medal_cost: 0,
             buy_price: 0,
@@ -1277,13 +1286,9 @@ mod tests {
             class_mask,
             mesh_id_equip: 0,
             mesh_id_variant: mv,
-            unk_0x132: 0,
-            unk_0x134: 0,
-            unk_0x136: 0,
+            mesh_variants_extra: [0; 3],
             texture_id: 0,
-            unk_0x13a: 0,
-            unk_0x13c: 0,
-            unk_0x13e: 0,
+            texture_variants_extra: [0; 3],
             icon_id: 0,
             max_stack: 1,
             min_level: 1,

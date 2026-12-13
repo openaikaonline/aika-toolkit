@@ -101,8 +101,8 @@ impl Ms3VertexFormat {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ms3Header {
     pub magic: u32,
-    pub unk_0x04: u32,
-    pub unk_0x08: i32,
+    pub render_flag_0x04: u32,
+    pub render_layer_0x08: i32,
     pub has_lightmap: u32,
     pub texture_group_count: u32,
     pub mesh_count: u32,
@@ -148,11 +148,13 @@ pub struct Ms3Subset {
 /// One geometry chunk inside an `.MS3` file.
 #[derive(Debug, Clone)]
 pub struct Ms3Chunk {
-    pub unk_pad: u16,
+    pub chunk_type: u16,
     pub position_count: u32,
     pub vertex_count: u32,
     pub triangle_count: u32,
-    pub unk_0x0c: [u32; 5],
+    pub normal_count: u32,
+    pub bounding_center: [f32; 3],
+    pub reserved_0x1e: u32,
     pub vertices: Vec<Ms3Vertex>,
     pub triangles: Vec<[u16; 3]>,
     pub subsets: Vec<Ms3Subset>,
@@ -266,8 +268,8 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
             found: magic,
         });
     }
-    let unk_0x04 = cur.read_u32()?;
-    let unk_0x08 = cur.read_i32()?;
+    let render_flag_0x04 = cur.read_u32()?;
+    let render_layer_0x08 = cur.read_i32()?;
     let has_lightmap = cur.read_u32()?;
     let texture_group_count = cur.read_u32()?;
     let mesh_count = cur.read_u32()?;
@@ -283,8 +285,8 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
 
     let header = Ms3Header {
         magic,
-        unk_0x04,
-        unk_0x08,
+        render_flag_0x04,
+        render_layer_0x08,
         has_lightmap,
         texture_group_count,
         mesh_count,
@@ -327,17 +329,13 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
     let mut is_empty_placeholder = false;
 
     for _ in 0..chunk_count {
-        let unk_pad = cur.read_u16()?;
+        let chunk_type = cur.read_u16()?;
         let position_count = cur.read_u32()?;
         let vertex_count = cur.read_u32()?;
         let triangle_count = cur.read_u32()?;
-        let unk_0x0c = [
-            cur.read_u32()?,
-            cur.read_u32()?,
-            cur.read_u32()?,
-            cur.read_u32()?,
-            cur.read_u32()?,
-        ];
+        let normal_count = cur.read_u32()?;
+        let bounding_center = [cur.read_f32()?, cur.read_f32()?, cur.read_f32()?];
+        let reserved_0x1e = cur.read_u32()?;
 
         let mut vertices = Vec::with_capacity((vertex_count as usize).min(cur.remaining() / 24));
         match vertex_format {
@@ -450,11 +448,13 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
             let bbox = cur.read_bbox()?;
             is_empty_placeholder = true;
             chunks.push(Ms3Chunk {
-                unk_pad,
+                chunk_type,
                 position_count,
                 vertex_count,
                 triangle_count,
-                unk_0x0c,
+                normal_count,
+                bounding_center,
+                reserved_0x1e,
                 vertices,
                 triangles: Vec::new(),
                 subsets: Vec::new(),
@@ -483,11 +483,13 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
         }
 
         chunks.push(Ms3Chunk {
-            unk_pad,
+            chunk_type,
             position_count,
             vertex_count,
             triangle_count,
-            unk_0x0c,
+            normal_count,
+            bounding_center,
+            reserved_0x1e,
             vertices,
             triangles,
             subsets,

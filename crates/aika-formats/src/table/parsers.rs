@@ -58,9 +58,9 @@ pub struct ItemRecord {
     pub description: String,
     pub is_stackable: u16,
     pub item_type: u16,
-    pub unk_0x104: u32,
-    pub unk_0x108: i32,
-    pub unk_0x10c: u32,
+    pub use_flag_0x104: u32,
+    pub subtype_0x108: i32,
+    pub effect_group_0x10c: u32,
     pub honor_cost: u32,
     pub medal_cost: u32,
     pub buy_price: u32,
@@ -70,14 +70,12 @@ pub struct ItemRecord {
     pub mesh_id_equip: u16,
     /// Visual mesh/model variant ID at record offset 0x130 (304).
     pub mesh_id_variant: u16,
-    pub unk_0x132: u16,
-    pub unk_0x134: u16,
-    pub unk_0x136: u16,
+    /// Additional mesh variant / prop IDs at offsets 0x132, 0x134, 0x136 (`[2]` = static prop ID).
+    pub mesh_variants_extra: [u16; 3],
     /// Visual texture index at record offset 0x138 (312).
     pub texture_id: u16,
-    pub unk_0x13a: u16,
-    pub unk_0x13c: u16,
-    pub unk_0x13e: u16,
+    /// Additional texture variant IDs at offsets 0x13A, 0x13C, 0x13E.
+    pub texture_variants_extra: [u16; 3],
     pub icon_id: u16,
     pub max_stack: u16,
     pub min_level: u16,
@@ -143,9 +141,9 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
             description,
             is_stackable: rd_u16(rec, 0x100),
             item_type: rd_u16(rec, 0x102),
-            unk_0x104: rd_u32(rec, 0x104),
-            unk_0x108: rd_i32(rec, 0x108),
-            unk_0x10c: rd_u32(rec, 0x10C),
+            use_flag_0x104: rd_u32(rec, 0x104),
+            subtype_0x108: rd_i32(rec, 0x108),
+            effect_group_0x10c: rd_u32(rec, 0x10C),
             honor_cost: rd_u32(rec, 0x11C),
             medal_cost: rd_u32(rec, 0x120),
             buy_price: rd_u32(rec, 0x124),
@@ -153,13 +151,9 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
             class_mask: rd_u16(rec, 0x12C),
             mesh_id_equip: rd_u16(rec, 0x12E),
             mesh_id_variant: rd_u16(rec, 0x130),
-            unk_0x132: rd_u16(rec, 0x132),
-            unk_0x134: rd_u16(rec, 0x134),
-            unk_0x136: rd_u16(rec, 0x136),
+            mesh_variants_extra: [rd_u16(rec, 0x132), rd_u16(rec, 0x134), rd_u16(rec, 0x136)],
             texture_id: rd_u16(rec, 0x138),
-            unk_0x13a: rd_u16(rec, 0x13A),
-            unk_0x13c: rd_u16(rec, 0x13C),
-            unk_0x13e: rd_u16(rec, 0x13E),
+            texture_variants_extra: [rd_u16(rec, 0x13A), rd_u16(rec, 0x13C), rd_u16(rec, 0x13E)],
             icon_id: rd_u16(rec, 0x140),
             max_stack: rd_u16(rec, 0x142),
             min_level: rd_u16(rec, 0x14A),
@@ -203,7 +197,7 @@ pub struct SkillRecord {
     pub required_level: u32,
     pub max_level: u32,
     pub level: u32,
-    pub unk_0x10: u32,
+    pub skill_group_0x10: u32,
     pub name: String,
     pub name_alt: String,
     pub learn_skill_point: i32,
@@ -267,7 +261,7 @@ pub fn parse_skill_data(
             required_level: rd_u32(rec, 4),
             max_level: rd_u32(rec, 8),
             level: rd_u32(rec, 12),
-            unk_0x10: rd_u32(rec, 16),
+            skill_group_0x10: rd_u32(rec, 16),
             name,
             name_alt,
             learn_skill_point: rd_i32(rec, 148),
@@ -389,8 +383,11 @@ pub struct BoneAniRecord {
     pub skeleton_name: String,
     pub bone_count: i32,
     pub part_count: i32,
-    pub unk_0x88: i32,
+    /// Runtime `.bon` buffer pointer slot (overwritten at load time) `[CONFIRMED-UNUSED]`.
+    pub reserved_ptr_0x88: i32,
     pub part_counts_preview: [i32; 8],
+    /// Optional per-skeleton animation speed override (`ms_per_subframe`) at offset `0x4AC`.
+    pub speed_override_0x4ac: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -430,8 +427,9 @@ pub fn parse_bone_ani_list(
             skeleton_name,
             bone_count,
             part_count: rd_i32(rec, 0x84),
-            unk_0x88: rd_i32(rec, 0x88),
+            reserved_ptr_0x88: rd_i32(rec, 0x88),
             part_counts_preview: preview,
+            speed_override_0x4ac: rd_u32(rec, 0x4AC),
         });
     }
 
@@ -463,7 +461,7 @@ pub struct AniTableEntry {
     pub skeleton_index: usize,
     pub slot_index: usize,
     pub action_id: u16,
-    pub variant_id: u16,
+    pub sound_id: i16,
     pub flag: u8,
     pub an2_name: String,
 }
@@ -500,7 +498,7 @@ pub fn parse_ani_table(raw: &[u8], profile: &VersionProfile) -> Result<AniTable,
                 skeleton_index: s,
                 slot_index: slot,
                 action_id: rd_u16(rec, 0),
-                variant_id: rd_u16(rec, 2),
+                sound_id: rd_u16(rec, 2) as i16,
                 flag: rec[4],
                 an2_name,
             });
@@ -598,7 +596,7 @@ pub const MESH_LIST_RECORD_SIZE: usize = 96;
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshListEntry {
     pub id: usize,
-    pub unk_0x00: u32,
+    pub object_type: u32,
     pub path: String,
 }
 
@@ -625,7 +623,7 @@ pub fn parse_mesh_list(raw: &[u8], table_name: &str) -> Result<MeshListTable, Ta
         }
         records.push(MeshListEntry {
             id,
-            unk_0x00: rd_u32(rec, 0),
+            object_type: rd_u32(rec, 0),
             path,
         });
     }
@@ -847,7 +845,7 @@ pub fn parse_npc_pos(raw: &[u8]) -> Result<NpcPosTable, TableError> {
 pub struct An2InfoRecord {
     pub index: usize,
     pub an2_path: String,
-    pub unk_0x40_preview: [i32; 4],
+    pub trigger_params_preview: [i32; 4],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -880,7 +878,7 @@ pub fn parse_an2_info(raw: &[u8]) -> Result<An2InfoTable, TableError> {
     for index in 0..count {
         let rec = &body[index * record_size..(index + 1) * record_size];
         let an2_path = decode_cp1252_cstr(&rec[0..64]);
-        let unk_0x40_preview = [
+        let trigger_params_preview = [
             rd_i32(rec, 64),
             rd_i32(rec, 68),
             rd_i32(rec, 72),
@@ -889,7 +887,7 @@ pub fn parse_an2_info(raw: &[u8]) -> Result<An2InfoTable, TableError> {
         records.push(An2InfoRecord {
             index,
             an2_path,
-            unk_0x40_preview,
+            trigger_params_preview,
         });
     }
 

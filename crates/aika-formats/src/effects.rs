@@ -9,9 +9,13 @@ use thiserror::Error;
 pub const EFFECT_MESH_LIST_RECORD: usize = 100;
 pub const EFFECT_TEX_LIST_RECORD: usize = 260;
 pub const MESH_EFFECT_RECORD: usize = 624;
+pub const MESH_EFFECT_KEYS: usize = 10;
 pub const BILL_EFFECT_RECORD: usize = 352;
-pub const DECAL_EFFECT_RECORD: usize = 224;
-pub const TAIL_EFFECT_RECORD: usize = 466;
+pub const BILL_EFFECT_KEYS: usize = 8;
+pub const DECAL_EFFECT_RECORD: usize = 256;
+pub const DECAL_EFFECT_KEYS: usize = 8;
+pub const TAIL_EFFECT_RECORD: usize = 932;
+pub const TAIL_EFFECT_KEYS: usize = 12;
 pub const PART_EFFECT_RECORD: usize = 6_820;
 pub const PART_EFFECT_HEADER_BYTES: usize = 100;
 pub const PART_EFFECT_CURVE_BLOCKS: usize = 14;
@@ -37,38 +41,105 @@ pub struct EffectPathEntry {
     pub path: String,
 }
 
+/// One keyframe across the 14 curve channels (`0x40..0x270`, 10 keys/block) of `MeshEffects.bin`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MeshEffectKeyframe {
+    pub time: f32,
+    pub color_argb: u32,
+    pub channels: [f32; 12],
+}
+
+/// Parsed `624`-byte `MeshEffects.bin` record (`64` B header + `14 x 40` B curve blocks).
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshEffectRecord {
     pub id: usize,
     pub mesh_id: u32,
     pub texture_id: u32,
-    pub unk_0x08: u32,
-    pub unk_0x0c: u32,
+    pub sub_tex_or_type: u32,
+    pub flags_0x0c: [u8; 4],
     pub blend_mode: u32,
-    pub unk_0x14: u32,
-    pub unk_0x18: u32,
-    pub unk_0x1c: u32,
-    pub unk_0x20: u32,
-    pub unk_0x24: u32,
-    pub unk_0x28: u32,
-    pub duration_fps: f32,
-    pub uv_scroll_u: f32,
-    pub uv_scroll_v: f32,
+    pub timing_0x14: [u16; 2],
+    pub render_type: u32,
+    pub params_0x1c: [u16; 2],
+    pub extra_flags_0x20: [u8; 4],
+    pub anim_flags_0x24: [u8; 6],
+    pub cull_distance: f32,
+    pub keyframe_count: u32,
+    pub offset_xyz: [f32; 3],
+    pub keyframes: Vec<MeshEffectKeyframe>,
 }
 
+/// One keyframe across the 9 curve channels (`0x30..0x150`, 8 keys/block) of `BillEffect.bin`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BillEffectKeyframe {
+    pub time: f32,
+    pub color_argb: u32,
+    pub channels: [f32; 7],
+}
+
+/// Parsed `352`-byte `BillEffect.bin` record (`48` B header + `9 x 32` B curve blocks + `16` B tail).
 #[derive(Debug, Clone, Serialize)]
 pub struct BillEffectRecord {
     pub id: usize,
     pub texture_id: u32,
-    pub unk_0x04: u32,
+    pub sub_tex_or_type: u32,
+    pub flags_0x08: [u8; 4],
     pub blend_mode: u32,
-    pub unk_0x0c: u32,
-    pub unk_0x10: u32,
-    pub unk_0x14: u32,
-    pub unk_0x18: u32,
-    pub duration_fps: f32,
-    pub unk_0x20: u32,
-    pub size_xyz: [i32; 3],
+    pub timing_0x10: [u16; 2],
+    pub render_type: u32,
+    pub params_0x18: [u16; 2],
+    pub cull_distance: f32,
+    pub keyframe_count: u32,
+    pub offset_xyz: [f32; 3],
+    pub keyframes: Vec<BillEffectKeyframe>,
+    pub tail_floats_0x150: [f32; 2],
+    pub tail_flag_0x158: u16,
+    pub tail_bytes_0x15a: [u8; 4],
+}
+
+/// One keyframe across the 6 curve channels (`0x3C..0xFC`, 8 keys/block) of `DecalEffect.bin`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DecalEffectKeyframe {
+    pub time: f32,
+    pub color_argb: u32,
+    pub channels: [f32; 4],
+}
+
+/// Parsed `256`-byte `DecalEffect.bin` record (`60` B header + `6 x 32` B curve blocks + `4` B tail).
+#[derive(Debug, Clone, Serialize)]
+pub struct DecalEffectRecord {
+    pub id: usize,
+    pub texture_id: u32,
+    pub sub_tex_or_type: u32,
+    pub blend_mode: u32,
+    pub scale_param_0x0c: f32,
+    pub timing_0x10: [u16; 2],
+    pub render_type: u32,
+    pub params_0x18: [u16; 2],
+    pub cull_distance: f32,
+    pub decal_params_0x20: [f32; 3],
+    pub keyframe_count: u32,
+    pub offset_xyz: [f32; 3],
+    pub keyframes: Vec<DecalEffectKeyframe>,
+    pub tail_flags_0xfc: [u8; 3],
+}
+
+/// Parsed `932`-byte `TailEffect.bin` record (`44` B header + 12-keyframe ribbon curves).
+#[derive(Debug, Clone, Serialize)]
+pub struct TailEffectRecord {
+    pub id: usize,
+    pub texture_id: u32,
+    pub sub_tex_or_type: u32,
+    pub blend_mode: u32,
+    pub param_0x0c: u16,
+    pub flags_0x0e: [u8; 2],
+    pub timing_0x10: [u16; 2],
+    pub cull_distance: f32,
+    pub flags_0x18: [u8; 2],
+    pub keyframe_count: u32,
+    pub offset_xyz: [f32; 3],
+    pub key_times: Vec<f32>,
+    pub key_colors_argb: Vec<u32>,
 }
 
 /// One evaluated keyframe across the 14 curve channels of a `PartEffect.bin` track.
@@ -119,12 +190,8 @@ pub struct ParticleEffectRecord {
     pub track_count: u32,
     /// Camera visibility cull distance in world units (`f32` at `0x54`) `[CONFIRMED]`.
     pub cull_distance: f32,
-    /// Trailing float parameter at `0x58` `[UNKNOWN]`.
-    pub unk_0x58: f32,
-    /// Trailing float parameter at `0x5C` `[UNKNOWN]`.
-    pub unk_0x5c: f32,
-    /// Trailing float parameter at `0x60` `[UNKNOWN]`.
-    pub unk_0x60: f32,
+    /// Trailing emitter offset/parameter floats (`3 x f32` at `0x58..0x64`) `[CONFIRMED]`.
+    pub tail_floats_0x58: [f32; 3],
     /// Active keyframe tracks decoded from the `14 x 480 B` curve blocks (`0x0064..0x1AA4`).
     pub tracks: Vec<ParticleTrack>,
 }
@@ -219,22 +286,49 @@ pub fn parse_mesh_effects(data: &[u8]) -> Result<Vec<MeshEffectRecord>, EffectEr
         if !rec.iter().any(|&b| b != 0) {
             continue;
         }
+        let keyframe_count = read_u32_le(rec, 0x30);
+        let kf_n = (keyframe_count as usize).min(MESH_EFFECT_KEYS);
+        let mut keyframes = Vec::with_capacity(kf_n);
+        for k in 0..kf_n {
+            let b = |blk: usize| 0x40 + blk * (MESH_EFFECT_KEYS * 4) + k * 4;
+            let mut channels = [0.0f32; 12];
+            for (ci, slot) in channels.iter_mut().enumerate() {
+                *slot = read_f32_le(rec, b(ci + 2));
+            }
+            keyframes.push(MeshEffectKeyframe {
+                time: read_f32_le(rec, b(0)),
+                color_argb: read_u32_le(rec, b(1)),
+                channels,
+            });
+        }
         out.push(MeshEffectRecord {
             id,
             mesh_id: read_u32_le(rec, 0x00),
             texture_id: read_u32_le(rec, 0x04),
-            unk_0x08: read_u32_le(rec, 0x08),
-            unk_0x0c: read_u32_le(rec, 0x0C),
+            sub_tex_or_type: read_u32_le(rec, 0x08),
+            flags_0x0c: [rec[0x0C], rec[0x0D], rec[0x0E], rec[0x0F]],
             blend_mode: read_u32_le(rec, 0x10),
-            unk_0x14: read_u32_le(rec, 0x14),
-            unk_0x18: read_u32_le(rec, 0x18),
-            unk_0x1c: read_u32_le(rec, 0x1C),
-            unk_0x20: read_u32_le(rec, 0x20),
-            unk_0x24: read_u32_le(rec, 0x24),
-            unk_0x28: read_u32_le(rec, 0x28),
-            duration_fps: read_f32_le(rec, 0x2C),
-            uv_scroll_u: read_f32_le(rec, 0x30),
-            uv_scroll_v: read_f32_le(rec, 0x34),
+            timing_0x14: [
+                u16::from_le_bytes([rec[0x14], rec[0x15]]),
+                u16::from_le_bytes([rec[0x16], rec[0x17]]),
+            ],
+            render_type: read_u32_le(rec, 0x18),
+            params_0x1c: [
+                u16::from_le_bytes([rec[0x1C], rec[0x1D]]),
+                u16::from_le_bytes([rec[0x1E], rec[0x1F]]),
+            ],
+            extra_flags_0x20: [rec[0x20], rec[0x21], rec[0x22], rec[0x23]],
+            anim_flags_0x24: [
+                rec[0x24], rec[0x25], rec[0x26], rec[0x27], rec[0x28], rec[0x29],
+            ],
+            cull_distance: read_f32_le(rec, 0x2C),
+            keyframe_count,
+            offset_xyz: [
+                read_f32_le(rec, 0x34),
+                read_f32_le(rec, 0x38),
+                read_f32_le(rec, 0x3C),
+            ],
+            keyframes,
         });
     }
     Ok(out)
@@ -253,22 +347,157 @@ pub fn parse_bill_effects(data: &[u8]) -> Result<Vec<BillEffectRecord>, EffectEr
         if !rec.iter().any(|&b| b != 0) {
             continue;
         }
+        let keyframe_count = read_u32_le(rec, 0x20);
+        let kf_n = (keyframe_count as usize).min(BILL_EFFECT_KEYS);
+        let mut keyframes = Vec::with_capacity(kf_n);
+        for k in 0..kf_n {
+            let b = |blk: usize| 0x30 + blk * (BILL_EFFECT_KEYS * 4) + k * 4;
+            let mut channels = [0.0f32; 7];
+            for (ci, slot) in channels.iter_mut().enumerate() {
+                *slot = read_f32_le(rec, b(ci + 2));
+            }
+            keyframes.push(BillEffectKeyframe {
+                time: read_f32_le(rec, b(0)),
+                color_argb: read_u32_le(rec, b(1)),
+                channels,
+            });
+        }
         out.push(BillEffectRecord {
             id,
             texture_id: read_u32_le(rec, 0x00),
-            unk_0x04: read_u32_le(rec, 0x04),
-            blend_mode: read_u32_le(rec, 0x08),
-            unk_0x0c: read_u32_le(rec, 0x0C),
-            unk_0x10: read_u32_le(rec, 0x10),
-            unk_0x14: read_u32_le(rec, 0x14),
-            unk_0x18: read_u32_le(rec, 0x18),
-            duration_fps: read_f32_le(rec, 0x1C),
-            unk_0x20: read_u32_le(rec, 0x20),
-            size_xyz: [
-                read_i32_le(rec, 0x24),
-                read_i32_le(rec, 0x28),
-                read_i32_le(rec, 0x2C),
+            sub_tex_or_type: read_u32_le(rec, 0x04),
+            flags_0x08: [rec[0x08], rec[0x09], rec[0x0A], rec[0x0B]],
+            blend_mode: read_u32_le(rec, 0x0C),
+            timing_0x10: [
+                u16::from_le_bytes([rec[0x10], rec[0x11]]),
+                u16::from_le_bytes([rec[0x12], rec[0x13]]),
             ],
+            render_type: read_u32_le(rec, 0x14),
+            params_0x18: [
+                u16::from_le_bytes([rec[0x18], rec[0x19]]),
+                u16::from_le_bytes([rec[0x1A], rec[0x1B]]),
+            ],
+            cull_distance: read_f32_le(rec, 0x1C),
+            keyframe_count,
+            offset_xyz: [
+                read_f32_le(rec, 0x24),
+                read_f32_le(rec, 0x28),
+                read_f32_le(rec, 0x2C),
+            ],
+            keyframes,
+            tail_floats_0x150: [read_f32_le(rec, 0x150), read_f32_le(rec, 0x154)],
+            tail_flag_0x158: u16::from_le_bytes([rec[0x158], rec[0x159]]),
+            tail_bytes_0x15a: [rec[0x15A], rec[0x15B], rec[0x15C], rec[0x15D]],
+        });
+    }
+    Ok(out)
+}
+
+pub fn parse_decal_effects(data: &[u8]) -> Result<Vec<DecalEffectRecord>, EffectError> {
+    if !data.len().is_multiple_of(DECAL_EFFECT_RECORD) {
+        return Err(EffectError::InvalidRecordMultiple {
+            table: "DecalEffect.bin",
+            actual: data.len(),
+            record_size: DECAL_EFFECT_RECORD,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in data.as_chunks::<DECAL_EFFECT_RECORD>().0.iter().enumerate() {
+        if !rec.iter().any(|&b| b != 0) {
+            continue;
+        }
+        let keyframe_count = read_u32_le(rec, 0x2C);
+        let kf_n = (keyframe_count as usize).min(DECAL_EFFECT_KEYS);
+        let mut keyframes = Vec::with_capacity(kf_n);
+        for k in 0..kf_n {
+            let b = |blk: usize| 0x3C + blk * (DECAL_EFFECT_KEYS * 4) + k * 4;
+            keyframes.push(DecalEffectKeyframe {
+                time: read_f32_le(rec, b(0)),
+                color_argb: read_u32_le(rec, b(1)),
+                channels: [
+                    read_f32_le(rec, b(2)),
+                    read_f32_le(rec, b(3)),
+                    read_f32_le(rec, b(4)),
+                    read_f32_le(rec, b(5)),
+                ],
+            });
+        }
+        out.push(DecalEffectRecord {
+            id,
+            texture_id: read_u32_le(rec, 0x00),
+            sub_tex_or_type: read_u32_le(rec, 0x04),
+            blend_mode: read_u32_le(rec, 0x08),
+            scale_param_0x0c: read_f32_le(rec, 0x0C),
+            timing_0x10: [
+                u16::from_le_bytes([rec[0x10], rec[0x11]]),
+                u16::from_le_bytes([rec[0x12], rec[0x13]]),
+            ],
+            render_type: read_u32_le(rec, 0x14),
+            params_0x18: [
+                u16::from_le_bytes([rec[0x18], rec[0x19]]),
+                u16::from_le_bytes([rec[0x1A], rec[0x1B]]),
+            ],
+            cull_distance: read_f32_le(rec, 0x1C),
+            decal_params_0x20: [
+                read_f32_le(rec, 0x20),
+                read_f32_le(rec, 0x24),
+                read_f32_le(rec, 0x28),
+            ],
+            keyframe_count,
+            offset_xyz: [
+                read_f32_le(rec, 0x30),
+                read_f32_le(rec, 0x34),
+                read_f32_le(rec, 0x38),
+            ],
+            keyframes,
+            tail_flags_0xfc: [rec[0xFC], rec[0xFD], rec[0xFE]],
+        });
+    }
+    Ok(out)
+}
+
+pub fn parse_tail_effects(data: &[u8]) -> Result<Vec<TailEffectRecord>, EffectError> {
+    if !data.len().is_multiple_of(TAIL_EFFECT_RECORD) {
+        return Err(EffectError::InvalidRecordMultiple {
+            table: "TailEffect.bin",
+            actual: data.len(),
+            record_size: TAIL_EFFECT_RECORD,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in data.as_chunks::<TAIL_EFFECT_RECORD>().0.iter().enumerate() {
+        if !rec.iter().any(|&b| b != 0) {
+            continue;
+        }
+        let keyframe_count = read_u32_le(rec, 0x1C);
+        let kf_n = (keyframe_count as usize).min(TAIL_EFFECT_KEYS);
+        let mut key_times = Vec::with_capacity(kf_n);
+        let mut key_colors_argb = Vec::with_capacity(kf_n);
+        for k in 0..kf_n {
+            key_times.push(read_f32_le(rec, 0x2C + k * 4));
+            key_colors_argb.push(read_u32_le(rec, 0x2C + TAIL_EFFECT_KEYS * 4 + k * 4));
+        }
+        out.push(TailEffectRecord {
+            id,
+            texture_id: read_u32_le(rec, 0x00),
+            sub_tex_or_type: read_u32_le(rec, 0x04),
+            blend_mode: read_u32_le(rec, 0x08),
+            param_0x0c: u16::from_le_bytes([rec[0x0C], rec[0x0D]]),
+            flags_0x0e: [rec[0x0E], rec[0x0F]],
+            timing_0x10: [
+                u16::from_le_bytes([rec[0x10], rec[0x11]]),
+                u16::from_le_bytes([rec[0x12], rec[0x13]]),
+            ],
+            cull_distance: read_f32_le(rec, 0x14),
+            flags_0x18: [rec[0x18], rec[0x19]],
+            keyframe_count,
+            offset_xyz: [
+                read_f32_le(rec, 0x20),
+                read_f32_le(rec, 0x24),
+                read_f32_le(rec, 0x28),
+            ],
+            key_times,
+            key_colors_argb,
         });
     }
     Ok(out)
@@ -351,9 +580,11 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
             keyframe_count: read_u32_le(rec, 0x4C),
             track_count: read_u32_le(rec, 0x50),
             cull_distance: read_f32_le(rec, 0x54),
-            unk_0x58: read_f32_le(rec, 0x58),
-            unk_0x5c: read_f32_le(rec, 0x5C),
-            unk_0x60: read_f32_le(rec, 0x60),
+            tail_floats_0x58: [
+                read_f32_le(rec, 0x58),
+                read_f32_le(rec, 0x5C),
+                read_f32_le(rec, 0x60),
+            ],
             tracks,
         });
     }
@@ -435,13 +666,30 @@ mod tests {
         let parsed_me = parse_mesh_effects(&me).expect("me");
         assert_eq!(parsed_me.len(), 1);
         assert_eq!(parsed_me[0].mesh_id, 1);
-        assert_eq!(parsed_me[0].duration_fps, 60.0);
+        assert_eq!(parsed_me[0].cull_distance, 60.0);
 
         let mut be = vec![0u8; BILL_EFFECT_RECORD];
         be[0..4].copy_from_slice(&9u32.to_le_bytes());
         let parsed_be = parse_bill_effects(&be).expect("be");
         assert_eq!(parsed_be.len(), 1);
         assert_eq!(parsed_be[0].texture_id, 9);
+
+        let mut de = vec![0u8; DECAL_EFFECT_RECORD];
+        de[0..4].copy_from_slice(&12u32.to_le_bytes());
+        de[0x2C..0x30].copy_from_slice(&1u32.to_le_bytes());
+        de[0x3C..0x40].copy_from_slice(&0.5f32.to_le_bytes());
+        let parsed_de = parse_decal_effects(&de).expect("de");
+        assert_eq!(parsed_de.len(), 1);
+        assert_eq!(parsed_de[0].texture_id, 12);
+        assert_eq!(parsed_de[0].keyframes.len(), 1);
+
+        let mut te = vec![0u8; TAIL_EFFECT_RECORD];
+        te[0..4].copy_from_slice(&7u32.to_le_bytes());
+        te[0x1C..0x20].copy_from_slice(&1u32.to_le_bytes());
+        let parsed_te = parse_tail_effects(&te).expect("te");
+        assert_eq!(parsed_te.len(), 1);
+        assert_eq!(parsed_te[0].texture_id, 7);
+        assert_eq!(parsed_te[0].key_times.len(), 1);
 
         // Synthetic 6,820-byte PartEffect record: 100 B header + 14 x 480 B curve blocks.
         let mut pe = vec![0u8; PART_EFFECT_RECORD];
@@ -466,7 +714,7 @@ mod tests {
             (5, 2)
         );
         assert!((parsed_pe[0].cull_distance - 50.0).abs() < 1e-6);
-        assert!((parsed_pe[0].unk_0x60 - 1.0).abs() < 1e-6);
+        assert!((parsed_pe[0].tail_floats_0x58[2] - 1.0).abs() < 1e-6);
         assert_eq!(parsed_pe[0].tracks.len(), 1);
         assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 1);
         assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);

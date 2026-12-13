@@ -11,8 +11,8 @@ All fields below were validated byte-for-byte against `2,879` `.MS3` files in `h
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `magic` | `[CONFIRMED]` | Always `2222` (`0x000008AE`), read from `profile.formats.ms3.magic`. |
-| `0x04` | `u32` | `unk_0x04` | `[UNKNOWN]` | Observed `0` or `1` (correlates with effect/animated material flags). |
-| `0x08` | `i32` | `unk_0x08` | `[UNKNOWN]` | Observed `-1`, `0`, `1`, `2`, `4`, `5` (render layer / blend hint). |
+| `0x04` | `u32` | `render_flag_0x04` | `[CONFIRMED]` | Observed `0` or `1`; stored as a per-mesh render property by the client. |
+| `0x08` | `i32` | `render_layer_0x08` | `[CONFIRMED]` | Observed `-1`, `0`, `1`, `2`, `4`, `5`; non-zero values switch the client's render bucket. |
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
 | `0x14` | `u32` | `mesh_count` | `[CONFIRMED]` | Number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). |
@@ -40,11 +40,13 @@ Each geometry chunk begins with a 34-byte header:
 
 | Offset (chunk) | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `u16` | `unk_pad` | `[UNKNOWN]` | Observed `0` across all files. |
+| `0x00` | `u16` | `chunk_type` | `[CONFIRMED]` | Must be `0` across all valid `.MS3` files (client rejects non-zero values as invalid format). |
 | `0x02` | `u32` | `position_count` | `[CONFIRMED]` | Number of unique 3D positions in indexed-position layouts. |
 | `0x06` | `u32` | `vertex_count` | `[CONFIRMED]` | Number of vertices in the vertex buffer. |
 | `0x0A` | `u32` | `triangle_count` | `[CONFIRMED]` | Number of triangles (`3 * triangle_count` `u16` indices). |
-| `0x0E` | `[u32; 5]` | `unk_0x0c` | `[UNKNOWN]` | Five 32-bit fields (often `0` or unused bounding/material metadata). |
+| `0x0E` | `u32` | `normal_count` | `[CONFIRMED]` | Normal count metadata word. |
+| `0x12` | `[f32; 3]` | `bounding_center` | `[CONFIRMED]` | Local bounding-box center `[cx, cy, cz]` stored onto the mesh object. |
+| `0x1E` | `u32` | `reserved_0x1e` | `[CONFIRMED-UNUSED]` | Skipped by the client when advancing `+0x22` bytes to the vertex stream. |
 
 ### Vertex Layouts by `(vertex_flags, has_lightmap)` `[CONFIRMED]`
 

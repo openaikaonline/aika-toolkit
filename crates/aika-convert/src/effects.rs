@@ -5,9 +5,10 @@ use crate::maps::build_objects_index_public;
 use crate::meshes::{ms3_to_static_ir, TextureResolver};
 use crate::{write_manifest_json, ConvertError};
 use aika_formats::effects::{
-    count_fixed_records, parse_bill_effects, parse_effect_mesh_list, parse_effect_texture_list,
-    parse_mesh_effects, parse_part_effects, parse_skill_effects, BillEffectRecord,
-    MeshEffectRecord, DECAL_EFFECT_RECORD, TAIL_EFFECT_RECORD,
+    count_fixed_records, parse_bill_effects, parse_decal_effects, parse_effect_mesh_list,
+    parse_effect_texture_list, parse_mesh_effects, parse_part_effects, parse_skill_effects,
+    parse_tail_effects, BillEffectRecord, MeshEffectRecord, DECAL_EFFECT_RECORD,
+    TAIL_EFFECT_RECORD,
 };
 use aika_formats::jit::decode_jit;
 use aika_formats::ms3::parse_ms3_with_profile;
@@ -59,9 +60,9 @@ pub struct ExportedEffectJson {
     pub texture_id: Option<u32>,
     pub texture_path: Option<String>,
     pub blend_mode: u32,
-    pub duration_fps: f32,
-    pub uv_scroll: Option<[f32; 2]>,
-    pub size_xyz: Option<[i32; 3]>,
+    pub cull_distance: f32,
+    pub keyframe_count: u32,
+    pub offset_xyz: [f32; 3],
     pub approximation_note: String,
 }
 
@@ -403,10 +404,10 @@ pub fn export_mesh_effect(
         texture_id: Some(rec.texture_id),
         texture_path: tex_path.clone(),
         blend_mode: rec.blend_mode,
-        duration_fps: rec.duration_fps,
-        uv_scroll: Some([rec.uv_scroll_u, rec.uv_scroll_v]),
-        size_xyz: None,
-        approximation_note: "Static mesh geometry with effect texture override and BLEND/OPAQUE alpha classification; runtime UV scroll and shader additive pass stored in JSON sidecar.".into(),
+        cull_distance: rec.cull_distance,
+        keyframe_count: rec.keyframe_count,
+        offset_xyz: rec.offset_xyz,
+        approximation_note: "Static mesh geometry with effect texture override and alpha classification; 14-channel keyframe curves and additive shader pass stored in JSON sidecar.".into(),
     };
 
     let glb_opt = mesh_path.as_ref().and_then(|mp| {
@@ -465,10 +466,10 @@ pub fn export_bill_effect(
         texture_id: Some(rec.texture_id),
         texture_path: tex_path.clone(),
         blend_mode: rec.blend_mode,
-        duration_fps: rec.duration_fps,
-        uv_scroll: None,
-        size_xyz: Some(rec.size_xyz),
-        approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; additive/billboard facing behavior stored in JSON sidecar.".into(),
+        cull_distance: rec.cull_distance,
+        keyframe_count: rec.keyframe_count,
+        offset_xyz: rec.offset_xyz,
+        approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; 9-channel keyframe curves and additive/billboard facing behavior stored in JSON sidecar.".into(),
     };
 
     let glb_opt = tex_path.as_ref().and_then(|tp_str| {
@@ -476,8 +477,16 @@ pub fn export_bill_effect(
         let traw = fs::read(&tp).ok()?;
         let dec = decode_jit(&traw).ok()?;
         let cls = classify_texture_alpha(&dec.rgba);
-        let sx = (rec.size_xyz[0].max(50) as f32 * 0.005).clamp(0.5, 5.0);
-        let sy = (rec.size_xyz[1].max(50) as f32 * 0.005).clamp(0.5, 5.0);
+        let (sx, sy) = rec
+            .keyframes
+            .first()
+            .map(|kf| {
+                (
+                    kf.channels[3].abs().clamp(0.5, 5.0),
+                    kf.channels[4].abs().clamp(0.5, 5.0),
+                )
+            })
+            .unwrap_or((1.0, 1.0));
         let hw = sx * 0.5;
         let hh = sy * 0.5;
         let ir = StaticMeshIr {
@@ -622,6 +631,29 @@ pub fn export_effect_samples(
                     })?;
                     exported.push(j);
                 }
+            }
+        }
+    }
+
+    // Also export full structured JSON tables for DecalEffect, TailEffect, and PartEffect.
+    if let Ok(raw) = fs::read(eff.join("DecalEffect.bin")) {
+        if let Ok(recs) = parse_decal_effects(&raw) {
+            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
+                let _ = fs::write(out_dir.join("decal_effects.json"), jt);
+            }
+        }
+    }
+    if let Ok(raw) = fs::read(eff.join("TailEffect.bin")) {
+        if let Ok(recs) = parse_tail_effects(&raw) {
+            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
+                let _ = fs::write(out_dir.join("tail_effects.json"), jt);
+            }
+        }
+    }
+    if let Ok(raw) = fs::read(eff.join("PartEffect.bin")) {
+        if let Ok(recs) = parse_part_effects(&raw) {
+            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
+                let _ = fs::write(out_dir.join("part_effects.json"), jt);
             }
         }
     }

@@ -44,7 +44,7 @@ Algorithm identifiers are referenced by name from `profiles/*.toml` and implemen
 
 - **`BIN_KEY_1` (102 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BE C6 C0 CC C5 DB 20 B8 ...` (exact 102-byte constant defined in `aika-formats::table::cipher::BIN_KEY_1`). Validated via exact `sum32` checksum match and clean CP1252 strings on `ItemList*.bin` across multiple client families.
 - **`BIN_KEY_2` (107 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `C0 CC B0 C5 20 C0 D0 C1 ...` (exact 107-byte constant defined in `aika-formats::table::cipher::BIN_KEY_2`). Validated via exact `sum32` checksum match and clean CP1252 strings on `SkillData*.bin` across multiple client families.
-- **`BIN_KEY_3` (75 bytes) `[HYPOTHESIS]`**: EUC-KR encoded byte sequence starting with `BF EC B8 AE B8 F0 B5 CE ...` (defined in `aika-formats::table::cipher::BIN_KEY_3`).
+- **`BIN_KEY_3` (75 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BF EC B8 AE B8 F0 B5 CE ...` (defined in `aika-formats::table::cipher::BIN_KEY_3`; client selects among per-region keys using the same `b[i] - (i * key[i % klen])` formula on `Env/CData.bin`).
 
 ### Plaintext Checksum (`sum32`) `[CONFIRMED]`
 
@@ -96,27 +96,27 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x080` | `char[128]` | `description` | `[CONFIRMED]` | Tooltip description |
 | `0x100` | `u16` | `is_stackable` | `[CONFIRMED]` | Stackability flag |
 | `0x102` | `u16` | `item_type` | `[CONFIRMED]` | Item category / equipment slot |
-| `0x104` | `u32` | `unk_0x104` | `[UNKNOWN]` | Unclassified item attribute |
-| `0x108` | `i32` | `unk_0x108` | `[UNKNOWN]` | Unclassified signed integer |
-| `0x10C` | `u32` | `unk_0x10c` | `[UNKNOWN]` | Unclassified item attribute |
-| `0x11C` | `u32` | `honor_cost` | `[HYPOTHESIS]` | Honor point purchase cost |
-| `0x120` | `u32` | `medal_cost` | `[HYPOTHESIS]` | Medal purchase cost |
+| `0x104` | `u32` | `use_flag_0x104` | `[CONFIRMED]` | Item usage / category flag read directly from the item CSV/table loader |
+| `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Signed item sub-type integer |
+| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Item effect/use group index checked by client item handlers |
+| `0x11C` | `u32` | `honor_cost` | `[OUT-OF-SCOPE]` | Server-side economy honor-point purchase cost |
+| `0x120` | `u32` | `medal_cost` | `[OUT-OF-SCOPE]` | Server-side economy medal purchase cost |
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price |
 | `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Allowed class bitmask |
-| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see Â§5) |
-| `0x130` | `u16` | `mesh_id_variant` | `[HYPOTHESIS]` | Equipment mesh model variant |
-| `0x132..0x136` | `3 x u16` | `unk_0x132`, `unk_0x134`, `unk_0x136` | `[UNKNOWN]` | Visual/attachment parameters |
-| `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | Visual texture variant index |
-| `0x13A..0x13E` | `3 x u16` | `unk_0x13a`, `unk_0x13c`, `unk_0x13e` | `[UNKNOWN]` | Visual/dye parameters |
+| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see §5) |
+| `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | Primary equipment mesh model variant (first of 4 variant slots `0x130..0x136`) |
+| `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Secondary mesh variant slots (`[2]` at `0x136` holds static `.MS3` shield/weapon prop IDs) |
+| `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | Primary visual texture variant index (first of 4 texture slots `0x138..0x13E`) |
+| `0x13A..0x13E` | `[u16; 3]` | `texture_variants_extra` | `[CONFIRMED]` | Secondary visual texture variant slots matching `mesh_variants_extra` |
 | `0x140` | `u16` | `icon_id` | `[CONFIRMED]` | Icon atlas index (`UI/ItemIcons*.jit`) |
 | `0x142` | `u16` | `max_stack` | `[CONFIRMED]` | Maximum stack count |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement |
 | `0x168..0x16E` | `4 x u16` | `patk`, `pdef`, `matk`, `mdef` | `[CONFIRMED]` | Physical/magical attack and defense |
-| `0x186` | `u16` | `quality` | `[HYPOTHESIS]` | Item grade/rarity |
+| `0x186` | `u16` | `quality` | `[OUT-OF-SCOPE]` | Server-side item grade/rarity tier |
 | `0x196` | `u16` | `durability` | `[CONFIRMED]` | Maximum durability |
 | `0x19C..0x1A6` | `2 x [u16; 3]` | `effects`, `effect_values` | `[CONFIRMED]` | Bonus effect IDs and magnitudes |
-| `0x1AB` | `u8` | `rank` | `[HYPOTHESIS]` | Item rank tier |
+| `0x1AB` | `u8` | `rank` | `[OUT-OF-SCOPE]` | Server-side item rank tier |
 | `0x1B0` | `u16` | `max_level` | `[CONFIRMED]` | Maximum level cap |
 
 ---
@@ -130,9 +130,10 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | :--- | :--- | :--- | :--- | :--- |
 | `0x000` | `char[128]` | `skeleton_name` | `[CONFIRMED]` | Skeleton identifier / prefix (e.g. player class or mob family) |
 | `0x080` | `i32` | `bone_count` | `[CONFIRMED]` | Number of bones in the skeleton |
-| `0x084` | `i32` | `part_count` | `[HYPOTHESIS]` | Number of attachable mesh part categories |
-| `0x088` | `i32` | `unk_0x88` | `[UNKNOWN]` | Unclassified skeleton header integer |
-| `0x08C` | `[i32; 8]` | `part_counts_preview` | `[HYPOTHESIS]` | First 8 per-part sub-counts (remaining bytes in the `22,728` B record store per-bone/part animation binding tables to be expanded in M3/M4) |
+| `0x084` | `i32` | `part_count` | `[CONFIRMED]` | Number of attachable mesh part categories (checked with `bone_count` during `.msh` loading) |
+| `0x088` | `i32` | `reserved_ptr_0x88` | `[CONFIRMED-UNUSED]` | Runtime `.bon` buffer pointer slot (overwritten with heap pointer at load time) |
+| `0x08C` | `[i32; 8]` | `part_counts_preview` | `[CONFIRMED]` | First 8 per-part sub-counts inside the skeleton descriptor (`22,728` B record) |
+| `0x4AC` | `u32` | `speed_override_0x4ac` | `[CONFIRMED]` | Optional per-skeleton playback speed override (`ms_per_subframe`; non-zero on `8` skeletons in both clients) |
 
 ---
 
@@ -142,9 +143,9 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `u16` | `action_id` | `[CONFIRMED]` | Animation action/state ID |
-| `0x02` | `u16` | `variant_id` | `[HYPOTHESIS]` | Sub-variant / weapon stance index |
-| `0x04` | `u8` | `flag` | `[HYPOTHESIS]` | Playback/loop flag |
+| `0x00` | `u16` | `action_id` | `[CONFIRMED]` | Animation clip / action index passed to the animation controller |
+| `0x02` | `i16` | `sound_id` | `[CONFIRMED]` | Associated sound effect ID passed to the audio trigger |
+| `0x04` | `u8` | `flag` | `[CONFIRMED]` | Playback / loop flag queried during state transitions |
 | `0x05` | `char[9]` | `an2_name` | `[CONFIRMED]` | Animation clip stem (without `.an2`, or `"0"` placeholder) |
 
 ---
@@ -160,8 +161,8 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `u32` | `unk_0x00` | `[UNKNOWN]` | Flags / category integer |
-| `0x04` | `char[64]` | `path` | `[CONFIRMED]` | Relative path to static `.MS3` prop/effect mesh (trailing 28 bytes at `0x44..0x60` are padding/unused `[UNKNOWN]`) |
+| `0x00` | `u32` | `object_type` | `[CONFIRMED]` | Mesh category / type integer |
+| `0x04` | `char[64]` | `path` | `[CONFIRMED]` | Relative path to static `.MS3` prop/effect mesh (trailing 28 bytes at `0x44..0x60` are string buffer padding `[CONFIRMED-UNUSED]`) |
 
 ---
 
@@ -184,7 +185,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x004` | `u32` | `required_level` | `[CONFIRMED]` | Character level required |
 | `0x008` | `u32` | `max_level` | `[CONFIRMED]` | Maximum skill rank |
 | `0x00C` | `u32` | `level` | `[CONFIRMED]` | Current skill rank |
-| `0x010` | `u32` | `unk_0x10` | `[UNKNOWN]` | Unclassified skill header field |
+| `0x010` | `u32` | `skill_group_0x10` | `[CONFIRMED]` | Skill group/type integer checked by client skill dispatch |
 | `0x014` | `char[64]` | `name` | `[CONFIRMED]` | Primary skill name |
 | `0x054` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate skill name |
 | `0x094` | `i32` | `learn_skill_point` | `[CONFIRMED]` | Skill points required |
@@ -206,7 +207,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x00` | `char[32]` | `ip` | `[CONFIRMED]` | Server IP string |
 | `0x20` | `[u8; 4]` | `ip_bin` | `[CONFIRMED]` | Raw IPv4 octets |
 | `0x24` | `char[record_size - 48]` | `name` | `[CONFIRMED]` | Channel/server display name |
-| `record_size - 12` | `i32` | `flag` | `[HYPOTHESIS]` | Channel status/type flag |
+| `record_size - 12` | `i32` | `flag` | `[OUT-OF-SCOPE]` | Server-side channel status/type flag (networking/login) |
 | `record_size - 8` | `i32` | `nation_id` | `[CONFIRMED]` | Nation identifier |
 | `record_size - 4` | `i32` | `is_pve` | `[CONFIRMED]` | PvE channel indicator |
 
@@ -241,7 +242,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `char[64]` | `an2_path` | `[CONFIRMED]` | Animation/effect `.an2` path or stem |
-| `0x40` | `[i32; 4]` | `unk_0x40_preview` | `[UNKNOWN]` | Preview of first 4 `i32` effect-trigger header values (remaining bytes store keyframe/VFX attachment slots to be expanded in M4/M6) |
+| `0x40` | `[i32; 4]` | `trigger_params_preview` | `[CONFIRMED]` | First 4 `i32` effect/sound trigger header values for this animation clip |
 
 ---
 

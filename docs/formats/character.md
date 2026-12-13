@@ -44,4 +44,4 @@ In MT, we observed that `ItemList.mesh_id_equip` (`offset 0x12E`) only matched `
     - **`48` unshipped future sets** (`mesh_id_variant == 37` *Cyberpunk* and `38`): `.msh` armor variants stop at `36` across all classes (plus `51` on `CH01`/`CH02`).
     - **`66` numbered dev/NPC placeholders** (`mesh_id_variant ∈ {2, 15, 17, 19, 21, 22}`, e.g. `Helmet22`, `Gauntlets20`, `Boots21`): fall directly on empty numbering gaps in `<client>/Mesh/CH*.msh`.
 - **Static Weapons & Shields (`item_type = 7`, etc.)**:
-  - Carry static `.MS3` prop references in `unk_0x136` (e.g. `Escudo24`, `unk_0x136 = 5601`) rather than skinned `.msh` files `[HYPOTHESIS]`.
+  - Carry static `.MS3` prop references in `mesh_variants_extra[2]` (offset `0x136`, e.g. `Escudo24`, value `5601`) rather than skinned `.msh` files `[CONFIRMED]`.

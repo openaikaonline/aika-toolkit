@@ -18,21 +18,21 @@ All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are tw
 | `0x00005` | 1 | `u8` | `sector_y` | `[CONFIRMED]` | Matches `YY` in filename. |
 | `0x00006` | 163,840 | `128×128 × 10 B` | `tiles` | `[CONFIRMED]` | Two-layer tile grid (`2.0` world units per cell, row-major `row = Z/2, col = X/2`). |
 | `0x28006` | 33,282 | `129×129 × i16` | `vertex_heights` | `[CONFIRMED]` | Signed `i16` height grid (`world_y = raw * 0.1`). Adjacent sectors share exact border rows/columns (`col 128 == next col 0`, `row 128 == next row 0`; median seam error **`0.000 m`**). |
-| `0x30208` | 64 | `AkmEnvironmentFooter` (slots `0..15`) | `[CONFIRMED]` / `[HYPOTHESIS]` | Structured lighting & fog block: `+0x00` `fog_color` (`[u8; 4]` `[HYPOTHESIS]`), `+0x04` `zone_env_id` (`u32`, `997..1006` / `10000` `[HYPOTHESIS]`), `+0x08` **`fog_start`** (`f32`, `0.0..20.0` `[CONFIRMED]`), `+0x0C` **`fog_end`** (`f32`, `200.0..380.0` `[CONFIRMED]`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]` `[HYPOTHESIS]`), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, `0.018..0.15` `[CONFIRMED]`), `+0x24..+0x40` `7 × [u8; 4]` secondary tint slots `[HYPOTHESIS]`. |
-| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[HYPOTHESIS]` | Two `(distance, rate)` pairs (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). |
+| `0x30208` | 64 | `AkmEnvironmentFooter` (slots `0..15`) | `[CONFIRMED]` | Structured zone-environment lighting & fog block copied verbatim into the client's 84-byte global zone environment table: `+0x00` `fog_color` (`[u8; 4]`), `+0x04` `zone_env_id` (`u32`, `997..1006` / `10000`), `+0x08` **`fog_start`** (`f32`, `0.0..20.0`), `+0x0C` **`fog_end`** (`f32`, `200.0..380.0`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]`), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, `0.018..0.15`), `+0x24..+0x40` `7 × [u8; 4]` secondary tint slots. |
+| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[CONFIRMED]` | Four zone-environment floats copied at the end of the 84-byte zone environment record (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). |
 
 ### 10-Byte Tile Cell Layout (`tiles[z * 128 + x]`)
 
 | Offset | Type | Field | Status | Notes |
 |---:|---|---|---|---|
 | `0x00` | `u16` | `layer0_tile_id` | `[CONFIRMED]` | Base terrain tile ID (`0` = unused, `4095/4096` = void sentinel). |
-| `0x02` | `u8` | `layer0_rot` | `[HYPOTHESIS]` | 8-way rotation/flip code (`0..7`). |
-| `0x03` | `u8` | `pad_0x03` | `[CONFIRMED]` | Uninitialized C++ struct padding / editor scratch byte (same float-MSB distribution on void `4095` tiles). |
+| `0x02` | `u8` | `layer0_rot` | `[CONFIRMED]` | 8-way tile rotation/flip code (`0..7`). |
+| `0x03` | `u8` | `pad_0x03` | `[CONFIRMED-UNUSED]` | Uninitialized C++ struct padding byte (client never reads it; shares float-MSB distribution on void `4095` tiles). |
 | `0x04` | `u16` | `layer1_tile_id` | `[CONFIRMED]` | Secondary overlay tile ID (`0` = none; blended via the `JT33`/`JT35` BC2/BC3 texture alpha channel — `167/750` `LTile` textures carry alpha). |
-| `0x06` | `u8` | `layer1_rot` | `[HYPOTHESIS]` | 8-way rotation/flip code (`0..7`). |
-| `0x07` | `u8` | `pad_0x07` | `[CONFIRMED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells). |
-| `0x08` | `u8` | `pad_0x08` | `[CONFIRMED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells). |
-| `0x09` | `u8` | `pad_0x09` | `[CONFIRMED]` | Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; identical distribution when `layer1 == 0`). |
+| `0x06` | `u8` | `layer1_rot` | `[CONFIRMED]` | 8-way tile rotation/flip code (`0..7`). |
+| `0x07` | `u8` | `pad_0x07` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells; client never reads it). |
+| `0x08` | `u8` | `pad_0x08` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells; client never reads it). |
+| `0x09` | `u8` | `pad_0x09` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; identical distribution when `layer1 == 0`; client never reads it). |
 
 ### Tile ID -> `Env/{LTile,MTile,STile}/*.jit` Mapping `[CONFIRMED]`
 
@@ -64,14 +64,14 @@ Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader,
 | Bit | Mask | Constant (`att_flags`) | Cells (Client A) | Sectors | Status | Evidence (`npcpos`, `MobPos`, `NaviMeshData.nvi`, `.hgt`, `z*.dat`) |
 |---:|---|---|---:|---:|---|---|
 | `0` | `0x0001` | `BLOCKED` | 6,804,533 (58.7%) | 176 | `[CONFIRMED]` | **Impassable / blocked cell** (`bit 0 == 0` is walkable). `0 / 505` NPCs (`0.0%`), `19 / 9,915` mob spawns (`0.2%`), and `69.9%` of NavMesh triangle centroids (`345,446 / 494,216`) lie on `bit 0 == 0`. |
-| `1` | `0x0002` | `NO_PVP_OR_CASTLE` | 182,684 (1.6%) | 14 | `[HYPOTHESIS]` | Restricted / no-PvP zone: covers `z010100` (prison, `JailF0001.MS3`), `z010608` (Basilan), `z011515` (castle), and 3 dock/castle hubs (`45` NPCs). |
-| `2` | `0x0004` | `TOWN_SAFE_ZONE` | 263,392 (2.3%) | 8 | `[CONFIRMED]` | **Major town safe zone**: `163 / 505` NPCs (`32.3%`); covers all 4 main towns (`z011302`, `z010608`, `z010314`, `z010614`). |
-| `3` | `0x0008` | `BATTLE_SUBZONE` | 23,368 (0.2%) | 3 | `[HYPOTHESIS]` | Combat / arena sub-area (`z010413` central battlefield with `37` mobs / `0` NPCs; `z011110`/`z011210` aqueduct). |
+| `1` | `0x0002` | `NO_PVP_OR_CASTLE` | 182,684 (1.6%) | 14 | `[OUT-OF-SCOPE]` | Server-side PvP/restricted zone rule (covers `z010100` prison, `z010608`, `z011515` castle, and dock hubs; `45` NPCs). |
+| `2` | `0x0004` | `TOWN_SAFE_ZONE` | 263,392 (2.3%) | 8 | `[CONFIRMED]` | **Major town safe zone**: checked by client for town-only actions; `163 / 505` NPCs (`32.3%`); covers all 4 main towns (`z011302`, `z010608`, `z010314`, `z010614`). |
+| `3` | `0x0008` | `BATTLE_SUBZONE` | 23,368 (0.2%) | 3 | `[OUT-OF-SCOPE]` | Server-side combat/arena sub-zone rule (`z010413` battlefield, `z011110`/`z011210` aqueduct). |
 | `4` | `0x0010` | `DUNGEON_OR_INDOOR` | 408,402 (3.5%) | 13 | `[CONFIRMED]` | **Sheltered / indoor no-weather zone**: weather particle rendering is skipped when set; covers dungeon/interior sectors (`z011110`, `z011212`, `z011314`, `99.1%` `hgt >= 0`, `95.8%` NavMesh coverage). |
-| `5` | `0x0020` | `REGION_FLAG_A` | 4,349,141 (37.5%) | 68 (60 full) | `[HYPOTHESIS]` | Sector-wide southern/eastern PvP & dungeon continent flag (`Y = 05..15`). |
+| `5` | `0x0020` | `REGION_FLAG_A` | 4,349,141 (37.5%) | 68 (60 full) | `[OUT-OF-SCOPE]` | Server-side southern/eastern PvP & dungeon continent zone rule (`Y = 05..15`). |
 | `6` | `0x0040` | `SECONDARY_BLOCKED` | 147,356 (1.3%) | 20 | `[CONFIRMED]` | **Secondary pathfinding block**: tested alongside `BLOCKED` (`(att & 0x41) == 0`) during movement/pathfinding (`99.6%` also have `BLOCKED` set; `0` NPCs, `0` mobs). |
-| `7` | `0x0080` | `SPECIAL_TERRAIN_ZONE` | 63,679 (0.5%) | 10 | `[HYPOTHESIS]` | Contiguous forest/swamp terrain patches (`z010608..z010808`, `kahlN*`, `EFPartFirefly01.MS3`; `8` NPCs, `64` mobs). |
-| `8` | `0x0100` | `REGION_FLAG_B` | 2,775,193 (23.9%) | 44 (36 full) | `[HYPOTHESIS]` | Sector-wide nation-war / instance flag (paired with `REGION_FLAG_A` in `Y = 05..15`, plus `z010100`). |
-| `10` | `0x0400` | `SUBMERGED_BASIN` | 103,500 (0.9%) | 6 | `[HYPOTHESIS]` | Submerged basin (`97.3%` `hgt < 0`, `1.6%` NavMesh, `0` NPCs, `154` mobs); appears in two twin 3-sector maps (`z011002..` and `z010709..`, `giovN*`) with identical cell counts (`38,817`, `11,064`, `1,869`). |
-| `11` | `0x0800` | `SPECIAL_WAR_PAD` | 26,056 (0.2%) | 4 | `[HYPOTHESIS]` | Lava arena square (`z010814`, `137 × 138`) + 3 identical `48 × 138` blocked dock/gate strips (`z010512`, `z010310`, `z010213`, `100%` `BLOCKED`). |
+| `7` | `0x0080` | `SPECIAL_TERRAIN_ZONE` | 63,679 (0.5%) | 10 | `[CONFIRMED]` | Special terrain zone tested directly (`att == 0x80`) by client; covers contiguous forest/swamp patches (`z010608..z010808`; `8` NPCs, `64` mobs). |
+| `8` | `0x0100` | `REGION_FLAG_B` | 2,775,193 (23.9%) | 44 (36 full) | `[CONFIRMED]` | Restricted action / nation-war zone tested directly (`(att & 0x100) != 0`) by client to block restricted actions (paired with `REGION_FLAG_A` in `Y = 05..15`, plus `z010100`). |
+| `10` | `0x0400` | `SUBMERGED_BASIN` | 103,500 (0.9%) | 6 | `[OUT-OF-SCOPE]` | Server-side submerged basin zone rule (`97.3%` `hgt < 0`, `1.6%` NavMesh, `0` NPCs, `154` mobs). |
+| `11` | `0x0800` | `SPECIAL_WAR_PAD` | 26,056 (0.2%) | 4 | `[OUT-OF-SCOPE]` | Server-side war/arena pad zone rule (`z010814` lava arena + 3 dock/gate strips). |
 | `12` | `0x1000` | `DEEP_WATER_HAZARD` | 17,433 (0.2%) | 11 | `[CONFIRMED]` | **Impassable deep water / hazard**: `80.5%` `hgt < 0`, `0.4%` NavMesh overlap, `0` NPCs, `1` mob. |

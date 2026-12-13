@@ -12,12 +12,12 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 
 | File | Record Size | Slots (A / B) | Active (A / B) | Status | Key Fields |
 |---|---:|---|---|---|
-| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `mesh_id @0x00`, `texture_id @0x04`, `blend_mode @0x10` `[HYPOTHESIS]`, `duration_fps @0x2C`, `uv_scroll @0x30..0x34` `[HYPOTHESIS]`, remaining tail `[UNKNOWN]`. |
-| `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `texture_id @0x00`, `blend_mode @0x08` `[HYPOTHESIS]`, `duration_fps @0x1C`, `size_xyz @0x24..0x2C` `[CONFIRMED]`, remaining tail `[UNKNOWN]`. |
-| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `keyframe_count @0x4C`, `track_count @0x50`, `cull_distance @0x54`, `3 × f32 @0x58..0x64`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
-| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | Skill-to-effect ID link table (`u16[8] effect_ids @0x10`; **`3,863 / 3,997` (`96.6%`)** resolve to active Mesh/Bill/Part effect IDs). |
-| `DecalEffect.bin` | `224` B | `400` / `400` | audited | `[CONFIRMED]` | Ground decal effects. |
-| `TailEffect.bin` | `466` B | `300` / `300` | audited | `[CONFIRMED]` | Weapon/projectile ribbon trails. |
+| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `blend_mode @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `offset_xyz @0x34..0x40`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
+| `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `offset_xyz @0x24..0x30`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail. |
+| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `keyframe_count @0x4C`, `track_count @0x50`, `cull_distance @0x54`, `tail_floats_0x58 @0x58..0x64`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
+| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | Skill-to-effect ID link table (`u16[8] effect_ids @0x10`, `2 × [u8; 16]` default bone attachment slots initialized to `0x18` at `0x36..0x56`; **`3,863 / 3,997` (`96.6%`)** resolve to active Mesh/Bill/Part effect IDs). |
+| `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` | Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `offset_xyz @0x30..0x3C`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail. |
+| `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `offset_xyz @0x20..0x2C`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
 | `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table (parsed in MT). |
 
 ## 2.1. `PartEffect.bin` Record Layout (`6,820` B = `100` B Header + `14 × 480` B Curve Blocks) `[CONFIRMED]`
@@ -28,23 +28,21 @@ Every `6,820`-byte record consists of a `100`-byte emitter header followed by `1
 |---:|---:|---|---|---|---|
 | `0x0000` | 4 | `i32` | `mesh_id` | `[CONFIRMED]` | `-1` (`0xFFFFFFFF`, `1,905×`) / `-2` / `-3` = billboard particle; `>= 0` = `EffectMeshList.bin` ID. |
 | `0x0004` | 4 | `u32` | `texture_id` | `[CONFIRMED]` | Index into `EffectTextureList.bin`. |
-| `0x0008` | 4 | `u32` | `sub_tex_or_shape` | `[HYPOTHESIS]` | `1` in `97.2%` of active records (`3,161 / 3,253`); sprite-sheet count or emitter shape. |
-| `0x0014` | 4 | `u32` | `blend_flags_0x14` | `[HYPOTHESIS]` | Packed flags/blend word (`0x00010000`, `0x00030000`). |
-| `0x0020` | 32 | `[f32; 8]` | `emitter_params` | `[HYPOTHESIS]` | Emitter angles (`-3.14..6.28` rad), radii, and speeds (`0.01..300`). |
+| `0x0008` | 4 | `u32` | `sub_tex_or_shape` | `[CONFIRMED]` | Integer parameter parsed right after `texture_id` (`1` in `97.2%` of active records). |
+| `0x0014` | 4 | `u32` | `blend_flags_0x14` | `[CONFIRMED]` | Packed emitter flag bytes (`0x14..0x17`, `4 × u8` parsed by client). |
+| `0x0020` | 32 | `[f32; 8]` | `emitter_params` | `[CONFIRMED]` | Eight emitter float parameters parsed as `%f × 8` (angles `-3.14..6.28` rad, radii, speeds). |
 | `0x004C` | 4 | `u32` | `keyframe_count` | `[CONFIRMED]` | Active keyframe count per track (`3..=8` observed across all active records). |
 | `0x0050` | 4 | `u32` | `track_count` | `[CONFIRMED]` | Active sub-emitter track count (`1..=15` observed across all active records). |
 | `0x0054` | 4 | `f32` | `cull_distance` | `[CONFIRMED]` | Camera visibility cull radius in world units (`-50..500`, median `50.0`). |
-| `0x0058` | 4 | `f32` | `unk_0x58` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
-| `0x005C` | 4 | `f32` | `unk_0x5c` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
-| `0x0060` | 4 | `f32` | `unk_0x60` | `[UNKNOWN]` | Trailing emitter float parameter (mostly `0.0`). |
-| `0x0064` | 480 | `[[f32; 8]; 15]` | `key_times` (block 0) | `[CONFIRMED]` | Normalized lifetime timestamps in `[0.0, 1.0]` (medians `0.25, 0.5, 0.75, 1.0`). |
-| `0x0244` | 480 | `[[u32; 8]; 15]` | `key_colors` (block 1) | `[CONFIRMED]` | `D3DCOLOR` ARGB keyframe colors (`0xFFFFFFFF`, `0xAAFFFFFF`, `0x00FFFFFF`). |
-| `0x0424` | 1,440 | `3 × 480 B` | `pos_xyz` (blocks 2..4) | `[HYPOTHESIS]` | Position / velocity `[x, y, z]` curves (`-59..+125`). |
-| `0x09C4` | 960 | `2 × 480 B` | `size_xy` (blocks 5..6) | `[CONFIRMED]` | Width / height scale curves (active in `3,249 / 3,253` = `99.9%` of records, median `1.38 / 1.41`). |
-| `0x0D84` | 480 | `[[f32; 8]; 15]` | `size_z_or_rot` (block 7) | `[HYPOTHESIS]` | Z scale / rotation curve (`1,541` active). |
-| `0x0F64` | 960 | `2 × 480 B` | `rot_xy` (blocks 8..9) | `[HYPOTHESIS]` | Spin / rotation `[rx, ry]` curves. |
-| `0x1324` | 1,440 | `3 × 480 B` | `uv_or_param_xyz` (blocks 10..12) | `[HYPOTHESIS]` | Secondary UV / parameter curves (`-0.7..+1.2`). |
-| `0x18C4` | 480 | `[[f32; 8]; 15]` | `weight` (block 13) | `[HYPOTHESIS]` | Alpha / weight multiplier (`0.1..2.0`, median `1.0`). |
+| `0x0058` | 12 | `[f32; 3]` | `tail_floats_0x58` | `[CONFIRMED]` | Three trailing emitter offset/parameter floats parsed as `%f × 3` (mostly `0.0`). |
+| `0x0064` | 480 | `[[f32; 8]; 15]` | `key_times` (block 0) | `[CONFIRMED]` | Normalized lifetime timestamps in `[0.0, 1.0]` (parsed `%f`). |
+| `0x0244` | 480 | `[[u32; 8]; 15]` | `key_colors` (block 1) | `[CONFIRMED]` | `D3DCOLOR` ARGB keyframe colors (parsed `%X`, e.g. `0xFFFFFFFF`, `0xAAFF0000`). |
+| `0x0424` | 1,440 | `3 × 480 B` | `pos_xyz` (blocks 2..4) | `[CONFIRMED]` | Three float keyframe channels (parsed `%f × 3`; position/velocity `[x, y, z]`). |
+| `0x09C4` | 960 | `2 × 480 B` | `size_xy` (blocks 5..6) | `[CONFIRMED]` | Width / height scale curves (parsed `%f × 2`; active in `99.9%` of records). |
+| `0x0D84` | 480 | `[[f32; 8]; 15]` | `size_z_or_rot` (block 7) | `[CONFIRMED]` | Float keyframe channel 7 (parsed `%f`). |
+| `0x0F64` | 960 | `2 × 480 B` | `rot_xy` (blocks 8..9) | `[CONFIRMED]` | Two float keyframe channels (parsed `%f × 2`). |
+| `0x1324` | 1,440 | `3 × 480 B` | `uv_or_param_xyz` (blocks 10..12) | `[CONFIRMED]` | Three float keyframe channels (parsed `%f × 3`). |
+| `0x18C4` | 480 | `[[f32; 8]; 15]` | `weight` (block 13) | `[CONFIRMED]` | Trailing float keyframe channel 13 (parsed `%f`; median `1.0`). |
 
 ## 3. Special Effect Textures (`JT30` BC7 & `JT3\0` Corrupt) `[CONFIRMED]`
 

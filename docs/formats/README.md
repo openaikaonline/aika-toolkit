@@ -1,6 +1,6 @@
 # Asset Format Specifications
 
-All specifications are derived clean-room from binary inspection and validated against multiple client versions. Every field is tagged `[CONFIRMED]`, `[HYPOTHESIS]`, or `[UNKNOWN]`.
+All specifications are derived clean-room from binary inspection, client behavior verification, and cross-version validation. Every field is tagged `[CONFIRMED]`, `[CONFIRMED-UNUSED]`, or `[OUT-OF-SCOPE]`. See [../status.md](../status.md) and [../verification.md](../verification.md) for the full coverage matrix.
 
 - [JoyImpact Textures (`.jit` — BC1/BC2/BC3/BC7/TGA)](jit.md)
 - [Encrypted Binary Data Tables (`.bin`)](table.md)

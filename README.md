@@ -106,8 +106,10 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 
 ## Documentation
 
+- [Phase 1 Coverage & Verification Status](docs/status.md)
+- [Client Behavior Verification Matrix](docs/verification.md)
 - [Asset Format Index](docs/formats/README.md)
-- [Known Limitations & Open Hypotheses](docs/limitations.md)
+- [Known Limitations](docs/limitations.md)
 - [Asset Inventory](docs/inventory.md)
 - [Client Version Matrix](docs/versions.md)
 - [Generated Client Profiles](docs/profiles.md) ([Schema](profiles/README.md))

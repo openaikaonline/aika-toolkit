@@ -1,7 +1,7 @@
 //! Pure-Rust parser for Aika Online skinned mesh (`.msh`) files (`version = 2`).
 //!
 //! Layout (`[CONFIRMED]` on 100% of files across both official clients):
-//! - `0x00..0x24` (`9 x u32`): header (`version`, `unk_0x04`, `skeleton_bone_count`,
+//! - `0x00..0x24` (`9 x u32`): header (`version`, `reserved_0x04`, `skeleton_bone_count`,
 //!   `fvf`, `vertex_stride`, `num_influences`, `bone_count`, `vertex_count`, `index_count`)
 //! - `bone_count x 64 B`: Direct3D 9 row-major inverse bind matrices (`v_bone = v_mesh * IBM`)
 //! - `bone_count x 4 B`: `i32` skeleton bone IDs mapped into the owning `.bon` hierarchy
@@ -118,9 +118,10 @@ pub enum MshError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MshHeader {
     pub version: u32,
-    /// Exporter rig-metadata integer: `100%` of observed `.msh` files (`11,888/11,888`) store
-    /// either `0`, `0xFFFFFFFF`, or an exact copy of `skeleton_bone_count` `[CONFIRMED]`.
-    pub unk_0x04: u32,
+    /// Unused exporter rig-metadata integer (read and discarded by the client): `100%` of
+    /// observed `.msh` files (`11,888/11,888`) store `0`, `0xFFFFFFFF`, or `skeleton_bone_count`
+    /// `[CONFIRMED-UNUSED]`.
+    pub reserved_0x04: u32,
     pub skeleton_bone_count: u32,
     pub fvf: u32,
     pub vertex_stride: u32,
@@ -160,11 +161,24 @@ pub struct MshFile {
 }
 
 impl MshFile {
-    /// Returns the two trailing render/material flag bytes `(t0, t1)` stored at EOF.
+    /// Returns the two trailing render/material flag bytes `(t0, t1)` stored at EOF:
+    /// `t0 != 0` = `double_sided` (`D3DCULL_NONE`), `t1` = `render_blend_mode`.
     #[must_use]
     pub const fn trailing_flag_bytes(&self) -> (u8, u8) {
         let [t0, t1] = self.trailing_flags.to_le_bytes();
         (t0, t1)
+    }
+
+    /// Returns `true` when `t0 != 0` (client disables backface culling via `D3DCULL_NONE`).
+    #[must_use]
+    pub const fn double_sided(&self) -> bool {
+        self.trailing_flag_bytes().0 != 0
+    }
+
+    /// Returns `t1` (`0` = opaque, `1`/`10` = alpha-test+blend, `3` = translucent, `5` = additive).
+    #[must_use]
+    pub const fn render_blend_mode(&self) -> u8 {
+        self.trailing_flag_bytes().1
     }
 }
 
@@ -242,7 +256,7 @@ fn parse_msh_inner(data: &[u8], expected_version: u32) -> Result<MshFile, MshErr
             found: version,
         });
     }
-    let unk_0x04 = cur.read_u32()?;
+    let reserved_0x04 = cur.read_u32()?;
     let skeleton_bone_count = cur.read_u32()?;
     let fvf_off = cur.pos;
     let fvf_raw = cur.read_u32()?;
@@ -268,7 +282,7 @@ fn parse_msh_inner(data: &[u8], expected_version: u32) -> Result<MshFile, MshErr
 
     let header = MshHeader {
         version,
-        unk_0x04,
+        reserved_0x04,
         skeleton_bone_count,
         fvf: fvf_raw,
         vertex_stride,

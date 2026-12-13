@@ -11,7 +11,7 @@ use crate::ConvertError;
 use aika_formats::jit::decode_jit;
 use aika_formats::map::{
     att_flags, decode_akm_tile_id, decode_rgb565, parse_akm, parse_att, parse_clr, parse_hgt,
-    parse_nvi, parse_zdat, AkmFile, AttFile, ClrFile, HgtFile, NviFile, AKM_HEIGHT_DIM,
+    parse_nvi, parse_scl, parse_zdat, AkmFile, AttFile, ClrFile, HgtFile, NviFile, AKM_HEIGHT_DIM,
     AKM_TILE_DIM, HEIGHT_SCALE, SECTOR_GRID_DIM, SECTOR_WORLD_SIZE,
 };
 use aika_formats::ms3::parse_ms3_with_profile;
@@ -933,6 +933,19 @@ pub fn assemble_sector_scene(
                 })?;
                 objects_total = zdat.objects.len();
 
+                // Load optional companion `Env/<sector>.scl` water-plane scale overrides.
+                let scl_path = env_dir.join(format!("{name}.scl"));
+                let scl_scales: Vec<[f32; 2]> = if scl_path.is_file() {
+                    fs::read(&scl_path)
+                        .ok()
+                        .and_then(|b| parse_scl(&b).ok())
+                        .map(|s| s.scales)
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let mut water_scl_idx = 0usize;
+
                 let mesh_id_map = load_mesh_id_map(client_dir, profile);
                 let obj_files = build_objects_index(client_dir);
                 let resolver = TextureResolver::from_client_dir(client_dir);
@@ -951,15 +964,29 @@ pub fn assemble_sector_scene(
                     let h_off = obj.pos_y - terrain_y;
                     height_offsets.push(h_off);
 
+                    let mesh_name = mesh_id_map.get(&obj.mesh_id).cloned();
+                    let is_water = obj.mesh_id == 5202
+                        || obj.mesh_id == 5203
+                        || mesh_name
+                            .as_deref()
+                            .is_some_and(|n| n.to_ascii_uppercase().contains("WATER"));
+                    let (scl_mul_x, scl_mul_z) = if is_water && water_scl_idx < scl_scales.len() {
+                        let [sx, sz] = scl_scales[water_scl_idx];
+                        water_scl_idx += 1;
+                        (sx.clamp(0.01, 100.0), sz.clamp(0.01, 100.0))
+                    } else {
+                        (1.0, 1.0)
+                    };
+
                     let placed = PlacedObjectIr {
                         mesh_id: obj.mesh_id,
-                        mesh_name: mesh_id_map.get(&obj.mesh_id).cloned(),
+                        mesh_name,
                         translation: [obj.pos_x, obj.pos_y, -obj.pos_z],
                         rotation_xyzw: d3d9_euler_to_gltf_quat(obj.rot_rad),
                         scale: [
-                            obj.scale_xz.clamp(0.001, 100.0),
+                            (obj.scale_xz * scl_mul_x).clamp(0.001, 100.0),
                             obj.scale_y.clamp(0.001, 100.0),
-                            obj.scale_xz.clamp(0.001, 100.0),
+                            (obj.scale_xz * scl_mul_z).clamp(0.001, 100.0),
                         ],
                     };
 

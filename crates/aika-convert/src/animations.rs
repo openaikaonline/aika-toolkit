@@ -18,7 +18,7 @@ use crate::ConvertError;
 use aika_formats::an2::{
     parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2File, AN2_DEFAULT_FPS,
 };
-use aika_formats::table::parse_ani_table;
+use aika_formats::table::{parse_ani_table, parse_bone_ani_list};
 use aika_ir::{
     AnimationClipIr, AnimationEventIr, AnimationTrailWindowIr, BoneChannelIr, MeshPrimitiveIr,
     SkinnedCharacterIr, StaticMeshIr,
@@ -28,6 +28,36 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Resolves the playback FPS for a skeleton, applying the optional per-skeleton speed
+/// override from `Ani/BoneAniList.bin` (`+0x4AC`, `ms_per_subframe * 4` sub-steps/frame)
+/// when `explicit_fps` is `None` and the override is `>= 4` ms/subframe; otherwise
+/// defaults to [`AN2_DEFAULT_FPS`] (`30.0`).
+pub fn resolve_skeleton_fps(
+    client_dir: &Path,
+    profile: &VersionProfile,
+    skeleton_name: &str,
+    explicit_fps: Option<f32>,
+) -> f32 {
+    if let Some(fps) = explicit_fps {
+        return fps;
+    }
+    let bal_path = client_dir.join("Ani").join("BoneAniList.bin");
+    if let Ok(raw) = fs::read(&bal_path) {
+        if let Ok(tbl) = parse_bone_ani_list(&raw, profile) {
+            if let Some(rec) = tbl
+                .records
+                .iter()
+                .find(|r| r.skeleton_name.eq_ignore_ascii_case(skeleton_name))
+            {
+                if rec.speed_override_0x4ac >= 4 {
+                    return 1000.0 / (rec.speed_override_0x4ac as f32 * 4.0);
+                }
+            }
+        }
+    }
+    AN2_DEFAULT_FPS
+}
 
 /// Converts a D3D9 LH quaternion `[qx, qy, qz, qw]` into glTF RH `[-qx, -qy, qz, qw]`.
 pub fn d3d9_quat_to_gltf(q: [f32; 4]) -> [f32; 4] {
