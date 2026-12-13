@@ -1,138 +1,74 @@
-# aika-rs
+# aika-toolkit
 
-Unofficial project. Not affiliated with, endorsed by, or sponsored by the game's publisher or developers. Game names are trademarks of their owners.
+> **Unofficial project.** Not affiliated with, endorsed by, or sponsored by the game's publisher or developers. Game names are trademarks of their owners.
 
-Open-source Rust toolkit for inspecting and converting Aika Online game assets into open, standard formats (`PNG`, `glTF 2.0`, `JSON`), designed with data-driven multi-version client profiles.
+A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) for inspecting and converting Aika Online client assets into open formats (`PNG`, `glTF 2.0` `.glb`, `JSON`) ready for Blender and modern engines.
 
-## Legal & Scope Notice
+> **No game assets included:** This repository contains **zero** game files, binaries, textures, meshes, or copyrighted data. You must point the tools at your own local client installation. Intended strictly for educational, preservation, and interoperability use; anti-cheat, protection bypasses, and cracks are out of scope.
 
-- **No game assets or binaries are distributed in this repository.** You must supply your own legitimately obtained game client installation to run conversions or `real-assets` verification tests.
-- **Educational & interoperability purpose only.** This project focuses strictly on reading and converting client asset formats (textures, meshes, skeletons, animations, terrain, and static data tables) for inspection, preservation, and open-engine interoperability (such as Blender and Bevy).
-- All parsers are clean-room Rust implementations written from documented binary format specifications.
+## Features
 
-## Workspace Architecture
-
-| Crate | Purpose |
-| :--- | :--- |
-| `aika-profile` | Client directory configuration (`--client-dir`, `AIKA_CLIENT_DIR`, `aika.toml`) and data-driven TOML version profiles (`profiles/*.toml`). |
-| `aika-formats` | Pure-Rust binary format parsers, header probes, entropy analysis, and decoders (`.jit` BC1/BC2/BC3 + TGA, `.bin` data tables & ciphers). |
-| `aika-ir` | Version-agnostic Intermediate Representation (`TextureIr`, `MeshIr`, `SkeletonIr`, `AnimationIr`). |
-| `aika-convert` | Conversion library and `aika-convert` CLI exporting to open formats (`PNG`, `glTF 2.0`, `JSON`) under `out/`. |
-| `aika-inspect` | Read-only `aika-inspect` CLI (`list`, `info`, `hex`) for inspecting asset files and detecting client profiles. |
-
-## Configuration
-
-Client paths are **never** hardcoded. Configure your client directory using one of the following methods (in precedence order):
-
-1. CLI flag: `--client-dir /path/to/your/client`
-2. Environment variable: `AIKA_CLIENT_DIR=/path/to/your/client`
-3. Local `aika.toml` (gitignored): copy `aika.example.toml` to `aika.toml` and fill in one or more `[[client]]` entries.
-
-```toml
-default_client = "primary"
-
-[[client]]
-name = "primary"
-path = "/path/to/your/game/client"
-```
+| Area | Input Formats | Output Formats | Coverage |
+| :--- | :--- | :--- | :--- |
+| **Textures** | `.jit` (`JT31`/`JT41` BC1, `JT33` BC2, `JT35` BC3, `JT30` BC7, `JT20` TGA) | `PNG` | `100%` of valid `.jit` files (`1` upstream corrupt `JT3\0` rejected cleanly) |
+| **Data Tables** | Encrypted & raw `.bin` (12 tables, CP1252 / CP949 per profile) | `JSON` | `100%` checksum & round-trip verified |
+| **Static Meshes** | `.MS3` (all 6 observed vertex layouts, multi-chunk, lightmap UVs) | `glTF 2.0` (`.glb`) | `100%` parsed & validated in Blender |
+| **Characters & Armor** | `.bon` skeletons + `.msh` skinned meshes + `ItemList` linking | `glTF 2.0` (`.glb`) | `100%` of shipped `.bon`/`.msh`, bind-pose verified |
+| **Animations** | `.an2` (v2 & v3), `An2Chunk.bin`, `AniTable.bin`, events & trails | `glTF 2.0` (`.glb`) + `JSON` | `100%` loose & packed clips, `--fps` & `--lock-root` |
+| **World Maps** | `.hgt`, `.akm`, `.att`, `.clr`, `z*.dat`, `z*.scl`, `NaviMeshData.nvi` | `glTF 2.0` (`.glb`) + `PNG` + `JSON` | `100%` of sectors, baked splats (`--tile-px`), procedural `GR*` grass |
+| **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
+| **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
 
 ## Quickstart
 
+Tracks the latest stable Rust (configured via `rust-toolchain.toml`).
+
 ```bash
-# Run all asset-free unit tests (same as CI)
+# Build release binaries
+cargo build --release --bin aika-inspect --bin aika-convert
+
+# Configure your local client directory (flag, env var, or git-ignored aika.toml)
+cp aika.example.toml aika.toml
+export AIKA_CLIENT_DIR=/path/to/your/client
+
+# Inspect detected client profile
+./target/release/aika-inspect profile
+
+# Convert assets
+./target/release/aika-convert texture Texture/example.jit
+./target/release/aika-convert table all --check-refs
+./target/release/aika-convert mesh airship_01
+./target/release/aika-convert character ch_01 --animations --lock-root
+./target/release/aika-convert map z010808 --tile-px 16
+./target/release/aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
+```
+
+Run asset-free unit and property tests (no client files required):
+
+```bash
 cargo test --workspace
+```
 
-# Inspect a client directory and print weighted signature scores for profile detection
-cargo run --bin aika-inspect -- --client-dir /path/to/client profile
+Run optional golden SHA-256 verification against your own client:
 
-# Show the fully resolved (post-extends) values of a profile
-cargo run --bin aika-inspect -- profile --explain header12_suffix6_sl304
-
-# Summarize files, sizes, entropy, and magic bytes in a subdirectory
-cargo run --bin aika-inspect -- list /path/to/client/Texture --summary
-
-# Dump raw header bytes of an asset
-cargo run --bin aika-inspect -- hex /path/to/client/UI/1024load.jit --offset 0 --len 64
-
-# Convert a single .jit texture or an entire folder to PNG (defaults to out/textures/)
-cargo run --release --bin aika-convert -- texture /path/to/client/UI/1024load.jit
-cargo run --release --bin aika-convert -- texture /path/to/client/UI --out out/textures/ui
-
-# Audit decode success rates across a full client without writing PNGs
-cargo run --release --bin aika-convert -- texture /path/to/client --dry-run
-
-# Export a single binary table or all 12 tables to JSON (with cross-reference check)
-cargo run --release --bin aika-convert -- --client-dir /path/to/client table item_list
-cargo run --release --bin aika-convert -- --client-dir /path/to/client table all --check-refs
-
-# Convert a static .MS3 mesh (by file, folder, name, or MeshList ID) to glTF 2.0 (.glb)
-cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh airship01
-cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh --dry-run --report-json out/meshes/report.json
-
-# Export a skeleton (.bon) or assembled skinned character/mob/item (.bon + .msh) to glTF 2.0 (.glb)
-cargo run --release --bin aika-convert -- --client-dir /path/to/client skeleton CH01
-cargo run --release --bin aika-convert -- --client-dir /path/to/client character CH01 --test-deform
-cargo run --release --bin aika-convert -- --client-dir /path/to/client character CH01 --animations
-cargo run --release --bin aika-convert -- --client-dir /path/to/client animation MT05 --all --lock-root
-cargo run --release --bin aika-convert -- --client-dir /path/to/client skin-audit
-cargo run --release --bin aika-convert -- --client-dir /path/to/client an2-audit
-
-# Optional: render animated .glb clips in headless Blender (requires BLENDER_PATH env var)
-"$BLENDER_PATH" --background --python tools/blender/render_m4_filmstrip.py -- \
-  --inputs out/animations/samples/<profile>/CH01.glb --out out/animations/filmstrip_blender_m4.png
-
-# Inspect, audit, and export world map sectors (Env/* -> glTF 2.0 + PNG + JSON)
-cargo run --release --bin aika-convert -- --client-dir /path/to/client map list
-cargo run --release --bin aika-convert -- --client-dir /path/to/client map z010408
-cargo run --release --bin aika-convert -- --client-dir /path/to/client map-sheet --out out/maps/world_map_sheet.png
-cargo run --release --bin aika-convert -- --client-dir /path/to/client map-audit
-
-# Optional: render map sectors (Top | Iso | Low-Angle) + hero render in headless Blender
-"$BLENDER_PATH" --background --python tools/blender/render_m5_maps.py -- \
-  --inputs out/maps/samples/<profile>/z010408.glb --out out/maps/contact_sheet_m5_blender.png
-
-# Audit and export visual effects (Effect/*.bin -> JSON + .glb) and UI assets (UI/* -> PNG + JSON)
-cargo run --release --bin aika-convert -- --client-dir /path/to/client effects --limit 30
-cargo run --release --bin aika-convert -- --client-dir /path/to/client ui --out out/ui
-cargo run --release --bin aika-convert -- --client-dir /path/to/client audio --dry-run
-
-# Parallel, resumable full-client batch conversion
-cargo run --release --bin aika-convert -- --client-dir /path/to/client all \
-  --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
-
-# Run optional golden SHA-256 verification against your own client
-AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
+```bash
+AIKA_CLIENT_DIR=/path/to/your/client cargo test --workspace --features aika-convert/real-assets,aika-inspect/real-assets
 ```
 
 ## Documentation
 
-- [Phase 1 Coverage & Verification Status](docs/status.md)
-- [Client Behavior Verification Matrix](docs/verification.md)
-- [Asset Format Index](docs/formats/README.md)
-- [Known Limitations](docs/limitations.md)
-- [Asset Inventory](docs/inventory.md)
-- [Client Version Matrix](docs/versions.md)
-- [Generated Client Profiles](docs/profiles.md) ([Schema](profiles/README.md))
-- [Coordinate & UV Conventions](docs/conventions.md)
-- [JoyImpact Texture (`.jit`) Format](docs/formats/jit.md)
-- [Binary Data Tables (`.bin`) Format](docs/formats/table.md)
-- [Static Mesh (`.MS3`) Format](docs/formats/ms3.md)
-- [Skeleton Hierarchy (`.bon`) Format](docs/formats/bon.md)
-- [Skinned Mesh (`.msh`) Format](docs/formats/msh.md)
-- [Skeletal Animation (`.an2`) Format](docs/formats/an2.md)
-- [Character Assembly & Linking](docs/formats/character.md)
-- [Terrain & Sector Formats (`.hgt`/`.akm`/`.att`/`.clr`)](docs/formats/terrain.md)
-- [Sector Object Placement (`z*.dat`)](docs/formats/zdat.md)
-- [Global Navigation Mesh (`NaviMeshData.nvi`)](docs/formats/nvi.md)
-- [Visual Effects (`Effect/*.bin`, `JT30` BC7)](docs/formats/effects.md)
-- [UI Assets, Icons, Strings & Audio (`UI/*`, `Sound/*`)](docs/formats/ui.md)
-- [Research Credits](docs/credits.md)
+Start at the [Documentation Index](docs/index.md):
+
+- [Getting Started](docs/getting-started.md) — build, configuration, first conversions, Blender workflow
+- [Architecture](docs/architecture.md) — crates, pipeline diagram, version profiles
+- [Format Specifications](docs/formats/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
+- [Coverage & Verification Status](docs/status.md) & [Client Verification Matrix](docs/verification.md)
+- [Known Limitations](docs/limitations.md) & [Conventions](docs/conventions.md)
+
+## Status
+
+Phase 1 (client asset inspection, decoding, open-format conversion, and multi-version profile support) is complete (`v0.1.0`) with zero `[UNKNOWN]`/`[HYPOTHESIS]` format fields remaining. See [docs/status.md](docs/status.md) for full metrics.
 
 ## License
 
-Dual-licensed under either of:
-
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT License ([LICENSE-MIT](LICENSE-MIT))
-
-at your option.
+Dual-licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

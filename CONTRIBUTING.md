@@ -1,4 +1,4 @@
-# Contributing to `aika-rs`
+# Contributing to `aika-toolkit`
 
 Thank you for your interest in contributing! Please follow these rules so the repository remains clean, legal, and reproducible.
 
@@ -12,6 +12,8 @@ Thank you for your interest in contributing! Please follow these rules so the re
 6. **English everywhere.** Keep all code, comments, CLI output, errors, tests, and documentation in English.
 
 ## Tests & CI Checks
+
+`aika-toolkit` tracks the latest stable Rust (configured via `rust-toolchain.toml`).
 
 Unit tests must generate synthetic byte buffers in-memory so CI runs without game assets. Tests that inspect a real client installation must be gated behind `#[cfg(feature = "real-assets")]` and skip gracefully when `AIKA_CLIENT_DIR` / `aika.toml` is unset.
 

@@ -28,7 +28,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 
 ## 2. Verdict on `ItemList.mesh_id_equip` Hypothesis: `[CONFIRMED]`
 
-In MT, we observed that `ItemList.mesh_id_equip` (`offset 0x12E`) only matched `16 / 110` IDs in `Objects/MeshList.bin` and hypothesized that it instead indexes character/equipment `<client>/Mesh/*.msh` files.
+`ItemList.mesh_id_equip` (`offset 0x12E`) only overlaps `16 / 110` IDs in `Objects/MeshList.bin` coincidentally; it instead indexes character/equipment `<client>/Mesh/*.msh` files via `Ani/BoneAniList.bin`.
 
 **Empirical test on `header12_suffix6_sl304` (`ItemList6.bin`, `18,921` active items)**:
 - **Items with `mesh_id_equip > 0`**: `890` items total.

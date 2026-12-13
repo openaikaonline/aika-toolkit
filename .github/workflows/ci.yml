@@ -10,15 +10,20 @@ env:
 
 jobs:
   check:
-    name: Format, Clippy & Unit Tests (No Assets)
-    runs-on: ubuntu-latest
+    name: Format, Clippy & Asset-Free Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -29,19 +34,47 @@ jobs:
     name: Cargo Deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check
+          arguments: check advisories licenses bans sources
 
   fuzz-build:
-    name: Build Fuzz Targets (Compile Only)
+    name: Build Fuzz Targets (Synthetic Corpus Only)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "fuzz -> fuzz/target"
-      - name: Check fuzz targets compile
-        run: cargo check --manifest-path fuzz/Cargo.toml --bins
+      - name: Build fuzz targets
+        run: cargo +nightly check --manifest-path fuzz/Cargo.toml
+
+  docs-links:
+    name: Markdown Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check relative markdown links
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys
+          link_re = re.compile(r'\[[^\]]*\]\(([^)#\s]+)')
+          broken = []
+          for md in sorted(glob.glob('**/*.md', recursive=True)):
+              if md.startswith(('target/', 'out/')):
+                  continue
+              base = os.path.dirname(md)
+              text = open(md, encoding='utf-8').read()
+              for m in link_re.finditer(text):
+                  target = m.group(1)
+                  if target.startswith(('http://', 'https://', 'mailto:')):
+                      continue
+                  resolved = os.path.normpath(os.path.join(base, target))
+                  if not os.path.exists(resolved):
+                      broken.append((md, target, resolved))
+          if broken:
+              for md, t, r in broken:
+                  print(f"BROKEN LINK in {md}: {t} -> {r}")
+              sys.exit(1)
+          print("All relative markdown links OK.")
+          PY

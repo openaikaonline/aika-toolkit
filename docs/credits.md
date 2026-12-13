@@ -1,6 +1,6 @@
 # Research Credits & Format References
 
-All code in `aika-rs` is a clean-room Rust implementation written from binary format specifications and validated directly against real client files. No source code is copied from third-party tools.
+All code in `aika-toolkit` is a clean-room Rust implementation written from binary format specifications and validated directly against real client files. No source code is copied from third-party tools.
 
 We gratefully acknowledge the public community research and open-source tools whose format documentation and prior investigations helped formulate initial hypotheses (subsequently audited and corrected against official client binaries):
 

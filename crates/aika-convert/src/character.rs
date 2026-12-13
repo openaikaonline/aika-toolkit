@@ -518,9 +518,9 @@ pub fn assemble_skinned_character(
             uvs.push([u, vv]);
 
             let mut j4 = [0u16; 4];
-            for k in 0..4 {
+            for (k, slot) in j4.iter_mut().enumerate() {
                 if v.weights[k] > 0.0 {
-                    j4[k] = local_to_skel
+                    *slot = local_to_skel
                         .get(v.bone_indices[k] as usize)
                         .copied()
                         .unwrap_or(0);

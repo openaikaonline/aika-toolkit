@@ -18,7 +18,7 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 | `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | Skill-to-effect ID link table (`u16[8] effect_ids @0x10`, `2 × [u8; 16]` default bone attachment slots initialized to `0x18` at `0x36..0x56`; **`3,863 / 3,997` (`96.6%`)** resolve to active Mesh/Bill/Part effect IDs). |
 | `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` | Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `offset_xyz @0x30..0x3C`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail. |
 | `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `offset_xyz @0x20..0x2C`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
-| `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table (parsed in MT). |
+| `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table. |
 
 ## 2.1. `PartEffect.bin` Record Layout (`6,820` B = `100` B Header + `14 × 480` B Curve Blocks) `[CONFIRMED]`
 

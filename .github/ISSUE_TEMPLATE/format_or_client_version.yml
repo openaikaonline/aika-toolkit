@@ -1,0 +1,23 @@
+name: Format Question / New Client Version
+description: Ask about a binary format or propose a new client version profile
+title: "[Profile/Format]: "
+labels: ["format", "profile"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do **not** upload copyrighted game assets. Provide `aika-inspect profile` output, file sizes, and magic bytes only.
+  - type: textarea
+    id: inspect
+    attributes:
+      label: Inspection Output
+      description: Paste the output of `aika-inspect profile` (sanitize local paths).
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Observed Differences
+      description: File sizes (e.g., `ItemList*.bin`, `SkillData*.bin`, `SL.bin`, `Ani/AniTable.bin`, `Ani/BoneAniList.bin`), header tag bytes, or new magic values.
+    validations:
+      required: true

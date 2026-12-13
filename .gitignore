@@ -1,11 +1,14 @@
 # Build artifacts
-/target/
+target/
+/fuzz/Cargo.lock
 
 # Local machine configuration (never commit local paths)
 aika.toml
 
-# Converted outputs and temporary dumps (never commit assets)
+# Converted outputs, release staging, and temporary dumps (never commit assets)
 /out/
+/dist/
+release_notes.md
 
 # Original or extracted game assets (strictly forbidden in repository)
 *.jit
@@ -19,6 +22,9 @@ aika.toml
 *.att
 *.clr
 *.nvi
+*.scl
+*.glb
+*.gltf
 *.bin
 *.dat
 *.dds

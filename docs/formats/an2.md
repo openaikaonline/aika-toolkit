@@ -78,7 +78,7 @@ Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose
 
 ## 4. `Ani/AniTable.bin` Resolution Breakdown `[CONFIRMED]`
 
-This resolves the MT observation of ~22,500 unresolved `AniTable.bin` entries:
+Breakdown of `AniTable.bin` clip name resolution across both reference profiles:
 
 | Metric | Client A (`header12_suffix6_sl304`) | Client B (`header12_suffix11_sl72`) |
 | :--- | ---: | ---: |

@@ -1,6 +1,6 @@
 //! Deterministic `snake_case` naming, collision resolution, and export manifests.
 //!
-//! All user-visible names produced by `aika-rs` (output directories, filenames,
+//! All user-visible names produced by `aika-toolkit` (output directories, filenames,
 //! glTF scene/node/mesh/material/skin/animation/image/texture names, and profile
 //! IDs) pass through [`to_snake_case`] so every export follows one uniform,
 //! ASCII-safe, deterministic convention while preserving the original game name

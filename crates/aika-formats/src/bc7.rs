@@ -371,13 +371,14 @@ pub fn decode_bc7_block(block: &[u8; 16]) -> [[u8; 4]; 16] {
         for sub in ep.iter_mut().take(m.ns) {
             let p0 = br.read(1);
             let p1 = br.read(1);
-            for c in 0..3 {
-                sub[0][c] = (sub[0][c] << 1) | p0;
-                sub[1][c] = (sub[1][c] << 1) | p1;
+            let [ep0, ep1] = sub;
+            for (c0, c1) in ep0.iter_mut().zip(ep1.iter_mut()).take(3) {
+                *c0 = (*c0 << 1) | p0;
+                *c1 = (*c1 << 1) | p1;
             }
             if m.ab > 0 {
-                sub[0][3] = (sub[0][3] << 1) | p0;
-                sub[1][3] = (sub[1][3] << 1) | p1;
+                ep0[3] = (ep0[3] << 1) | p0;
+                ep1[3] = (ep1[3] << 1) | p1;
             }
         }
         cbits += 1;
@@ -387,9 +388,10 @@ pub fn decode_bc7_block(block: &[u8; 16]) -> [[u8; 4]; 16] {
     } else if m.spb > 0 {
         for sub in ep.iter_mut().take(m.ns) {
             let p = br.read(1);
-            for c in 0..3 {
-                sub[0][c] = (sub[0][c] << 1) | p;
-                sub[1][c] = (sub[1][c] << 1) | p;
+            let [ep0, ep1] = sub;
+            for (c0, c1) in ep0.iter_mut().zip(ep1.iter_mut()).take(3) {
+                *c0 = (*c0 << 1) | p;
+                *c1 = (*c1 << 1) | p;
             }
         }
         cbits += 1;

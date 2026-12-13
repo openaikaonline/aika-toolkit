@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.asset_target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset_target: windows-x86_64
+            ext: .exe
+            archive: zip
+          - os: ubuntu-latest
+            asset_target: linux-x86_64
+            ext: ""
+            archive: tar.gz
+          - os: macos-latest
+            asset_target: macos-arm64
+            ext: ""
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binaries
+        run: cargo build --release --locked --bin aika-convert --bin aika-inspect
+      - name: Package archive (no game assets)
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG="aika-toolkit-${TAG}-${{ matrix.asset_target }}"
+          mkdir -p "dist/${PKG}"
+          cp "target/release/aika-convert${{ matrix.ext }}" "dist/${PKG}/"
+          cp "target/release/aika-inspect${{ matrix.ext }}" "dist/${PKG}/"
+          cp README.md LICENSE-MIT LICENSE-APACHE aika.example.toml "dist/${PKG}/"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            (cd dist && 7z a "${PKG}.zip" "${PKG}")
+            rm -rf "dist/${PKG}"
+          else
+            (cd dist && tar -czf "${PKG}.tar.gz" "${PKG}")
+            rm -rf "dist/${PKG}"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.asset_target }}
+          path: dist/*
+
+  publish:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        run: |
+          cd artifacts
+          sha256sum aika-toolkit-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python3 - <<'PY'
+          import os, re
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(tag)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          notes = m.group(1).strip() if m else f"Release v{tag}"
+          open("release_notes.md", "w", encoding="utf-8").write(notes + "\n")
+          PY
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          body_path: release_notes.md
+          files: artifacts/*

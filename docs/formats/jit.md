@@ -15,7 +15,7 @@ Every `.jit` file begins with a 4-byte ASCII magic (`"JT.."`). No encryption or 
 | **`JT33`** | **BC2 (DXT3)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT35`** | **BC3 (DXT5)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT20`** | **TGA True-Color** (24/32-bit, raw type `2` or RLE type `10`) | `4 B` (`"JT20"`) + full TGA stream **without** the 18-byte TGA footer | **`[CONFIRMED]`** |
-| **`JT30`** | **DDS DX10** (`DDS_HEADER_DXT10` + `DXGI_FORMAT_BC7_UNORM = 98`) | `12 B` (`"JT30" + u32 W + u32 H`) + `20 B` `DDS_HEADER_DXT10` + BC7 mip chain | **`[CONFIRMED]`** *(not decoded in M1)* |
+| **`JT30`** | **DDS DX10** (`DDS_HEADER_DXT10` + `DXGI_FORMAT_BC7_UNORM = 98`) | `12 B` (`"JT30" + u32 W + u32 H`) + `20 B` `DDS_HEADER_DXT10` + BC7 mip chain | **`[CONFIRMED]`** |
 | **`JT3\0`** | Corrupted 4,096 B dev file (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`) | Invalid header (`4A 54 33 00` followed by uninitialized bytes) | **`[CONFIRMED]`** *(corrupt upstream)* |
 
 ---

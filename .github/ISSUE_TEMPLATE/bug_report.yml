@@ -1,0 +1,37 @@
+name: Bug Report
+description: Report a parser error, conversion bug, or crash in aika-toolkit
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** attach copyrighted game files or assets. Share synthetic reproduction steps, hex headers (a few bytes), or CLI output instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Exact CLI command, flags, and output/error message (sanitize any local paths).
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: Detected Client Profile
+      description: Output of `aika-inspect profile`
+      placeholder: "header12_suffix6_sl304"
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Rust version, and aika-toolkit version/commit.
+      placeholder: "Windows 11, rustc 1.98.1, v0.1.0"
+    validations:
+      required: true

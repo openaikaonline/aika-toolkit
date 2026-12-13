@@ -1,6 +1,6 @@
 # Client Behavior Verification Matrix
 
-This document compares `aika-rs` parsers and format specifications against observed client loading and rendering behavior for each supported asset format. All findings are described in plain language; every mismatch was cross-checked against real client asset files before updating parsers or documentation.
+This document compares `aika-toolkit` parsers and format specifications against observed client loading and rendering behavior for each supported asset format. All findings are described in plain language; every mismatch was cross-checked against real client asset files before updating parsers or documentation.
 
 Verdict categories:
 - **`MATCH`**: Our parser and docs match client behavior.

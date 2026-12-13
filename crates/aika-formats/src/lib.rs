@@ -429,7 +429,7 @@ fn probe_an2(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
 
 fn probe_bon(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
     let mut details = Vec::new();
-    let exact = file_size % 8 == 0 && file_size > 0;
+    let exact = file_size.is_multiple_of(8) && file_size > 0;
     details.push((
         "Bone count".into(),
         format!("{} (8 B per parent_id/bone_id pair)", file_size / 8),

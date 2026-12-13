@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["fuzz"]
 members = [
     "crates/aika-profile",
     "crates/aika-formats",
@@ -12,14 +13,19 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/openaikaonline/aika-toolkit"
+description = "Profile-driven Rust toolkit for inspecting and converting Aika Online client assets to open formats (PNG, glTF 2.0, JSON)."
+readme = "README.md"
+keywords = ["gltf", "gamedev", "asset-converter", "cli", "reverse-engineering"]
+categories = ["command-line-utilities", "multimedia", "parsing"]
 publish = false
 
 [workspace.dependencies]
-clap = { version = "=4.5.32", features = ["derive"] }
-encoding_rs = "=0.8.35"
-png = "=0.17.16"
-serde = { version = "=1.0.219", features = ["derive"] }
-serde_json = "=1.0.140"
-thiserror = "=2.0.12"
-toml = "=0.8.23"
-tracing = "=0.1.41"
+clap = { version = "4", features = ["derive"] }
+encoding_rs = "0.8"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = "1"
+tracing = "0.1"
