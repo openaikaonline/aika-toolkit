@@ -28,7 +28,7 @@ Confirmed exact widget sizes:
 
 ## 4. Pending M3 Items Resolved (Armor & `.msh` Flags)
 
-- **Player armor / equipment resolution**: In M3, checking only `ItemList.mesh_id_equip` (`890` items) gave `54.5%` coverage. Player armor and class gear actually key off **`ItemList.mesh_id_variant`** (`1..99`) combined with `class_mask` (`CH01..CH06`) and equipment slot (`01..11`) -> `Mesh/CH{class:02}{slot:02}{variant:02}01.msh`, raising coverage to **`4,912 / 5,040` (`97.5%`)** `[CONFIRMED]`. The remaining `2.5%` (`128` items) are unshipped/deprecated event variants or costume slots with no `.msh` file on disk.
+- **Player armor / equipment resolution**: In M3, checking only `ItemList.mesh_id_equip` (`890` items) gave `54.5%` coverage. Player armor and class gear actually key off **`ItemList.mesh_id_variant`** (`1..99`) combined with `class_mask` (`CH01..CH06`) and equipment slot (`01..11`) -> `Mesh/CH{class:02}{slot:02}{variant:02}01.msh`, raising coverage to **`4,912 / 5,040` (`97.5%`)** `[CONFIRMED]`. The remaining `2.5%` (`128` items) are unshipped event variants or costume slots with no `.msh` file on disk.
 - **`.msh` `trailing_flags` (`[u8; 2]`) & `unk_0x04`**: Across all `5,937` `.msh` files, `unk_0x04` is `0` in `98.5%` of files (and `73`/`74`/`93` in a small subset of accessories `[UNKNOWN]`). For `trailing_flags = (t0, t1)`: `(1, 1)` and `(1, 2)` occur almost exclusively on `JT33` (DXT3 explicit-alpha) meshes (`100:2` and `87:0` vs `JT31`), supporting `t0 = two_sided/alpha_test` and `t1 = render_pass` `[HYPOTHESIS]`.
 
 ## 5. Audio & Shader Inventory (`Sound/`, `BGM/`, `Shader/`) `[CONFIRMED]`

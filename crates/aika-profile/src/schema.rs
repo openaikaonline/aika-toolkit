@@ -132,6 +132,10 @@ impl SignatureRule {
     }
 }
 
+fn default_string_encoding() -> String {
+    "cp1252".to_string()
+}
+
 /// `[table_container]` metadata.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TableContainerSpec {
@@ -145,6 +149,8 @@ pub struct TableContainerSpec {
     pub cipher: String,
     #[serde(default)]
     pub filename_suffix: String,
+    #[serde(default = "default_string_encoding")]
+    pub string_encoding: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

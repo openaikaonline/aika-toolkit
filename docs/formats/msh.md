@@ -3,8 +3,8 @@
 This document specifies the binary layout of Aika Online skinned mesh files (`<client>/Mesh/*.msh`), implemented in `aika-formats::msh`.
 
 Validated byte-for-byte against **100%** of `.msh` files in both official clients (`11,888 / 11,888` exact size & structural pass, `0` bind-pose identity failures):
-- `header12-suffix6-sl304`: `5,937 / 5,937` OK (`0` failed).
-- `header12-suffix11-sl72`: `5,951 / 5,951` OK (`0` failed).
+- `header12_suffix6_sl304`: `5,937 / 5,937` OK (`0` failed).
+- `header12_suffix11_sl72`: `5,951 / 5,951` OK (`0` failed).
 
 ---
 
@@ -32,7 +32,7 @@ file_size == 36 + bone_count * 64 + bone_count * 4 + vertex_count * vertex_strid
 ## 2. Bone Palette & Inverse Bind Matrices `[CONFIRMED]`
 
 1. **`inverse_bind_matrices` (`bone_count x 64` bytes)**: `bone_count` 4x4 `f32` matrices in **Direct3D 9 row-major, row-vector post-multiply** layout (`v_bone = v_mesh * IBM_d3d`, with translation in row 3 `m[12..15]`).
-   - Verified empirically on `CH01010101.msh` (head vertices at `Y ≈ 1.774 m`; `v_mesh * IBM[0]` maps directly into local bone origin `(0.047, 0.069, 0.023)`).
+   - Verified empirically on `CH01010101.msh` (head vertices at `Y â‰ˆ 1.774 m`; `v_mesh * IBM[0]` maps directly into local bone origin `(0.047, 0.069, 0.023)`).
    - **glTF 2.0 RH conversion**: Because row-major memory equals column-major transpose (`IBM_d3d^T`), applying the LH->RH reflection `S = diag(1, 1, -1, 1)` gives `IBM_gltf = S * IBM_d3d^T * S` (negating entries `{2, 6, 8, 9, 11, 14}`).
    - **Shear handling**: `16` monster/effect `.msh` files in each client have slight shear in their authored D3D9 bone matrices (causing up to `0.47` bind-pose error if TRS decomposition is paired with raw sheared IBMs). `aika-convert` decomposes local bone transforms to unit TRS and recomputes exact `IBM_gltf = inv(G_trs[b])`, bringing bind-pose identity error down to `max_err = 0.001014` (`0` failures across all `11,888` files).
 2. **`bone_ids` (`bone_count x 4` bytes)**: `i32` skeleton bone IDs mapping mesh-local palette indices `0..bone_count` into the owning `.bon` hierarchy.

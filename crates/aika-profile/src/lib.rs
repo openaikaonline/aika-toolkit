@@ -111,24 +111,24 @@ const BUILTIN_PROFILES: &[(&str, &str)] = &[
         include_str!("../../../profiles/base.toml"),
     ),
     (
-        "profiles/header12-suffix6-sl304.toml",
-        include_str!("../../../profiles/header12-suffix6-sl304.toml"),
+        "profiles/header12_suffix6_sl304.toml",
+        include_str!("../../../profiles/header12_suffix6_sl304.toml"),
     ),
     (
-        "profiles/header12-suffix11-sl72.toml",
-        include_str!("../../../profiles/header12-suffix11-sl72.toml"),
+        "profiles/header12_suffix11_sl72.toml",
+        include_str!("../../../profiles/header12_suffix11_sl72.toml"),
     ),
     (
-        "profiles/header12-skel160-sl72.toml",
-        include_str!("../../../profiles/header12-skel160-sl72.toml"),
+        "profiles/header12_skel160_sl72.toml",
+        include_str!("../../../profiles/header12_skel160_sl72.toml"),
     ),
     (
-        "profiles/noheader-item464-skel160.toml",
-        include_str!("../../../profiles/noheader-item464-skel160.toml"),
+        "profiles/noheader_item464_skel160.toml",
+        include_str!("../../../profiles/noheader_item464_skel160.toml"),
     ),
     (
-        "profiles/noheader-item448-legacy.toml",
-        include_str!("../../../profiles/noheader-item448-legacy.toml"),
+        "profiles/noheader_item448_skel160.toml",
+        include_str!("../../../profiles/noheader_item448_skel160.toml"),
     ),
 ];
 
@@ -382,7 +382,7 @@ mod tests {
         let rep = reg.detect(&dir).expect("detect");
         match rep.outcome {
             DetectionOutcome::Matched(p) => {
-                assert_eq!(p.id, "header12-suffix6-sl304");
+                assert_eq!(p.id, "header12_suffix6_sl304");
                 assert_eq!(p.formats.msh.version, 2); // inherited from base.toml
                 assert_eq!(p.tables.sl.record_size, 304);
             }
@@ -404,7 +404,7 @@ mod tests {
         let rep = reg.detect(&dir).expect("detect");
         match rep.outcome {
             DetectionOutcome::Matched(p) => {
-                assert_eq!(p.id, "header12-suffix11-sl72");
+                assert_eq!(p.id, "header12_suffix11_sl72");
                 assert_eq!(p.tables.ani_table.slots, 1520);
             }
             other => panic!("expected Matched, got {other:?}"),
@@ -425,7 +425,7 @@ mod tests {
         let rep = reg.detect(&dir).expect("detect");
         match rep.outcome {
             DetectionOutcome::Matched(p) => {
-                assert_eq!(p.id, "header12-skel160-sl72");
+                assert_eq!(p.id, "header12_skel160_sl72");
                 assert_eq!(p.tables.bone_ani_list.skeleton_capacity, 160);
             }
             other => panic!("expected Matched, got {other:?}"),
@@ -447,7 +447,7 @@ mod tests {
         let rep = reg.detect(&dir).expect("detect");
         match rep.outcome {
             DetectionOutcome::Matched(p) => {
-                assert_eq!(p.id, "noheader-item464-skel160");
+                assert_eq!(p.id, "noheader_item464_skel160");
                 assert_eq!(p.table_container.header_len, 0);
             }
             other => panic!("expected Matched, got {other:?}"),
@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn synthetic_detect_noheader_item448_legacy() {
+    fn synthetic_detect_noheader_item448_skel160() {
         let dir = unique_temp_dir("nohdr_448");
         write_sized(&dir.join("Nation.bin"), 8, b"E0010409");
         write_sized(&dir.join("ItemList0.bin"), 64, &[0xBE, 0xC7, 0xC2, 0xCF]);
@@ -468,7 +468,7 @@ mod tests {
         let rep = reg.detect(&dir).expect("detect");
         match rep.outcome {
             DetectionOutcome::Matched(p) => {
-                assert_eq!(p.id, "noheader-item448-legacy");
+                assert_eq!(p.id, "noheader_item448_skel160");
                 assert_eq!(p.tables.item_list.record_size, 448);
             }
             other => panic!("expected Matched, got {other:?}"),
@@ -530,13 +530,13 @@ mod tests {
             "default_client = \"main\"\n\
              output_dir = \"out\"\n\
              [[client]]\nname = \"main\"\npath = \"/tmp/one\"\nprofile = \"auto\"\n\
-             [[client]]\nname = \"alt\"\npath = \"/tmp/two\"\nprofile = \"header12-suffix11-sl72\"\n",
+             [[client]]\nname = \"alt\"\npath = \"/tmp/two\"\nprofile = \"header12_suffix11_sl72\"\n",
         )
         .expect("write config");
 
         let r1 = resolve_client(None, Some("alt"), Some(&cfg_path)).expect("alt client");
         assert_eq!(r1.path, PathBuf::from("/tmp/two"));
-        assert_eq!(r1.profile_hint.as_deref(), Some("header12-suffix11-sl72"));
+        assert_eq!(r1.profile_hint.as_deref(), Some("header12_suffix11_sl72"));
 
         let r2 = resolve_client(Some(Path::new("/explicit")), Some("alt"), Some(&cfg_path))
             .expect("explicit wins");

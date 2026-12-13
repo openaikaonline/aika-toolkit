@@ -12,7 +12,8 @@ use crate::maps::{assemble_sector_scene, discover_sectors, write_rgba_png, Secto
 use crate::meshes::{collect_ms3_files, convert_ms3_bytes_to_glb, TextureResolver};
 use crate::tables::{export_table_json, TableKind};
 use crate::ui::export_ui_assets;
-use crate::{convert_jit_to_png, ConvertError};
+use crate::{convert_jit_to_png, write_manifest_json, ConvertError};
+use aika_formats::naming::{to_snake_case, NameCollision, NameRegistry};
 use aika_profile::VersionProfile;
 use serde::Serialize;
 use std::fs;
@@ -78,6 +79,7 @@ pub struct BatchKindReport {
     pub failed: usize,
     pub output_bytes: u64,
     pub elapsed_secs: f64,
+    pub collisions: Vec<NameCollision>,
     pub failures: Vec<BatchFailure>,
 }
 
@@ -165,22 +167,28 @@ pub fn run_batch_kind(
         source,
     })?;
 
+    let mut registry = NameRegistry::new();
+
     let (total, converted, skipped, failures) = match kind {
         BatchKind::Textures => {
             let mut jits = Vec::new();
             collect_ext_files(client_dir, "jit", &mut jits);
             jits.sort();
-            let items: Vec<String> = jits
+            let items: Vec<(String, String)> = jits
                 .iter()
                 .filter_map(|p| {
-                    p.strip_prefix(client_dir)
-                        .ok()
-                        .map(|r| r.to_string_lossy().into_owned())
+                    p.strip_prefix(client_dir).ok().map(|r| {
+                        let orig = r.to_string_lossy().replace('\\', "/");
+                        let exported = registry.register_path(&orig, Some("png"), "texture");
+                        (orig, exported)
+                    })
                 })
                 .collect();
-            let (c, s, f) = run_parallel(&items, jobs, |rel| {
+            let item_labels: Vec<String> = items.iter().map(|(o, _)| o.clone()).collect();
+            let (c, s, f) = run_parallel(&item_labels, jobs, |rel| {
+                let idx = item_labels.binary_search(rel).unwrap_or(0);
+                let dst = kind_dir.join(&items[idx].1);
                 let src = client_dir.join(rel);
-                let dst = kind_dir.join(rel).with_extension("png");
                 if resume && is_nonempty_file(&dst) {
                     return Ok(false);
                 }
@@ -188,12 +196,23 @@ pub fn run_batch_kind(
                     .map(|_| true)
                     .map_err(|e| e.to_string())
             });
+            let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
         BatchKind::Tables => {
             let items: Vec<String> = TableKind::ALL
                 .iter()
-                .map(|k| k.canonical_name().to_string())
+                .map(|k| {
+                    let cname = k.canonical_name();
+                    registry.register_path(
+                        &k.relative_path(profile)
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                        Some("json"),
+                        "table",
+                    );
+                    cname.to_string()
+                })
                 .collect();
             let (c, s, f) = run_parallel(&items, jobs, |name| {
                 let Some(tk) = TableKind::ALL.iter().find(|k| k.canonical_name() == name) else {
@@ -210,6 +229,7 @@ pub fn run_batch_kind(
                 fs::write(&dst, bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
                 Ok(true)
             });
+            let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
         BatchKind::Meshes => {
@@ -223,18 +243,22 @@ pub fn run_batch_kind(
                 }
             }
             ms3s.sort();
-            let items: Vec<String> = ms3s
+            let items: Vec<(String, String)> = ms3s
                 .iter()
                 .filter_map(|p| {
-                    p.strip_prefix(client_dir)
-                        .ok()
-                        .map(|r| r.to_string_lossy().into_owned())
+                    p.strip_prefix(client_dir).ok().map(|r| {
+                        let orig = r.to_string_lossy().replace('\\', "/");
+                        let exported = registry.register_path(&orig, Some("glb"), "mesh");
+                        (orig, exported)
+                    })
                 })
                 .collect();
+            let item_labels: Vec<String> = items.iter().map(|(o, _)| o.clone()).collect();
             let resolver = TextureResolver::from_client_dir(client_dir);
-            let (c, s, f) = run_parallel(&items, jobs, |rel| {
+            let (c, s, f) = run_parallel(&item_labels, jobs, |rel| {
+                let idx = item_labels.binary_search(rel).unwrap_or(0);
                 let src = client_dir.join(rel);
-                let dst = kind_dir.join(rel).with_extension("glb");
+                let dst = kind_dir.join(&items[idx].1);
                 if resume && is_nonempty_file(&dst) {
                     return Ok(false);
                 }
@@ -255,26 +279,39 @@ pub fn run_batch_kind(
                 fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
                 Ok(true)
             });
+            let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
         BatchKind::Characters | BatchKind::Animations => {
             let mut bons = Vec::new();
             collect_ext_files(&client_dir.join("Ani"), "bon", &mut bons);
             bons.sort();
-            let items: Vec<String> = bons
+            let mut pairs: Vec<(String, String)> = bons
                 .iter()
                 .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .map(|skel| {
+                    let exp =
+                        registry.register_path(&format!("{skel}.bon"), Some("glb"), kind.as_str());
+                    (skel, exp)
+                })
                 .collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            let item_labels: Vec<String> = pairs.iter().map(|(o, _)| o.clone()).collect();
             let resolver = TextureResolver::from_client_dir(client_dir);
             let with_anims = kind == BatchKind::Animations;
-            let (c, s, f) = run_parallel(&items, jobs, |skel| {
-                let dst = kind_dir.join(format!("{skel}.glb"));
+            let (c, s, f) = run_parallel(&item_labels, jobs, |skel| {
+                let idx = item_labels.binary_search(skel).unwrap_or(0);
+                let dst = kind_dir.join(&pairs[idx].1);
                 if resume && is_nonempty_file(&dst) {
                     return Ok(false);
                 }
-                let (name, bon, parts) =
-                    load_character_from_target(skel, client_dir, profile, &resolver)
-                        .map_err(|e| e.to_string())?;
+                let (name, bon, parts) = load_character_from_target(
+                    &to_snake_case(skel),
+                    client_dir,
+                    profile,
+                    &resolver,
+                )
+                .map_err(|e| e.to_string())?;
                 if parts.is_empty() {
                     return Ok(false);
                 }
@@ -301,14 +338,25 @@ pub fn run_batch_kind(
                 }
                 Ok(true)
             });
-            (items.len(), c, s, f)
+            let _ = write_manifest_json(&registry, &kind_dir);
+            (pairs.len(), c, s, f)
         }
         BatchKind::Maps => {
             let sectors = discover_sectors(client_dir)?;
-            let items: Vec<String> = sectors.iter().map(|s| s.name.clone()).collect();
+            let mut pairs: Vec<(String, String)> = sectors
+                .iter()
+                .map(|s| {
+                    let exp = registry.register(&s.name, "map");
+                    (s.name.clone(), exp)
+                })
+                .collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            let item_labels: Vec<String> = pairs.iter().map(|(o, _)| o.clone()).collect();
             let opts = SectorExportOptions::default();
-            let (c, s, f) = run_parallel(&items, jobs, |sec_name| {
-                let dst = kind_dir.join(format!("{sec_name}.glb"));
+            let (c, s, f) = run_parallel(&item_labels, jobs, |sec_name| {
+                let idx = item_labels.binary_search(sec_name).unwrap_or(0);
+                let out_stem = &pairs[idx].1;
+                let dst = kind_dir.join(format!("{out_stem}.glb"));
                 if resume && is_nonempty_file(&dst) {
                     return Ok(false);
                 }
@@ -320,20 +368,21 @@ pub fn run_batch_kind(
                 fs::write(&dst, &bundle.glb_bytes)
                     .map_err(|e| format!("{}: {e}", dst.display()))?;
                 if let Ok(txt) = serde_json::to_string_pretty(&bundle.objects_json) {
-                    let _ = fs::write(kind_dir.join(format!("{sec_name}_objects.json")), txt);
+                    let _ = fs::write(kind_dir.join(format!("{out_stem}_objects.json")), txt);
                 }
                 if let Some(ref att_sum) = bundle.att_summary {
                     if let Ok(txt) = serde_json::to_string_pretty(att_sum) {
-                        let _ = fs::write(kind_dir.join(format!("{sec_name}_att.json")), txt);
+                        let _ = fs::write(kind_dir.join(format!("{out_stem}_att.json")), txt);
                     }
                 }
                 if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
                     let _ =
-                        write_rgba_png(&kind_dir.join(format!("{sec_name}_att.png")), w, h, rgba);
+                        write_rgba_png(&kind_dir.join(format!("{out_stem}_att.png")), w, h, rgba);
                 }
                 Ok(true)
             });
-            (items.len(), c, s, f)
+            let _ = write_manifest_json(&registry, &kind_dir);
+            (pairs.len(), c, s, f)
         }
         BatchKind::Effects => {
             let audit = audit_client_effects(client_dir);
@@ -367,6 +416,7 @@ pub fn run_batch_kind(
         failed: failures.len(),
         output_bytes,
         elapsed_secs,
+        collisions: registry.into_manifest().collisions,
         failures,
     })
 }

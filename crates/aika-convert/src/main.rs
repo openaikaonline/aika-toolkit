@@ -10,9 +10,9 @@ use aika_convert::{
     export_ui_assets, extract_audio_and_inventory, load_animations_for_character,
     load_character_from_target, lock_root_clips, measure_bind_pose_error,
     measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
-    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind,
-    validate_cross_references, write_rgba_png, write_skinned_character_glb, BatchKind,
-    ConvertError, SectorExportOptions, TableKind, TextureResolver,
+    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind, to_snake_case,
+    validate_cross_references, write_manifest_json, write_rgba_png, write_skinned_character_glb,
+    BatchKind, ConvertError, NameRegistry, SectorExportOptions, TableKind, TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -439,22 +439,15 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             };
 
             if input_path.is_file() {
+                let stem_orig = input_path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "texture".to_string());
+                let stem = to_snake_case(&stem_orig);
                 let target = match out {
                     Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) => p,
-                    Some(dir) => {
-                        let stem = input_path
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "texture".to_string());
-                        dir.join(format!("{stem}.png"))
-                    }
-                    None => {
-                        let stem = input_path
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "texture".to_string());
-                        default_textures_out().join(format!("{stem}.png"))
-                    }
+                    Some(dir) => dir.join(format!("{stem}.png")),
+                    None => default_textures_out().join(format!("{stem}.png")),
                 };
 
                 let hdr = if dry_run {
@@ -697,7 +690,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                         ConvertError::InvalidArgument(format!("unknown profile ID '{id}'"))
                     })?
                 } else {
-                    reg.get("header12-suffix6-sl304").cloned().ok_or_else(|| {
+                    reg.get("header12_suffix6_sl304").cloned().ok_or_else(|| {
                         ConvertError::InvalidArgument(
                             "no client configured and no built-in default profile available".into(),
                         )
@@ -823,7 +816,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             } else {
                 let reg = ProfileRegistry::load_builtins()?;
                 let prof = reg
-                    .get("header12-suffix6-sl304")
+                    .get("header12_suffix6_sl304")
                     .cloned()
                     .ok_or_else(|| ConvertError::InvalidArgument("no profile available".into()))?;
                 (None, prof)
@@ -894,10 +887,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "skeleton".into());
+            let snake_stem = to_snake_case(&stem);
             let out_path = out.unwrap_or_else(|| {
                 PathBuf::from("out")
                     .join("characters")
-                    .join(format!("{stem}_skeleton.glb"))
+                    .join(format!("{snake_stem}_skeleton.glb"))
             });
             if out_path
                 .extension()
@@ -965,12 +959,13 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             }
             let (bind_max_err, bind_mean_err) = measure_bind_pose_error(&ch);
 
+            let snake_name = to_snake_case(&name);
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
-                Some(dir) => dir.join(format!("{name}.glb")),
+                Some(dir) => dir.join(format!("{snake_name}.glb")),
                 None => PathBuf::from("out")
                     .join("characters")
-                    .join(format!("{name}.glb")),
+                    .join(format!("{snake_name}.glb")),
             };
 
             let glb = write_skinned_character_glb(&ch).map_err(|source| ConvertError::Glb {
@@ -978,6 +973,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 source,
             })?;
             write_raw(&out_path, &glb)?;
+            let mut reg = NameRegistry::new();
+            reg.register_path(&format!("{name}.glb"), Some("glb"), "character");
+            if let Some(parent) = out_path.parent() {
+                let _ = write_manifest_json(&reg, parent);
+            }
             if !ch.animations.is_empty() {
                 let sidecar = build_events_sidecar(&ch.animations);
                 let ev_path = out_path.with_extension("events.json");
@@ -1159,12 +1159,13 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 lock_root_clips(&mut ch.animations, &ch.bones);
             }
 
+            let snake_name = to_snake_case(&name);
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
-                Some(dir) => dir.join(format!("{name}.glb")),
+                Some(dir) => dir.join(format!("{snake_name}.glb")),
                 None => PathBuf::from("out")
                     .join("animations")
-                    .join(format!("{name}.glb")),
+                    .join(format!("{snake_name}.glb")),
             };
 
             let glb = write_skinned_character_glb(&ch).map_err(|source| ConvertError::Glb {
@@ -1172,6 +1173,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 source,
             })?;
             write_raw(&out_path, &glb)?;
+            let mut reg = NameRegistry::new();
+            reg.register_path(&format!("{name}.glb"), Some("glb"), "animation");
+            if let Some(parent) = out_path.parent() {
+                let _ = write_manifest_json(&reg, parent);
+            }
 
             let sidecar = build_events_sidecar(&ch.animations);
             let ev_path = out_path.with_extension("events.json");
@@ -1391,7 +1397,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 max_glb_bytes: max_mb.saturating_mul(1024 * 1024),
             };
             let bundle = assemble_sector_scene(&resolved.path, &profile, sx, sy, &opts)?;
-            let sec_name = &bundle.report.sector;
+            let sec_name = to_snake_case(&bundle.report.sector);
 
             let (glb_path, aux_dir) = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => {

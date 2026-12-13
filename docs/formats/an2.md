@@ -3,8 +3,8 @@
 This document specifies the binary layout of Aika Online skeletal animation clips (`<client>/Ani/*.an2`, versions 2 and 3) and the consolidated animation cache (`<client>/Ani/An2Chunk.bin`), implemented in `aika-formats::an2`.
 
 Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` in both official clients:
-- `header12-suffix6-sl304`: `3,247 / 3,247` loose `.an2` (`2,669` v2, `578` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `152` active [`122` v2, `30` v3], `3,240` clips, `175,717,972 / 175,717,972` B exact EOF).
-- `header12-suffix11-sl72`: `3,259 / 3,259` loose `.an2` (`2,675` v2, `584` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `151` active [`121` v2, `30` v3], `3,228` clips, `175,182,892 / 175,182,892` B exact EOF).
+- `header12_suffix6_sl304`: `3,247 / 3,247` loose `.an2` (`2,669` v2, `578` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `152` active [`122` v2, `30` v3], `3,240` clips, `175,717,972 / 175,717,972` B exact EOF).
+- `header12_suffix11_sl72`: `3,259 / 3,259` loose `.an2` (`2,675` v2, `584` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `151` active [`121` v2, `30` v3], `3,228` clips, `175,182,892 / 175,182,892` B exact EOF).
 
 ---
 
@@ -74,7 +74,7 @@ Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose
 
 This resolves the MT observation of ~22,500 unresolved `AniTable.bin` entries:
 
-| Metric | Client A (`header12-suffix6-sl304`) | Client B (`header12-suffix11-sl72`) |
+| Metric | Client A (`header12_suffix6_sl304`) | Client B (`header12_suffix11_sl72`) |
 | :--- | ---: | ---: |
 | Active `AniTable.bin` records | 139,260 | 137,660 |
 | `"0"` placeholder records | 11,050 | 11,050 |
@@ -91,8 +91,8 @@ Some multi-part characters have individual `.msh` pieces exported from 3ds Max i
 ## 6. Root Translation & `--lock-root` `[CONFIRMED]`
 
 In 3ds Max Biped exports, `bone 1` (`Bip01`, direct child of `bone 0`) carries root translation:
-- Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y ∈ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y ≈ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
-- Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20–0.62 m` in Z).
+- Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y âˆˆ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y â‰ˆ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
+- Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20â€“0.62 m` in Z).
 
 Passing `--lock-root` to `aika-convert animation` or `aika-convert character --animations` locks root-bone (`bone 0` / `bone 1`) `X/Y/Z` translation to frame 0 across all frames so clips play in-place without drifting while preserving frame-0 standing height.
 

@@ -3,7 +3,7 @@
 use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
 use crate::maps::build_objects_index_public;
 use crate::meshes::{ms3_to_static_ir, TextureResolver};
-use crate::ConvertError;
+use crate::{write_manifest_json, ConvertError};
 use aika_formats::effects::{
     count_fixed_records, parse_bill_effects, parse_effect_mesh_list, parse_effect_texture_list,
     parse_mesh_effects, parse_part_effects, parse_skill_effects, BillEffectRecord,
@@ -11,6 +11,7 @@ use aika_formats::effects::{
 };
 use aika_formats::jit::decode_jit;
 use aika_formats::ms3::parse_ms3_with_profile;
+use aika_formats::naming::NameRegistry;
 use aika_ir::{AlphaModeIr, MaterialIr, MeshPrimitiveIr, StaticMeshIr, TextureIr};
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -545,6 +546,7 @@ pub fn export_effect_samples(
         .collect();
 
     let mut exported = Vec::new();
+    let mut manifest = NameRegistry::new();
     let mesh_limit = (limit * 2) / 3;
     if let Ok(raw) = fs::read(eff.join("MeshEffects.bin")) {
         if let Ok(recs) = parse_mesh_effects(&raw) {
@@ -557,6 +559,11 @@ pub fn export_effect_samples(
                 )?;
                 if let Some(glb) = glb_opt {
                     let stem = format!("mesh_fx_{:04}", r.id);
+                    manifest.register_path(
+                        &format!("MeshEffects_{:04}.glb", r.id),
+                        Some("glb"),
+                        "effect",
+                    );
                     fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
                         ConvertError::Io {
                             path: out_dir.join(format!("{stem}.glb")),
@@ -585,6 +592,11 @@ pub fn export_effect_samples(
                 let (j, glb_opt) = export_bill_effect(client_dir, &r, &tex_list)?;
                 if let Some(glb) = glb_opt {
                     let stem = format!("bill_fx_{:04}", r.id);
+                    manifest.register_path(
+                        &format!("BillEffect_{:04}.glb", r.id),
+                        Some("glb"),
+                        "effect",
+                    );
                     fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
                         ConvertError::Io {
                             path: out_dir.join(format!("{stem}.glb")),
@@ -602,6 +614,10 @@ pub fn export_effect_samples(
                 }
             }
         }
+    }
+
+    if !manifest.entries().is_empty() {
+        let _ = write_manifest_json(&manifest, out_dir);
     }
 
     Ok(exported)

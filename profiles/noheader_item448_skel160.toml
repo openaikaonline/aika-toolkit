@@ -1,6 +1,6 @@
 # ---------- identity ----------
-id           = "noheader-item448-legacy"
-display_name = "Headerless / Legacy 448B-ItemList / 160-Skeleton"
+id           = "noheader_item448_skel160"
+display_name = "Headerless / 448B-ItemList / 160-Skeleton"
 extends      = "base"
 status       = "hypothesis"
 notes        = "Early-2010 client family without 12-byte table headers, 160-skeleton tables, 448B ItemList, 672B SkillData, and 154x72B SL.bin."

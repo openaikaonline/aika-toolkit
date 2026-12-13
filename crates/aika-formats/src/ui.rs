@@ -7,7 +7,7 @@
 //! - `UI/YPoint.dat` & `UI/YPointL.dat` (world map waypoint graph)
 //! - `UI/LoginScene*.bin`, `UI/SelCharScene*.bin`, `UI/FieldScene*.bin` (tagged UI widget layouts)
 
-use crate::table::decode_cp1252_cstr;
+use crate::table::{decode_cp1252_cstr, decode_cstr_with_encoding};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -117,6 +117,13 @@ pub fn parse_ui_texture_list(data: &[u8]) -> Result<Vec<UiTextureEntry>, UiError
 }
 
 pub fn parse_strdef(data: &[u8]) -> Result<Vec<StrDefEntry>, UiError> {
+    parse_strdef_with_encoding(data, "cp1252")
+}
+
+pub fn parse_strdef_with_encoding(
+    data: &[u8],
+    encoding: &str,
+) -> Result<Vec<StrDefEntry>, UiError> {
     if !data.len().is_multiple_of(STRDEF_RECORD_SIZE) {
         return Err(UiError::InvalidMultiple {
             table: "strdef.bin",
@@ -126,7 +133,7 @@ pub fn parse_strdef(data: &[u8]) -> Result<Vec<StrDefEntry>, UiError> {
     }
     let mut out = Vec::new();
     for (id, rec) in data.as_chunks::<STRDEF_RECORD_SIZE>().0.iter().enumerate() {
-        let text = decode_cp1252_cstr(rec);
+        let text = decode_cstr_with_encoding(rec, encoding);
         if !text.is_empty() {
             out.push(StrDefEntry { id, text });
         }

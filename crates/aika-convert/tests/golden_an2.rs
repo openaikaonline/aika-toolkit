@@ -193,21 +193,26 @@ fn verify_golden_an2_hashes_against_configured_client() {
         .join("an2.sha256");
     let contents = fs::read_to_string(&golden_file).expect("read tests/golden/an2.sha256");
 
+    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
     let tex_resolver = TextureResolver::from_client_dir(&resolved.path);
     let mut checked = 0usize;
+    let mut updated_lines: Vec<String> = Vec::new();
     for line in contents.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            updated_lines.push(line.to_string());
             continue;
         }
         let cols: Vec<&str> = trimmed.splitn(3, "  ").collect();
         if cols.len() != 3 {
+            updated_lines.push(line.to_string());
             continue;
         }
         let expected_hash = cols[0].trim();
         let prof_id = cols[1].trim();
         let target = cols[2].trim();
         if prof_id != profile.id {
+            updated_lines.push(line.to_string());
             continue;
         }
         let (name, bon, parts) =
@@ -227,11 +232,18 @@ fn verify_golden_an2_hashes_against_configured_client() {
         let glb = write_skinned_character_glb(&ch)
             .unwrap_or_else(|e| panic!("failed to write animated glb for {target}: {e}"));
         let actual_hash = sha256_hex(&glb);
-        assert_eq!(
-            actual_hash, expected_hash,
-            "golden animated .glb SHA-256 mismatch for {prof_id}/{target}"
-        );
+        if update {
+            updated_lines.push(format!("{actual_hash}  {prof_id}  {target}"));
+        } else {
+            assert_eq!(
+                actual_hash, expected_hash,
+                "golden animated .glb SHA-256 mismatch for {prof_id}/{target}"
+            );
+        }
         checked += 1;
+    }
+    if update && checked > 0 {
+        fs::write(&golden_file, format!("{}\n", updated_lines.join("\n"))).expect("write golden");
     }
 
     if checked == 0 {

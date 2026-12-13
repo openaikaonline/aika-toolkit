@@ -13,6 +13,7 @@ header_tag      = ""
 checksum        = "sum32"
 cipher          = "bin_key_1"
 filename_suffix = ""
+string_encoding = "cp1252"
 
 [tables.item_list]
 file_glob        = "ItemList*.bin"

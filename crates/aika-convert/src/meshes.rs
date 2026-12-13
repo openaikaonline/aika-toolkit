@@ -7,8 +7,9 @@
 //! - UVs `(u, v)` passed through unchanged (both D3D9 and glTF 2.0 use top-left `(0, 0)` origin).
 
 use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
-use crate::{decode_jit_file, ConvertError};
+use crate::{decode_jit_file, write_manifest_json, ConvertError};
 use aika_formats::ms3::{parse_ms3_with_profile, Ms3File};
+use aika_formats::naming::{matches_snake_case, NameRegistry};
 use aika_formats::table::{parse_mesh_list, parse_mesh_texture_list};
 use aika_ir::{AlphaModeIr, MaterialIr, MeshPrimitiveIr, StaticMeshIr, TextureIr};
 use aika_profile::{is_skipped_dir_name, VersionProfile};
@@ -184,10 +185,9 @@ pub fn resolve_mesh_target(
                         }
                     }
                 }
-                let wanted = target.to_ascii_lowercase();
                 if let Some(rec) = table.records.iter().find(|r| {
-                    stem_lower(&r.path).as_deref() == Some(wanted.as_str())
-                        || r.path.replace('\\', "/").eq_ignore_ascii_case(target)
+                    let norm = r.path.replace('\\', "/");
+                    matches_snake_case(&norm, target)
                 }) {
                     let full = cdir.join(rec.path.replace('\\', "/"));
                     if full.is_file() {
@@ -197,16 +197,15 @@ pub fn resolve_mesh_target(
             }
         }
 
-        // Try direct stem search under Objects/, Effect/, Mesh/.
-        let wanted = target.trim_end_matches(".MS3").trim_end_matches(".ms3");
+        // Try direct snake_case stem search under Objects/, Effect/, Mesh/.
         for sub in ["Objects", "Effect", "Mesh"] {
             let dir = cdir.join(sub);
             if !dir.is_dir() {
                 continue;
             }
             for p in collect_ms3_files(&dir)? {
-                if let Some(stem) = p.file_stem() {
-                    if stem.to_string_lossy().eq_ignore_ascii_case(wanted) {
+                if let Some(fname) = p.file_name() {
+                    if matches_snake_case(&fname.to_string_lossy(), target) {
                         return Ok(vec![p]);
                     }
                 }
@@ -602,6 +601,7 @@ pub fn convert_ms3_batch(
     write_glbs: bool,
 ) -> MeshBatchReport {
     let mut report = MeshBatchReport::default();
+    let mut registry = NameRegistry::new();
 
     for path in files {
         report.total += 1;
@@ -659,12 +659,17 @@ pub fn convert_ms3_batch(
                                     .extension()
                                     .is_some_and(|e| e.eq_ignore_ascii_case("glb"))
                             {
+                                registry.register(&stem, "mesh");
                                 output_dir.to_path_buf()
                             } else {
                                 let out_rel = if rel.is_absolute() {
-                                    PathBuf::from(format!("{stem}.glb"))
+                                    registry.register_path(
+                                        &format!("{stem}.MS3"),
+                                        Some("glb"),
+                                        "mesh",
+                                    )
                                 } else {
-                                    rel.with_extension("glb")
+                                    registry.register_path(&rel_str, Some("glb"), "mesh")
                                 };
                                 output_dir.join(out_rel)
                             };
@@ -709,6 +714,18 @@ pub fn convert_ms3_batch(
                 report.records.push(rec);
             }
         }
+    }
+
+    if write_glbs && !registry.entries().is_empty() {
+        let manifest_dir = if output_dir
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("glb"))
+        {
+            output_dir.parent().unwrap_or(Path::new("."))
+        } else {
+            output_dir
+        };
+        let _ = write_manifest_json(&registry, manifest_dir);
     }
 
     report

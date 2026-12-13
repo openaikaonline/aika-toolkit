@@ -1,9 +1,9 @@
 # ---------- identity ----------
-id           = "header12-skel160-sl72"
-display_name = "Header-12 / 160-Skeleton / Compact-SL (72B)"
+id           = "header12_suffix11_sl72"
+display_name = "Header-12 / Suffix-11 / Compact-SL (72B)"
 extends      = "base"
-status       = "hypothesis"
-notes        = "Mid-era client family with 12-byte table headers, 160-skeleton tables, 464-byte ItemList, and 716-byte SkillData."
+status       = "confirmed"
+notes        = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and compact 72-byte SL records."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
@@ -18,7 +18,7 @@ weight = 1
 kind   = "table_header_tag"
 glob   = "ItemList*.bin"
 offset = 0
-ascii  = "GB"
+ascii  = "TK"
 weight = 3
 
 [[detect.signature]]
@@ -28,47 +28,53 @@ equals = 16128
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/AniTable.bin"
-equals = 2016000
-weight = 2
+kind     = "file_size_multiple_of"
+path     = "SL.bin"
+multiple = 72
+weight   = 2
 
 [[detect.signature]]
 kind   = "file_size"
 path   = "Ani/BoneAniList.bin"
-equals = 3640840
+equals = 5918120
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/AniTable.bin"
+equals = 5532800
 weight = 2
 
 # ---------- container / cipher ----------
 [table_container]
 header_len      = 12
-header_tag      = "GB"
+header_tag      = "TK"
 checksum        = "sum32"
 cipher          = "bin_key_1"
-filename_suffix = "0"
+filename_suffix = "11"
 
 # ---------- tables ----------
 [tables.item_list]
-file_glob   = "ItemList0.bin"
+file_glob   = "ItemList11.bin"
 record_size = 464
-status      = "hypothesis"
+status      = "confirmed"
 
 [tables.skill_data]
-file_glob   = "SkillData0.bin"
-record_size = 716
-status      = "hypothesis"
+file_glob   = "SkillData11.bin"
+record_size = 720
+status      = "confirmed"
 
 [tables.sl]
 file        = "SL.bin"
 record_size = 72
-status      = "hypothesis"
+status      = "confirmed"
 
 [tables.bone_ani_list]
 file              = "Ani/BoneAniList.bin"
-skeleton_capacity = 160
-status            = "hypothesis"
+skeleton_capacity = 260
+status            = "confirmed"
 
 [tables.ani_table]
 file   = "Ani/AniTable.bin"
-slots  = 900
-status = "hypothesis"
+slots  = 1520
+status = "confirmed"

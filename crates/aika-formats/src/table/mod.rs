@@ -44,6 +44,32 @@ const CP1252_80_9F: [char; 32] = [
     '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{FFFD}', '\u{017E}', '\u{0178}',
 ];
 
+/// Decodes a NUL-terminated fixed-width C string slice using a profile-selected encoding
+/// (`"cp1252"` default, `"latin1"`, or `"ascii"`).
+pub fn decode_cstr_with_encoding(slice: &[u8], encoding: &str) -> String {
+    match encoding.to_ascii_lowercase().as_str() {
+        "latin1" | "iso-8859-1" => {
+            let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+            slice[..end]
+                .iter()
+                .map(|&b| b as char)
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        }
+        "ascii" => {
+            let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+            slice[..end]
+                .iter()
+                .map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' })
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        }
+        _ => decode_cp1252_cstr(slice),
+    }
+}
+
 /// Decodes a NUL-terminated Windows-1252 (CP1252) fixed-width C string slice into UTF-8.
 pub fn decode_cp1252_cstr(slice: &[u8]) -> String {
     let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
@@ -84,7 +110,7 @@ mod tests {
     #[test]
     fn synthetic_item_list_decrypt_and_checksum() {
         let reg = ProfileRegistry::load_builtins().expect("builtins");
-        let prof = reg.get("header12-suffix6-sl304").expect("profile");
+        let prof = reg.get("header12_suffix6_sl304").expect("profile");
 
         let rec_size = prof.tables.item_list.record_size;
         let count = 2usize;
@@ -129,7 +155,7 @@ mod tests {
     #[test]
     fn synthetic_sl_and_mesh_lists() {
         let reg = ProfileRegistry::load_builtins().expect("builtins");
-        let prof = reg.get("header12-suffix11-sl72").expect("profile");
+        let prof = reg.get("header12_suffix11_sl72").expect("profile");
 
         let mut plain = vec![0u8; 72];
         plain[0..9].copy_from_slice(b"127.0.0.1");

@@ -9,6 +9,7 @@ pub mod jit;
 pub mod map;
 pub mod ms3;
 pub mod msh;
+pub mod naming;
 pub mod table;
 pub mod ui;
 

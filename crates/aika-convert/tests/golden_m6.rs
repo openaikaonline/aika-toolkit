@@ -90,6 +90,181 @@ fn synthetic_batch_kind_and_m6_helpers() {
     assert!(BatchKind::parse("unknown").is_none());
 }
 
+#[test]
+fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
+    use aika_convert::{
+        AttSummaryJson, AudioExportReport, BatchKindReport, ClipEventsSidecar, ExportManifest,
+        ExportedEffectJson, ManifestEntry, NameCollision, NavMeshJson, PlacedObjectJson,
+        UiExportReport,
+    };
+    use serde_json::Value;
+
+    fn assert_strict_utf8_json(label: &str, json_bytes: &[u8]) {
+        assert!(
+            !json_bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
+            "{label}: must not contain UTF-8 BOM"
+        );
+        assert!(
+            !json_bytes.contains(&b'\r'),
+            "{label}: must use LF line endings only"
+        );
+        let text = std::str::from_utf8(json_bytes)
+            .unwrap_or_else(|e| panic!("{label}: invalid UTF-8: {e}"));
+        let val: Value =
+            serde_json::from_str(text).unwrap_or_else(|e| panic!("{label}: invalid JSON: {e}"));
+        fn check_keys(label: &str, v: &Value) {
+            match v {
+                Value::Object(map) => {
+                    for (k, child) in map {
+                        assert!(
+                            k.chars()
+                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                            "{label}: non-snake_case JSON key `{k}`"
+                        );
+                        check_keys(label, child);
+                    }
+                }
+                Value::Array(arr) => {
+                    for item in arr {
+                        check_keys(label, item);
+                    }
+                }
+                _ => {}
+            }
+        }
+        check_keys(label, &val);
+    }
+
+    let samples: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "manifest",
+            serde_json::to_vec_pretty(&ExportManifest {
+                entries: vec![ManifestEntry {
+                    original_name: "Objects/kahlF0001.MS3".into(),
+                    exported_name: "objects/kahl_f_0001.glb".into(),
+                    kind: "mesh".into(),
+                }],
+                collisions: vec![NameCollision {
+                    original_name: "Objects/kahlF0001_.MS3".into(),
+                    base_name: "objects/kahl_f_0001.glb".into(),
+                    resolved_name: "objects/kahl_f_0001_2.glb".into(),
+                    kind: "mesh".into(),
+                }],
+            })
+            .expect("manifest"),
+        ),
+        (
+            "clip_events",
+            serde_json::to_vec_pretty(&ClipEventsSidecar {
+                clip_name: "attack_1_01_mt_030106".into(),
+                source_stem: "MT030106".into(),
+                source_version: 2,
+                fps: 30.0,
+                num_frames: 20,
+                events: Vec::new(),
+            })
+            .expect("events"),
+        ),
+        (
+            "placed_object",
+            serde_json::to_vec_pretty(&PlacedObjectJson {
+                mesh_id: 1,
+                mesh_name: Some("objects_rock_ms_3".into()),
+                resolved: true,
+                translation: [0.0, 0.0, 0.0],
+                rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
+                scale: [1.0, 1.0, 1.0],
+                height_offset_m: 0.0,
+            })
+            .expect("placed_object"),
+        ),
+        (
+            "att_summary",
+            serde_json::to_vec_pretty(&AttSummaryJson {
+                sector: "z_010101".into(),
+                width: 256,
+                height: 256,
+                value_histogram: Default::default(),
+                bit_counts: Default::default(),
+            })
+            .expect("att"),
+        ),
+        (
+            "navmesh",
+            serde_json::to_vec_pretty(&NavMeshJson {
+                sector: "z_010101".into(),
+                sector_x: 1,
+                sector_y: 1,
+                vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]],
+                triangles: vec![[0, 1, 2]],
+            })
+            .expect("navmesh"),
+        ),
+        (
+            "effect",
+            serde_json::to_vec_pretty(&ExportedEffectJson {
+                kind: "mesh_effect".into(),
+                id: 1,
+                mesh_id: Some(1),
+                mesh_path: Some("Objects/fx.MS3".into()),
+                texture_id: Some(1),
+                texture_path: Some("Effect/fx.jit".into()),
+                blend_mode: 1,
+                duration_fps: 30.0,
+                uv_scroll: Some([0.0, 0.0]),
+                size_xyz: None,
+                approximation_note: "exact".into(),
+            })
+            .expect("effect"),
+        ),
+        (
+            "ui_report",
+            serde_json::to_vec_pretty(&UiExportReport {
+                atlases_exported: 12,
+                items_total: 100,
+                items_with_icon_id: 90,
+                items_icon_resolved: 90,
+                icon_crops_written: 10,
+                strdef_entries: 50,
+                ui_textures_listed: 20,
+                dat_files_exported: 5,
+                scene_layouts_exported: vec![("login_scene_0".into(), 6)],
+            })
+            .expect("ui"),
+        ),
+        (
+            "audio_report",
+            serde_json::to_vec_pretty(&AudioExportReport {
+                sound_mp3: 10,
+                sound_wav: 2,
+                sound_other_skipped: 0,
+                bgm_mp3: 5,
+                shader_bins_inventoried: 10,
+            })
+            .expect("audio"),
+        ),
+        (
+            "batch_report",
+            serde_json::to_vec_pretty(&BatchKindReport {
+                kind: "meshes".into(),
+                total: 1,
+                converted: 1,
+                skipped: 0,
+                failed: 0,
+                output_bytes: 128,
+                elapsed_secs: 0.01,
+                collisions: Vec::new(),
+                failures: Vec::new(),
+            })
+            .expect("batch"),
+        ),
+    ];
+
+    for (label, bytes) in &samples {
+        assert_strict_utf8_json(label, bytes);
+    }
+}
+
 #[cfg(feature = "real-assets")]
 #[test]
 fn verify_golden_m6_hashes_against_configured_client() {
@@ -158,6 +333,8 @@ fn verify_golden_m6_hashes_against_configured_client() {
     export_ui_assets(&resolved.path, &profile, &ui_out, 5).expect("ui export");
     export_effect_samples(&resolved.path, &profile, &eff_out, 30).expect("eff export");
 
+    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
+    let mut new_hashes = std::collections::BTreeMap::new();
     for (kind, fname, expected) in &entries {
         let p = if kind == "ui" {
             ui_out.join(fname)
@@ -165,12 +342,30 @@ fn verify_golden_m6_hashes_against_configured_client() {
             eff_out.join(fname)
         };
         let bytes = fs::read(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-        assert_eq!(
-            sha256_hex(&bytes),
-            *expected,
-            "golden M6 SHA-256 mismatch for {}/{kind}/{fname}",
-            profile.id
-        );
+        let actual = sha256_hex(&bytes);
+        if update {
+            new_hashes.insert((kind.clone(), fname.clone()), actual);
+        } else {
+            assert_eq!(
+                actual, *expected,
+                "golden M6 SHA-256 mismatch for {}/{kind}/{fname}",
+                profile.id
+            );
+        }
+    }
+    if update && !new_hashes.is_empty() {
+        let mut out_lines = Vec::new();
+        for line in content.lines() {
+            let p: Vec<&str> = line.split_whitespace().collect();
+            if p.len() >= 4 && p[1] == profile.id {
+                if let Some(h) = new_hashes.get(&(p[2].to_string(), p[3].to_string())) {
+                    out_lines.push(format!("{h}  {}  {}  {}", p[1], p[2], p[3]));
+                    continue;
+                }
+            }
+            out_lines.push(line.to_string());
+        }
+        fs::write(&golden_path, format!("{}\n", out_lines.join("\n"))).expect("write golden");
     }
     let _ = fs::remove_dir_all(&tmp_base);
 }

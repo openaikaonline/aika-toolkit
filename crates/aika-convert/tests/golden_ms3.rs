@@ -153,7 +153,7 @@ fn synthetic_ms3_to_glb_preserves_outward_normals_and_determinism() {
     );
 
     let reg = ProfileRegistry::load_builtins().expect("builtins");
-    let prof = reg.get("header12-suffix6-sl304").expect("profile");
+    let prof = reg.get("header12_suffix6_sl304").expect("profile");
     let (glb1, _) =
         convert_ms3_bytes_to_glb(&raw, "tri.ms3", "tri", prof, &TextureResolver::empty())
             .expect("glb 1");
@@ -209,21 +209,26 @@ fn verify_golden_ms3_hashes_against_configured_client() {
         .join("ms3.sha256");
     let contents = fs::read_to_string(&golden_file).expect("read tests/golden/ms3.sha256");
 
+    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
     let tex_resolver = TextureResolver::from_client_dir(&resolved.path);
     let mut checked = 0usize;
+    let mut updated_lines: Vec<String> = Vec::new();
     for line in contents.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            updated_lines.push(line.to_string());
             continue;
         }
         let cols: Vec<&str> = trimmed.splitn(3, "  ").collect();
         if cols.len() != 3 {
+            updated_lines.push(line.to_string());
             continue;
         }
         let expected_hash = cols[0].trim();
         let prof_id = cols[1].trim();
         let rel_path = cols[2].trim();
         if prof_id != profile.id {
+            updated_lines.push(line.to_string());
             continue;
         }
         let full_path = resolved.path.join(rel_path);
@@ -244,11 +249,18 @@ fn verify_golden_ms3_hashes_against_configured_client() {
                 .unwrap_or_else(|e| panic!("failed to convert {rel_path}: {e}"));
         let glb = maybe_glb.unwrap_or_else(|| panic!("expected non-empty glb for {rel_path}"));
         let actual_hash = sha256_hex(&glb);
-        assert_eq!(
-            actual_hash, expected_hash,
-            "golden .glb SHA-256 mismatch for {prof_id}/{rel_path}"
-        );
+        if update {
+            updated_lines.push(format!("{actual_hash}  {prof_id}  {rel_path}"));
+        } else {
+            assert_eq!(
+                actual_hash, expected_hash,
+                "golden .glb SHA-256 mismatch for {prof_id}/{rel_path}"
+            );
+        }
         checked += 1;
+    }
+    if update && checked > 0 {
+        fs::write(&golden_file, format!("{}\n", updated_lines.join("\n"))).expect("write golden");
     }
 
     if checked == 0 {

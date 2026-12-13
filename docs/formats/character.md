@@ -7,7 +7,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 ## 1. Skeleton -> `.bon` -> `.msh` -> `.jit` Chain `[CONFIRMED]`
 
 1. **`Ani/BoneAniList.bin` -> `<client>/Ani/<skeleton_name>.bon`**:
-   - Active skeleton entries (`152` in `header12-suffix6-sl304`, `151` in `header12-suffix11-sl72`) resolve **`152 / 152` (`100.0%`)** directly to `<client>/Ani/<skeleton_name>.bon`.
+   - Active skeleton entries (`152` in `header12_suffix6_sl304`, `151` in `header12_suffix11_sl72`) resolve **`152 / 152` (`100.0%`)** directly to `<client>/Ani/<skeleton_name>.bon`.
    - Skeleton prefixes:
      - `CH01..CH06`: 6 playable classes (Warrior, Crusader, Sniper, Dual Gunner, Night Magician, Cleric; `8` equipment part slots each).
      - `PR01..PR03`: Prans (fairy companions).
@@ -30,7 +30,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 
 In MT, we observed that `ItemList.mesh_id_equip` (`offset 0x12E`) only matched `16 / 110` IDs in `Objects/MeshList.bin` and hypothesized that it instead indexes character/equipment `<client>/Mesh/*.msh` files.
 
-**Empirical test on `header12-suffix6-sl304` (`ItemList6.bin`, `18,921` active items)**:
+**Empirical test on `header12_suffix6_sl304` (`ItemList6.bin`, `18,921` active items)**:
 - **Items with `mesh_id_equip > 0`**: `890` items total.
 - **Resolution rule (`[CONFIRMED]`)**: `mesh_id_equip` is a **1-based index into `Ani/BoneAniList.bin`** (`BoneAniList[mesh_id_equip - 1].skeleton_name`), combined with `item_type` (`0` = Face -> part `01`, `1` = Hair -> part `03`/`02`, `9` = Mount, `10` = Pran, `1000+` = Mob/NPC weapon) and `mesh_id_variant` (`0x130`):
   - **Resolved to existing `<client>/Mesh/*.msh`**: **`858 / 890` (`96.4%`)**!

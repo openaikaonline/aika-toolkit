@@ -5,7 +5,7 @@
 //! names matching their byte offset within the binary record.
 
 use crate::table::cipher::{unwrap_table_container, ChecksumKind, CipherKind};
-use crate::table::{decode_cp1252_cstr, TableError};
+use crate::table::{decode_cp1252_cstr, decode_cstr_with_encoding, TableError};
 use aika_profile::VersionProfile;
 use serde::Serialize;
 
@@ -115,8 +115,9 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
     let mut records = Vec::new();
     for id in 0..dec.record_count {
         let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
-        let name = decode_cp1252_cstr(&rec[0..64]);
-        let name_alt = decode_cp1252_cstr(&rec[64..128]);
+        let enc = &profile.table_container.string_encoding;
+        let name = decode_cstr_with_encoding(&rec[0..64], enc);
+        let name_alt = decode_cstr_with_encoding(&rec[64..128], enc);
         if name.is_empty() && name_alt.is_empty() {
             continue;
         }
@@ -124,7 +125,7 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
             id,
             name,
             name_alt,
-            description: decode_cp1252_cstr(&rec[128..256]),
+            description: decode_cstr_with_encoding(&rec[128..256], enc),
             is_stackable: rd_u16(rec, 0x100),
             item_type: rd_u16(rec, 0x102),
             unk_0x104: rd_u32(rec, 0x104),
@@ -226,8 +227,9 @@ pub fn parse_skill_data(
     let mut records = Vec::new();
     for id in 0..dec.record_count {
         let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
-        let name = decode_cp1252_cstr(&rec[20..84]);
-        let name_alt = decode_cp1252_cstr(&rec[84..148]);
+        let enc = &profile.table_container.string_encoding;
+        let name = decode_cstr_with_encoding(&rec[20..84], enc);
+        let name_alt = decode_cstr_with_encoding(&rec[84..148], enc);
         if name.is_empty() && name_alt.is_empty() {
             continue;
         }
@@ -246,7 +248,7 @@ pub fn parse_skill_data(
             mp_cost: rd_i32(rec, 172),
             cooldown_ms: rd_i32(rec, 184),
             cast_time_ms: rd_i32(rec, 320),
-            description: decode_cp1252_cstr(&rec[428..684]),
+            description: decode_cstr_with_encoding(&rec[428..684], enc),
         });
     }
 

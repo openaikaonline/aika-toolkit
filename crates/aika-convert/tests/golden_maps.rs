@@ -226,8 +226,10 @@ fn verify_golden_map_hashes_against_configured_client() {
         return;
     }
 
+    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
     let opts = SectorExportOptions::default();
     let mut verified = 0usize;
+    let mut new_hashes: BTreeMap<(String, String), String> = BTreeMap::new();
     for (sec, checks) in &by_sector {
         let (sx, sy) = parse_sector_id(sec).expect("valid sector id");
         let bundle = assemble_sector_scene(&resolved.path, &profile, sx, sy, &opts)
@@ -248,13 +250,32 @@ fn verify_golden_map_hashes_against_configured_client() {
                 }
                 other => panic!("unknown golden kind {other}"),
             };
-            assert_eq!(
-                actual, *expected_hash,
-                "golden map SHA-256 mismatch for {}/{sec} ({kind})",
-                profile.id
-            );
+            if update {
+                new_hashes.insert((sec.clone(), kind.clone()), actual);
+            } else {
+                assert_eq!(
+                    actual, *expected_hash,
+                    "golden map SHA-256 mismatch for {}/{sec} ({kind})",
+                    profile.id
+                );
+            }
             verified += 1;
         }
+    }
+    if update && verified > 0 {
+        let mut out_lines = Vec::new();
+        for line in content.lines() {
+            let s = line.trim();
+            let parts: Vec<&str> = s.split_whitespace().collect();
+            if parts.len() >= 4 && parts[1] == profile.id {
+                if let Some(h) = new_hashes.get(&(parts[2].to_string(), parts[3].to_string())) {
+                    out_lines.push(format!("{h}  {}  {}  {}", parts[1], parts[2], parts[3]));
+                    continue;
+                }
+            }
+            out_lines.push(line.to_string());
+        }
+        fs::write(&golden_path, format!("{}\n", out_lines.join("\n"))).expect("write golden");
     }
     eprintln!(
         "verified {verified} golden map hashes across {} sectors for profile '{}'",

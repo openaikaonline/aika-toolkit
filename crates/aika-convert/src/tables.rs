@@ -63,39 +63,22 @@ impl TableKind {
         }
     }
 
-    /// Resolves a CLI table name or filename stem into a [`TableKind`].
+    /// Resolves a canonical `snake_case` CLI table name into a [`TableKind`].
     pub fn from_name(name: &str) -> Option<Self> {
-        let low = name
-            .trim()
-            .trim_end_matches(".bin")
-            .to_ascii_lowercase()
-            .replace('-', "_");
-        if low == "item_list" || low.starts_with("itemlist") {
-            Some(TableKind::ItemList)
-        } else if low == "skill_data" || low.starts_with("skilldata") {
-            Some(TableKind::SkillData)
-        } else if low == "sl" {
-            Some(TableKind::Sl)
-        } else if low == "bone_ani_list" || low == "boneanilist" {
-            Some(TableKind::BoneAniList)
-        } else if low == "ani_table" || low == "anitable" {
-            Some(TableKind::AniTable)
-        } else if low == "valid_index" || low == "validindex" {
-            Some(TableKind::ValidIndex)
-        } else if low == "mesh_list" || low == "meshlist" {
-            Some(TableKind::MeshList)
-        } else if low == "lod_list" || low == "lodlist" {
-            Some(TableKind::LodList)
-        } else if low == "mesh_texture_list" || low == "meshtexturelist" {
-            Some(TableKind::MeshTextureList)
-        } else if low == "mob_pos" || low == "mobpos" {
-            Some(TableKind::MobPos)
-        } else if low == "npc_pos" || low == "npcpos" {
-            Some(TableKind::NpcPos)
-        } else if low == "an2_info" || low == "an2info" {
-            Some(TableKind::An2Info)
-        } else {
-            None
+        match name.trim() {
+            "item_list" => Some(TableKind::ItemList),
+            "skill_data" => Some(TableKind::SkillData),
+            "sl" => Some(TableKind::Sl),
+            "bone_ani_list" => Some(TableKind::BoneAniList),
+            "ani_table" => Some(TableKind::AniTable),
+            "valid_index" => Some(TableKind::ValidIndex),
+            "mesh_list" => Some(TableKind::MeshList),
+            "lod_list" => Some(TableKind::LodList),
+            "mesh_texture_list" => Some(TableKind::MeshTextureList),
+            "mob_pos" => Some(TableKind::MobPos),
+            "npc_pos" => Some(TableKind::NpcPos),
+            "an2_info" => Some(TableKind::An2Info),
+            _ => None,
         }
     }
 

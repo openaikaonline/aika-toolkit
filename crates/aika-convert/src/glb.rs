@@ -3,6 +3,7 @@
 //! Produces self-contained `.glb` files with embedded PNG textures, 4-byte aligned
 //! binary buffer views, valid `POSITION` min/max bounds, and deterministic JSON output.
 
+use aika_formats::naming::{to_snake_case, to_snake_case_stem};
 use aika_ir::{AlphaModeIr, BoneIr, SceneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -198,12 +199,15 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
         let png_bytes = encode_texture_png(tex, drop_alpha)?;
         let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
         let img_idx = images.len();
+        let tex_snake = to_snake_case_stem(&tex.name);
         images.push(json!({
-            "name": tex.name,
+            "name": tex_snake,
             "bufferView": bv_idx,
-            "mimeType": "image/png"
+            "mimeType": "image/png",
+            "extras": { "source_name": tex.name }
         }));
         textures.push(json!({
+            "name": tex_snake,
             "sampler": 0,
             "source": img_idx
         }));
@@ -219,7 +223,8 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
         }
         let mut m = Map::new();
-        m.insert("name".into(), json!(mat.name));
+        m.insert("name".into(), json!(to_snake_case(&mat.name)));
+        m.insert("extras".into(), json!({ "source_name": mat.name }));
         m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
         if mat.double_sided {
             m.insert("doubleSided".into(), json!(true));
@@ -296,30 +301,32 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
             "type": "VEC3"
         }));
 
-        // TEXCOORD_0
-        let mut uv_bytes = Vec::with_capacity(vcount * 8);
-        for uv in &prim.uvs {
-            uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
-            uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
-        }
-        let uv_bv = append_buffer_view(
-            &mut bin,
-            &mut buffer_views,
-            &uv_bytes,
-            Some(TARGET_ARRAY_BUFFER),
-        );
-        let uv_acc = accessors.len();
-        accessors.push(json!({
-            "bufferView": uv_bv,
-            "componentType": COMP_FLOAT,
-            "count": vcount,
-            "type": "VEC2"
-        }));
-
         let mut attrs = Map::new();
         attrs.insert("POSITION".into(), json!(pos_acc));
         attrs.insert("NORMAL".into(), json!(nrm_acc));
-        attrs.insert("TEXCOORD_0".into(), json!(uv_acc));
+
+        // Optional TEXCOORD_0 (omitted when a debug mesh such as a navmesh has no UVs).
+        if prim.uvs.len() == vcount {
+            let mut uv_bytes = Vec::with_capacity(vcount * 8);
+            for uv in &prim.uvs {
+                uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
+                uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
+            }
+            let uv_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &uv_bytes,
+                Some(TARGET_ARRAY_BUFFER),
+            );
+            let uv_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": uv_bv,
+                "componentType": COMP_FLOAT,
+                "count": vcount,
+                "type": "VEC2"
+            }));
+            attrs.insert("TEXCOORD_0".into(), json!(uv_acc));
+        }
 
         // Optional TEXCOORD_1 (lightmap UVs)
         if let Some(uvs1) = &prim.uvs1 {
@@ -417,12 +424,27 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
             "generator": "aika-rs"
         }),
     );
+    let mesh_snake = to_snake_case(&mesh.name);
     root.insert("scene".into(), json!(0));
-    root.insert("scenes".into(), json!([{ "nodes": [0] }]));
-    root.insert("nodes".into(), json!([{ "name": mesh.name, "mesh": 0 }]));
+    root.insert(
+        "scenes".into(),
+        json!([{ "name": mesh_snake, "nodes": [0] }]),
+    );
+    root.insert(
+        "nodes".into(),
+        json!([{
+            "name": mesh_snake,
+            "mesh": 0,
+            "extras": { "source_name": mesh.name }
+        }]),
+    );
     root.insert(
         "meshes".into(),
-        json!([{ "name": mesh.name, "primitives": primitives }]),
+        json!([{
+            "name": mesh_snake,
+            "primitives": primitives,
+            "extras": { "source_name": mesh.name }
+        }]),
     );
     root.insert("materials".into(), Value::Array(materials));
     if !textures.is_empty() {
@@ -488,12 +510,15 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
         let png_bytes = encode_texture_png(tex, drop_alpha)?;
         let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
         let img_idx = images.len();
+        let tex_snake = to_snake_case_stem(&tex.name);
         images.push(json!({
-            "name": tex.name,
+            "name": tex_snake,
             "bufferView": bv_idx,
-            "mimeType": "image/png"
+            "mimeType": "image/png",
+            "extras": { "source_name": tex.name }
         }));
         textures.push(json!({
+            "name": tex_snake,
             "sampler": 0,
             "source": img_idx
         }));
@@ -509,7 +534,8 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
         }
         let mut m = Map::new();
-        m.insert("name".into(), json!(mat.name));
+        m.insert("name".into(), json!(to_snake_case(&mat.name)));
+        m.insert("extras".into(), json!({ "source_name": mat.name }));
         m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
         if mat.double_sided {
             m.insert("doubleSided".into(), json!(true));
@@ -766,34 +792,48 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
     let joint_indices: Vec<usize> = (0..ch.bones.len()).map(|i| joint_base + i).collect();
     let skeleton_root = root_bones.first().copied().unwrap_or(joint_base);
 
+    let ch_snake = to_snake_case(&ch.name);
     if has_base_mesh {
         let idx = gltf_meshes.len();
         nodes.push(json!({
-            "name": ch.name,
+            "name": ch_snake,
             "mesh": idx,
-            "skin": idx
+            "skin": idx,
+            "extras": { "source_name": ch.name }
         }));
-        gltf_meshes.push(json!({ "name": ch.name, "primitives": primitives }));
+        gltf_meshes.push(json!({
+            "name": ch_snake,
+            "primitives": primitives,
+            "extras": { "source_name": ch.name }
+        }));
         gltf_skins.push(json!({
-            "name": format!("{}_armature", ch.name),
+            "name": format!("{ch_snake}_armature"),
             "inverseBindMatrices": ibm_acc,
             "joints": joint_indices,
-            "skeleton": skeleton_root
+            "skeleton": skeleton_root,
+            "extras": { "source_name": format!("{}_armature", ch.name) }
         }));
     }
     for (part_name, prim_json, p_ibm_acc) in extra_meshes {
         let idx = gltf_meshes.len();
+        let part_snake = to_snake_case(&part_name);
         nodes.push(json!({
-            "name": part_name,
+            "name": part_snake,
             "mesh": idx,
-            "skin": idx
+            "skin": idx,
+            "extras": { "source_name": part_name }
         }));
-        gltf_meshes.push(json!({ "name": part_name, "primitives": [prim_json] }));
+        gltf_meshes.push(json!({
+            "name": part_snake,
+            "primitives": [prim_json],
+            "extras": { "source_name": part_name }
+        }));
         gltf_skins.push(json!({
-            "name": format!("{}_armature", part_name),
+            "name": format!("{part_snake}_armature"),
             "inverseBindMatrices": p_ibm_acc,
             "joints": joint_indices,
-            "skeleton": skeleton_root
+            "skeleton": skeleton_root,
+            "extras": { "source_name": format!("{part_name}_armature") }
         }));
     }
     for (i, b) in ch.bones.iter().enumerate() {
@@ -811,7 +851,10 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
         }),
     );
     root.insert("scene".into(), json!(0));
-    root.insert("scenes".into(), json!([{ "nodes": scene_roots }]));
+    root.insert(
+        "scenes".into(),
+        json!([{ "name": ch_snake, "nodes": scene_roots }]),
+    );
     root.insert("nodes".into(), Value::Array(nodes));
     if has_any_mesh {
         root.insert("meshes".into(), Value::Array(gltf_meshes));
@@ -949,25 +992,23 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
             }
 
             let mut anim_obj = Map::new();
-            anim_obj.insert("name".into(), json!(clip.name));
+            anim_obj.insert("name".into(), json!(to_snake_case(&clip.name)));
             anim_obj.insert("samplers".into(), Value::Array(samplers));
             anim_obj.insert("channels".into(), Value::Array(channels));
+            let mut anim_extras = Map::new();
+            anim_extras.insert("source_name".into(), json!(clip.name));
             if !clip.events.is_empty() {
                 let ev_json: Vec<Value> = clip
                     .events
                     .iter()
                     .map(|e| json!({ "frame": e.frame, "time_sec": e.time_sec }))
                     .collect();
-                anim_obj.insert(
-                    "extras".into(),
-                    json!({
-                        "source_stem": clip.source_stem,
-                        "source_version": clip.source_version,
-                        "fps": clip.fps,
-                        "events": ev_json
-                    }),
-                );
+                anim_extras.insert("source_stem".into(), json!(clip.source_stem));
+                anim_extras.insert("source_version".into(), json!(clip.source_version));
+                anim_extras.insert("fps".into(), json!(clip.fps));
+                anim_extras.insert("events".into(), Value::Array(ev_json));
             }
+            anim_obj.insert("extras".into(), Value::Object(anim_extras));
             gltf_anims.push(Value::Object(anim_obj));
         }
         if !gltf_anims.is_empty() {
@@ -1003,7 +1044,8 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
 
 fn bone_to_node_json(bone: &BoneIr, children: &[usize]) -> Value {
     let mut obj = Map::new();
-    obj.insert("name".into(), json!(bone.name));
+    obj.insert("name".into(), json!(to_snake_case(&bone.name)));
+    obj.insert("extras".into(), json!({ "source_name": bone.name }));
     obj.insert("translation".into(), json!(bone.local_translation));
     obj.insert("rotation".into(), json!(bone.local_rotation_xyzw));
     obj.insert("scale".into(), json!(bone.local_scale));
@@ -1034,12 +1076,15 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
         let png_bytes = encode_texture_png(tex, drop_alpha)?;
         let bv = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
         let img_idx = images.len();
+        let tex_snake = to_snake_case_stem(&tex.name);
         images.push(json!({
-            "name": tex.name,
+            "name": tex_snake,
             "mimeType": "image/png",
-            "bufferView": bv
+            "bufferView": bv,
+            "extras": { "source_name": tex.name }
         }));
         textures.push(json!({
+            "name": tex_snake,
             "sampler": 0,
             "source": img_idx
         }));
@@ -1055,7 +1100,8 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
             pbr.insert("baseColorTexture".into(), json!({ "index": ti }));
         }
         let mut m = Map::new();
-        m.insert("name".into(), json!(mat.name));
+        m.insert("name".into(), json!(to_snake_case(&mat.name)));
+        m.insert("extras".into(), json!({ "source_name": mat.name }));
         m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
         if mat.double_sided {
             m.insert("doubleSided".into(), json!(true));
@@ -1220,7 +1266,11 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
         if !gltf_prims.is_empty() {
             let new_idx = gltf_meshes.len();
             mesh_remap[mi] = Some(new_idx);
-            gltf_meshes.push(json!({ "name": mname, "primitives": gltf_prims }));
+            gltf_meshes.push(json!({
+                "name": to_snake_case(mname),
+                "primitives": gltf_prims,
+                "extras": { "source_name": mname }
+            }));
         }
     }
 
@@ -1232,7 +1282,8 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
             continue;
         };
         let mut obj = Map::new();
-        obj.insert("name".into(), json!(nd.name));
+        obj.insert("name".into(), json!(to_snake_case(&nd.name)));
+        obj.insert("extras".into(), json!({ "source_name": nd.name }));
         obj.insert("mesh".into(), json!(mapped_mesh));
         if nd.translation != [0.0, 0.0, 0.0] {
             obj.insert("translation".into(), json!(nd.translation));
@@ -1260,7 +1311,7 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
     root.insert("scene".into(), json!(0));
     root.insert(
         "scenes".into(),
-        json!([{ "name": scene.name, "nodes": root_indices }]),
+        json!([{ "name": to_snake_case(&scene.name), "nodes": root_indices }]),
     );
     root.insert("nodes".into(), Value::Array(nodes));
     if !gltf_meshes.is_empty() {
@@ -1451,5 +1502,62 @@ mod tests {
         let (ct_blend, j_blend) = extract_png_color_type(blend_rgba, c_blend.mode);
         assert_eq!(ct_blend, 6, "BLEND PNG must preserve RGBA (6)");
         assert_eq!(j_blend["materials"][0]["alphaMode"], "BLEND");
+    }
+
+    #[test]
+    fn normalizes_gltf_names_to_snake_case_and_preserves_source_name() {
+        let mesh = StaticMeshIr {
+            name: "MeshPCMarkSelling02".into(),
+            primitives: vec![MeshPrimitiveIr {
+                positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                normals: vec![[0.0, 0.0, 1.0]; 3],
+                uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                uvs1: None,
+                colors_rgba8: None,
+                indices: vec![0, 1, 2],
+                material_index: 0,
+            }],
+            materials: vec![MaterialIr {
+                name: "PCMarkSelling.psd".into(),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(0),
+                alpha_mode: AlphaModeIr::Opaque,
+                double_sided: false,
+                unresolved_texture: None,
+            }],
+            textures: vec![TextureIr {
+                name: "PCMarkSelling.jit".into(),
+                width: 1,
+                height: 1,
+                rgba8: vec![255, 255, 255, 255],
+            }],
+        };
+
+        let glb = write_static_mesh_glb(&mesh).expect("write glb");
+        let jlen = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+        let json: Value = serde_json::from_slice(&glb[20..20 + jlen]).expect("json");
+
+        assert_eq!(json["scenes"][0]["name"], "mesh_pc_mark_selling_02");
+        assert_eq!(json["nodes"][0]["name"], "mesh_pc_mark_selling_02");
+        assert_eq!(
+            json["nodes"][0]["extras"]["source_name"],
+            "MeshPCMarkSelling02"
+        );
+        assert_eq!(json["meshes"][0]["name"], "mesh_pc_mark_selling_02");
+        assert_eq!(
+            json["meshes"][0]["extras"]["source_name"],
+            "MeshPCMarkSelling02"
+        );
+        assert_eq!(json["materials"][0]["name"], "pc_mark_selling_psd");
+        assert_eq!(
+            json["materials"][0]["extras"]["source_name"],
+            "PCMarkSelling.psd"
+        );
+        assert_eq!(json["images"][0]["name"], "pc_mark_selling");
+        assert_eq!(
+            json["images"][0]["extras"]["source_name"],
+            "PCMarkSelling.jit"
+        );
+        assert_eq!(json["textures"][0]["name"], "pc_mark_selling");
     }
 }

@@ -3,11 +3,12 @@
 
 use crate::maps::write_rgba_png;
 use crate::tables::TableKind;
-use crate::ConvertError;
+use crate::{write_manifest_json, ConvertError};
 use aika_formats::jit::decode_jit;
+use aika_formats::naming::NameRegistry;
 use aika_formats::table::parse_item_list;
 use aika_formats::ui::{
-    map_item_icon_id, parse_colored_text_dat, parse_strdef, parse_ui_scene_layout,
+    map_item_icon_id, parse_colored_text_dat, parse_strdef_with_encoding, parse_ui_scene_layout,
     parse_ui_texture_list, parse_ypoint_dat, parse_ypoint_links_dat, UiWidgetRecord,
     ITEM_ICON_SIZE,
 };
@@ -54,6 +55,8 @@ pub fn export_ui_assets(
     })?;
     let ui_dir = client_dir.join("UI");
 
+    let mut manifest = NameRegistry::new();
+
     // 1. Decode ItemIcons01..NN.jit atlases -> PNG and cache in memory for icon cropping.
     let mut atlases: HashMap<u32, (u32, u32, Vec<u8>)> = HashMap::new();
     let atlas_dir = out_dir.join("atlases");
@@ -62,13 +65,16 @@ pub fn export_ui_assets(
         source,
     })?;
     for n in 1u32..=20 {
-        let p = ui_dir.join(format!("ItemIcons{n:02}.jit"));
+        let orig = format!("ItemIcons{n:02}.jit");
+        let p = ui_dir.join(&orig);
         if !p.is_file() {
             continue;
         }
         if let Ok(raw) = fs::read(&p) {
             if let Ok(dec) = decode_jit(&raw) {
-                let dst = atlas_dir.join(format!("ItemIcons{n:02}.png"));
+                let snake_rel =
+                    manifest.register_path(&format!("atlases/{orig}"), Some("png"), "ui_atlas");
+                let dst = out_dir.join(&snake_rel);
                 write_rgba_png(&dst, dec.header.width, dec.header.height, &dec.rgba)?;
                 atlases.insert(n, (dec.header.width, dec.header.height, dec.rgba));
             }
@@ -177,7 +183,9 @@ pub fn export_ui_assets(
     for sp in strdef_candidates {
         if sp.is_file() {
             if let Ok(raw) = fs::read(&sp) {
-                if let Ok(entries) = parse_strdef(&raw) {
+                if let Ok(entries) =
+                    parse_strdef_with_encoding(&raw, &profile.table_container.string_encoding)
+                {
                     strdef_entries = entries.len();
                     let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
                     fs::write(out_dir.join("strdef.json"), text).map_err(|source| {
@@ -218,13 +226,19 @@ pub fn export_ui_assets(
         source,
     })?;
     if let Ok(rd) = fs::read_dir(&ui_dir) {
-        for ent in rd.flatten() {
-            let p = ent.path();
-            if !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dat")) {
-                continue;
-            }
+        let mut dat_paths: Vec<std::path::PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dat")))
+            .collect();
+        dat_paths.sort();
+        for p in dat_paths {
             let stem = p
                 .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let fname = p
+                .file_name()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let Ok(raw) = fs::read(&p) else { continue };
@@ -240,12 +254,10 @@ pub fn export_ui_assets(
                 serde_json::to_string_pretty(&parse_colored_text_dat(&raw)).ok()
             };
             if let Some(txt) = json_text {
-                fs::write(dat_dir.join(format!("{stem}.json")), txt).map_err(|source| {
-                    ConvertError::Io {
-                        path: dat_dir.join(format!("{stem}.json")),
-                        source,
-                    }
-                })?;
+                let snake_rel =
+                    manifest.register_path(&format!("dat/{fname}"), Some("json"), "ui_dat");
+                let dst = out_dir.join(&snake_rel);
+                fs::write(&dst, txt).map_err(|source| ConvertError::Io { path: dst, source })?;
                 dat_files_exported += 1;
             }
         }
@@ -293,10 +305,13 @@ pub fn export_ui_assets(
                 }
             })?;
             render_ui_layout_png(&widgets, &out_dir.join(format!("{out_stem}.png")))?;
+            manifest.register_path(&cname, Some("json"), "ui_layout");
             scene_layouts_exported.push((cname, widgets.len()));
             break;
         }
     }
+
+    let _ = write_manifest_json(&manifest, out_dir);
 
     Ok(UiExportReport {
         atlases_exported: atlases.len(),
@@ -388,38 +403,40 @@ pub fn extract_audio_and_inventory(
         })?;
     }
 
+    let mut manifest = NameRegistry::new();
+
     if let Ok(rd) = fs::read_dir(client_dir.join("Sound")) {
-        for ent in rd.flatten() {
-            let p = ent.path();
-            if !p.is_file() {
-                continue;
-            }
+        let mut paths: Vec<std::path::PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        paths.sort();
+        for p in paths {
             let Ok(raw) = fs::read(&p) else { continue };
-            let stem = p
-                .file_stem()
+            let fname = p
+                .file_name()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
             if raw.len() >= 4 && &raw[0..4] == b"RIFF" {
                 rep.sound_wav += 1;
                 if write_files {
-                    fs::write(snd_out.join(format!("{stem}.wav")), &raw).map_err(|source| {
-                        ConvertError::Io {
-                            path: snd_out.join(format!("{stem}.wav")),
-                            source,
-                        }
-                    })?;
+                    let snake_rel =
+                        manifest.register_path(&format!("sound/{fname}"), Some("wav"), "audio");
+                    let dst = out_dir.join(&snake_rel);
+                    fs::write(&dst, &raw)
+                        .map_err(|source| ConvertError::Io { path: dst, source })?;
                 }
             } else if (raw.len() >= 3 && &raw[0..3] == b"ID3")
                 || (raw.len() >= 2 && raw[0] == 0xFF && (raw[1] & 0xE0) == 0xE0)
             {
                 rep.sound_mp3 += 1;
                 if write_files {
-                    fs::write(snd_out.join(format!("{stem}.mp3")), &raw).map_err(|source| {
-                        ConvertError::Io {
-                            path: snd_out.join(format!("{stem}.mp3")),
-                            source,
-                        }
-                    })?;
+                    let snake_rel =
+                        manifest.register_path(&format!("sound/{fname}"), Some("mp3"), "audio");
+                    let dst = out_dir.join(&snake_rel);
+                    fs::write(&dst, &raw)
+                        .map_err(|source| ConvertError::Io { path: dst, source })?;
                 }
             } else {
                 rep.sound_other_skipped += 1;
@@ -428,17 +445,27 @@ pub fn extract_audio_and_inventory(
     }
 
     if let Ok(rd) = fs::read_dir(client_dir.join("BGM")) {
-        for ent in rd.flatten() {
-            let p = ent.path();
-            if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")) {
-                rep.bgm_mp3 += 1;
-                if write_files {
-                    if let Some(fname) = p.file_name() {
-                        let _ = fs::copy(&p, bgm_out.join(fname));
-                    }
+        let mut paths: Vec<std::path::PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")))
+            .collect();
+        paths.sort();
+        for p in paths {
+            rep.bgm_mp3 += 1;
+            if write_files {
+                if let Some(fname) = p.file_name() {
+                    let fname_s = fname.to_string_lossy();
+                    let snake_rel =
+                        manifest.register_path(&format!("bgm/{fname_s}"), Some("mp3"), "audio");
+                    let _ = fs::copy(&p, out_dir.join(&snake_rel));
                 }
             }
         }
+    }
+
+    if write_files && !manifest.entries().is_empty() {
+        let _ = write_manifest_json(&manifest, out_dir);
     }
 
     if let Ok(rd) = fs::read_dir(client_dir.join("Shader")) {

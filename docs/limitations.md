@@ -11,7 +11,7 @@ This document lists intentional export approximations, client data quirks, and r
 - **`Effect/STextures/S_AutoFishingBuff01.jit`**: `4,096`-byte file with corrupt `"JT3\0__CO1\0\0\0ting"` header; rejected via `JitError::CorruptHeader`.
 - **Empty `.att` in Client B**: one `0`-byte `.att` file is skipped with a warning during audits.
 - **Multi-part `.msh` bind-pose divergence**: some multi-part characters (`CH01..CH05`, `MT03`, `MT06`, `PR03`, `MT41`) contain `.msh` parts exported in different 3ds Max bind poses; `aika-convert` preserves per-part IBMs via multiple glTF `skins` sharing one joint hierarchy.
-- **Unresolved player armor (`2.5%`)**: `128 / 5,040` items with `mesh_id_variant > 0` have no matching `.msh` file on disk (deprecated/event variants).
+- **Unresolved player armor (`2.5%`)**: `128 / 5,040` items with `mesh_id_variant > 0` have no matching `.msh` file on disk (unshipped event variants).
 
 ## Remaining `[HYPOTHESIS]` & `[UNKNOWN]` Fields
 - `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`) and header `event_words` trailing flag codes `[UNKNOWN]`.

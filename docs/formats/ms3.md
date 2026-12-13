@@ -2,7 +2,7 @@
 
 This document specifies the binary layout of Aika Online static mesh files (`.MS3`, located in `<client>/Objects/`, `<client>/Effect/`, and `<client>/Mesh/`), implemented in `aika-formats::ms3`.
 
-All fields below were validated byte-for-byte against `2,879` `.MS3` files in `header12-suffix6-sl304` and `2,862` `.MS3` files in `header12-suffix11-sl72` (`5,741 / 5,741` parsed with `0` failures). No `.MS3` file in either client carries skeletal bone/skinning data.
+All fields below were validated byte-for-byte against `2,879` `.MS3` files in `header12_suffix6_sl304` and `2,862` `.MS3` files in `header12_suffix11_sl72` (`5,741 / 5,741` parsed with `0` failures). No `.MS3` file in either client carries skeletal bone/skinning data.
 
 ---
 
@@ -16,7 +16,7 @@ All fields below were validated byte-for-byte against `2,879` `.MS3` files in `h
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
 | `0x14` | `u32` | `mesh_count` | `[CONFIRMED]` | Number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). |
-| `0x18` | `u32` | `vertex_flags` | `[CONFIRMED]` | Vertex layout selector: `0x0`, `0x1`, or `0x10000` (see §3). |
+| `0x18` | `u32` | `vertex_flags` | `[CONFIRMED]` | Vertex layout selector: `0x0`, `0x1`, or `0x10000` (see Â§3). |
 
 ---
 
@@ -74,8 +74,8 @@ A systematic scan of all `.MS3` files revealed raw `NaN` floats exclusively in U
 
 | Profile | Total `.MS3` | Files with `NaN` (any) | Files with `NaN` in `uv` (`TEXCOORD_0`) | Files with `NaN` in `lightmap_uv` (`TEXCOORD_1`) | `NaN` in `position` / `normal` |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `header12-suffix6-sl304` | 2,879 | **555** | 418 (`50,842` verts) | 137 (`29,527` verts) | 0 / 0 |
-| `header12-suffix11-sl72` | 2,862 | **566** | 429 (`52,517` verts) | 137 (`29,527` verts) | 0 / 0 |
+| `header12_suffix6_sl304` | 2,879 | **555** | 418 (`50,842` verts) | 137 (`29,527` verts) | 0 / 0 |
+| `header12_suffix11_sl72` | 2,862 | **566** | 429 (`52,517` verts) | 137 (`29,527` verts) | 0 / 0 |
 
 Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_FLOAT`), `aika-convert` sanitizes non-finite UV components to `0.0` during IR conversion.
 
@@ -98,10 +98,10 @@ Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_
 | `0x10` | `[f32; 6]` | `bbox` | `[CONFIRMED]` | Per-subset AABB stored in order `[max_x, min_x, max_y, min_y, max_z, min_z]`. |
 
 ### Empty Effect Placeholders `[CONFIRMED]`
-Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
+Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`Â±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
 
 ---
 
 ## 5. Cross-Version Differences `[CONFIRMED]`
 
-The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 6 vertex layouts, 40-byte subsets) is **identical** between `header12-suffix6-sl304` and `header12-suffix11-sl72`. Only the set of shipped files and occasional texture assets differ between client versions.
+The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 6 vertex layouts, 40-byte subsets) is **identical** between `header12_suffix6_sl304` and `header12_suffix11_sl72`. Only the set of shipped files and occasional texture assets differ between client versions.

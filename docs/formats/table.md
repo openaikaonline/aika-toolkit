@@ -12,7 +12,7 @@ Obfuscated root tables (`ItemList<suffix>.bin`, `SkillData<suffix>.bin`) use the
 
 | Offset | Size | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `header_len` (`0` or `12`) | `header` | `[CONFIRMED]` | Optional 12-byte plaintext header in newer profiles (bytes `0..2` carry a 2-letter ASCII tag observed in the profile, followed by 10 metadata bytes); absent (`0` bytes) in legacy profiles. |
+| `0x00` | `header_len` (`0` or `12`) | `header` | `[CONFIRMED]` | Optional 12-byte plaintext header in newer profiles (bytes `0..2` carry a 2-letter ASCII tag observed in the profile, followed by 10 metadata bytes); absent (`0` bytes) in earlier profiles. |
 | `header_len` | `N * record_size` | `body` | `[CONFIRMED]` | Fixed-stride record array, obfuscated by the table's `cipher` (`record_size` and `cipher` come from the active profile). |
 | `header_len + N * record_size` | `0` or `4` | `checksum` | `[CONFIRMED]` | Optional little-endian `u32` plaintext checksum (`sum32`), present when `checksum = "sum32"`. |
 
@@ -86,8 +86,8 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 ### 4.1 `ItemList<suffix>.bin` (`item_list`)
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 0`.
-- **Record size**: `464` B (modern profiles) or `448` B / `452` B (legacy profiles, configured in `profiles/*.toml`).
-- **Observed counts**: `31,000` slots (`18,921` active in `header12-suffix6-sl304`; `17,792` active in `header12-suffix11-sl72`).
+- **Record size**: `464` B (modern profiles) or `448` B / `452` B (earlier profiles, configured in `profiles/*.toml`).
+- **Observed counts**: `31,000` slots (`18,921` active in `header12_suffix6_sl304`; `17,792` active in `header12_suffix11_sl72`).
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -104,7 +104,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price |
 | `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Allowed class bitmask |
-| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see §5) |
+| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see Â§5) |
 | `0x130` | `u16` | `mesh_id_variant` | `[HYPOTHESIS]` | Equipment mesh model variant |
 | `0x132..0x136` | `3 x u16` | `unk_0x132`, `unk_0x134`, `unk_0x136` | `[UNKNOWN]` | Visual/attachment parameters |
 | `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | Visual texture variant index |
@@ -124,7 +124,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 ### 4.2 `Ani/BoneAniList.bin` (`bone_ani_list`)
 - **Container**: Raw (`cipher = "none"`, `checksum = "none"`).
 - **Record size**: `22,728` B per skeleton slot `[CONFIRMED]`.
-- **Capacity**: `skeleton_capacity` from profile (`260` in modern profiles, `160` in legacy profiles). Files may carry trailing bytes (`tail_bytes`, observed `8,840` B on `260`-slot clients) recorded in the JSON envelope.
+- **Capacity**: `skeleton_capacity` from profile (`260` in modern profiles, `160` in earlier profiles). Files may carry trailing bytes (`tail_bytes`, observed `8,840` B on `260`-slot clients) recorded in the JSON envelope.
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -138,7 +138,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 ### 4.3 `Ani/AniTable.bin` (`ani_table`)
 - **Container**: Raw. Exact file size `skeleton_capacity * slots_per_skeleton * 14` `[CONFIRMED]`.
-- **Version difference**: `slots_per_skeleton` varies by profile (`1,740` in `header12-suffix6-sl304`, `1,520` in `header12-suffix11-sl72`).
+- **Version difference**: `slots_per_skeleton` varies by profile (`1,740` in `header12_suffix6_sl304`, `1,520` in `header12_suffix11_sl72`).
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -199,7 +199,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 ### 4.8 `SL.bin` (`sl`)
 - **Container**: `header_len = 0`, `cipher = "mod5"`, `checksum = "none"` `[CONFIRMED]`.
-- **Record size (version-dependent)**: `304` B (`name` = 256 B) in `header12-suffix6-sl304` vs `72` B (`name` = 24 B) in `header12-suffix11-sl72` and legacy profiles (`224` slots = `7` groups x `32` channels).
+- **Record size (version-dependent)**: `304` B (`name` = 256 B) in `header12_suffix6_sl304` vs `72` B (`name` = 24 B) in `header12_suffix11_sl72` and earlier profiles (`224` slots = `7` groups x `32` channels).
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -236,7 +236,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 ### 4.11 `Effect/An2Info.bin` (`an2_info`)
 - **Container**: Raw. 4-byte `u32` `count` header followed by `count` fixed-size records whose stride is self-describing: `record_size = (file_size - 4) / count` `[CONFIRMED]`.
-- **Version difference**: `record_size` is `3,520` B in `header12-suffix6-sl304` (`3,210` records) vs `2,920` B in `header12-suffix11-sl72` (`3,163` records).
+- **Version difference**: `record_size` is `3,520` B in `header12_suffix6_sl304` (`3,210` records) vs `2,920` B in `header12_suffix11_sl72` (`3,163` records).
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -249,8 +249,8 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 Running `aika-convert table all --check-refs` validates five cross-reference relationships and reports orphans honestly rather than hiding them:
 
-1. **`ItemList.mesh_id_equip -> Objects/MeshList.bin`**: Only `16/110` (`header12-suffix6-sl304`) and `16/109` (`header12-suffix11-sl72`) IDs appear in `Objects/MeshList.bin`. **Reason**: `ItemList.mesh_id_equip` is a **character/equipment `.msh` part index** (resolved under `<client>/Mesh/` by skeleton + slot + mesh ID), whereas `Objects/MeshList.bin` indexes **static world/effect `.MS3` props**. The overlap on IDs `1..16` is coincidental slot numbering.
+1. **`ItemList.mesh_id_equip -> Objects/MeshList.bin`**: Only `16/110` (`header12_suffix6_sl304`) and `16/109` (`header12_suffix11_sl72`) IDs appear in `Objects/MeshList.bin`. **Reason**: `ItemList.mesh_id_equip` is a **character/equipment `.msh` part index** (resolved under `<client>/Mesh/` by skeleton + slot + mesh ID), whereas `Objects/MeshList.bin` indexes **static world/effect `.MS3` props**. The overlap on IDs `1..16` is coincidental slot numbering.
 2. **`ItemList.texture_id -> Texture/MeshTextureList.bin`**: `22/22` IDs fall within active `MeshTextureList` indices in both clients, though character equipment textures are likewise resolved by `<client>/Texture/` naming patterns (`<skel><part><mesh><tex>.jit`) rather than `MeshTextureList.bin`.
-3. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12-suffix6-sl304` and `2,761/3,079` (`318` missing) in `header12-suffix11-sl72` — legacy/removed `.MS3` prop paths remain registered in `MeshList.bin`.
-4. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12-suffix6-sl304` and `6,556/6,584` (`28` missing) in `header12-suffix11-sl72`.
-5. **`Ani/AniTable.bin -> <client>/Ani/*.an2` on disk**: `3,144/25,644` (`22,500` unresolved) in `header12-suffix6-sl304` and `3,104/25,558` (`22,454` unresolved) in `header12-suffix11-sl72`. Most unresolved entries are either `"0"` placeholder stems or clips packed inside `Ani/An2Chunk.bin` rather than loose `.an2` files.
+3. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12_suffix6_sl304` and `2,761/3,079` (`318` missing) in `header12_suffix11_sl72` — removed `.MS3` prop paths remain registered in `MeshList.bin`.
+4. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12_suffix6_sl304` and `6,556/6,584` (`28` missing) in `header12_suffix11_sl72`.
+5. **`Ani/AniTable.bin -> <client>/Ani/*.an2` on disk**: `3,144/25,644` (`22,500` unresolved) in `header12_suffix6_sl304` and `3,104/25,558` (`22,454` unresolved) in `header12_suffix11_sl72`. Most unresolved entries are either `"0"` placeholder stems or clips packed inside `Ani/An2Chunk.bin` rather than loose `.an2` files.

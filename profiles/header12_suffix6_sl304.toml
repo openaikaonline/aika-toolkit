@@ -1,9 +1,9 @@
 # ---------- identity ----------
-id           = "noheader-item464-skel160"
-display_name = "Headerless / 464B-ItemList / 160-Skeleton"
+id           = "header12_suffix6_sl304"
+display_name = "Header-12 / Suffix-6 / Extended-SL (304B)"
 extends      = "base"
-status       = "hypothesis"
-notes        = "2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records."
+status       = "confirmed"
+notes        = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and 304-byte SL records."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
@@ -15,66 +15,66 @@ path   = "Nation.bin"
 weight = 1
 
 [[detect.signature]]
-kind   = "magic_at"
-path   = "ItemList0.bin"
+kind   = "table_header_tag"
+glob   = "ItemList*.bin"
 offset = 0
-hex    = "BEC7C2CF"
-weight = 3
-
-[[detect.signature]]
-kind   = "file_size"
-path   = "SkillData0.bin"
-equals = 8592004
+ascii  = "BR"
 weight = 3
 
 [[detect.signature]]
 kind   = "file_size"
 path   = "SL.bin"
-equals = 16128
-weight = 2
+equals = 68096
+weight = 3
+
+[[detect.signature]]
+kind     = "file_size_multiple_of"
+path     = "SL.bin"
+multiple = 304
+weight   = 2
 
 [[detect.signature]]
 kind   = "file_size"
 path   = "Ani/BoneAniList.bin"
-equals = 3640600
+equals = 5918120
 weight = 2
 
 [[detect.signature]]
 kind   = "file_size"
 path   = "Ani/AniTable.bin"
-equals = 2016000
-weight = 1
+equals = 6333600
+weight = 2
 
 # ---------- container / cipher ----------
 [table_container]
-header_len      = 0
-header_tag      = ""
+header_len      = 12
+header_tag      = "BR"
 checksum        = "sum32"
 cipher          = "bin_key_1"
-filename_suffix = "0"
+filename_suffix = "6"
 
 # ---------- tables ----------
 [tables.item_list]
-file_glob   = "ItemList0.bin"
+file_glob   = "ItemList6.bin"
 record_size = 464
-status      = "hypothesis"
+status      = "confirmed"
 
 [tables.skill_data]
-file_glob   = "SkillData0.bin"
-record_size = 716
-status      = "hypothesis"
+file_glob   = "SkillData6.bin"
+record_size = 720
+status      = "confirmed"
 
 [tables.sl]
 file        = "SL.bin"
-record_size = 72
-status      = "hypothesis"
+record_size = 304
+status      = "confirmed"
 
 [tables.bone_ani_list]
 file              = "Ani/BoneAniList.bin"
-skeleton_capacity = 160
-status            = "hypothesis"
+skeleton_capacity = 260
+status            = "confirmed"
 
 [tables.ani_table]
 file   = "Ani/AniTable.bin"
-slots  = 900
-status = "hypothesis"
+slots  = 1740
+status = "confirmed"

@@ -46,7 +46,7 @@ cargo test --workspace
 cargo run --bin aika-inspect -- --client-dir /path/to/client profile
 
 # Show the fully resolved (post-extends) values of a profile
-cargo run --bin aika-inspect -- profile --explain header12-suffix6-sl304
+cargo run --bin aika-inspect -- profile --explain header12_suffix6_sl304
 
 # Summarize files, sizes, entropy, and magic bytes in a subdirectory
 cargo run --bin aika-inspect -- list /path/to/client/Texture --summary

@@ -3,8 +3,8 @@
 This document specifies the binary layout of Aika Online skeleton hierarchy files (`<client>/Ani/*.bon`), implemented in `aika-formats::bon`.
 
 Validated against **100%** of `.bon` files in both official clients:
-- `header12-suffix6-sl304`: `152 / 152` OK (`0` failed), bone counts `2..156`.
-- `header12-suffix11-sl72`: `154 / 154` OK (`0` failed), bone counts `2..156`.
+- `header12_suffix6_sl304`: `152 / 152` OK (`0` failed), bone counts `2..156`.
+- `header12_suffix11_sl72`: `154 / 154` OK (`0` failed), bone counts `2..156`.
 
 ---
 

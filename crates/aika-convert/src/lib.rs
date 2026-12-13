@@ -26,6 +26,10 @@ pub use aika_formats::ms3::{
     parse_ms3, parse_ms3_with_profile, Ms3Error, Ms3File, Ms3VertexFormat,
 };
 pub use aika_formats::msh::{parse_msh, parse_msh_with_profile, MshError, MshFile, MshFvf};
+pub use aika_formats::naming::{
+    matches_snake_case, to_snake_case, to_snake_case_rel_path, to_snake_case_stem, ExportManifest,
+    ManifestEntry, NameCollision, NameRegistry,
+};
 pub use aika_formats::table::TableError;
 pub use aika_formats::AssetProbe;
 pub use aika_ir::{
@@ -236,6 +240,20 @@ pub fn write_png_rgba(
     Ok(())
 }
 
+/// Writes `<out_dir>/manifest.json` recording `original_name -> exported_name -> kind`
+/// and any deterministically resolved naming collisions.
+pub fn write_manifest_json(registry: &NameRegistry, out_dir: &Path) -> Result<(), ConvertError> {
+    fs::create_dir_all(out_dir).map_err(|source| ConvertError::Io {
+        path: out_dir.to_path_buf(),
+        source,
+    })?;
+    let path = out_dir.join("manifest.json");
+    let manifest = registry.manifest();
+    let json = serde_json::to_string_pretty(&manifest)
+        .map_err(|e| ConvertError::InvalidArgument(e.to_string()))?;
+    fs::write(&path, json).map_err(|source| ConvertError::Io { path, source })
+}
+
 /// Converts a single `.jit` file to a PNG image.
 pub fn convert_jit_to_png(input: &Path, output: &Path) -> Result<JitHeader, ConvertError> {
     let (header, ir) = decode_jit_file(input)?;
@@ -321,10 +339,12 @@ pub fn convert_texture_dir(
         input_root: input_dir.display().to_string(),
         ..Default::default()
     };
+    let mut registry = NameRegistry::new();
 
     for path in files {
         report.total += 1;
         let rel = path.strip_prefix(input_dir).unwrap_or(&path);
+        let rel_str = rel.display().to_string().replace('\\', "/");
         let bytes = match fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
@@ -333,7 +353,7 @@ pub fn convert_texture_dir(
                 st.total += 1;
                 st.failed += 1;
                 report.failures.push(FailedTexture {
-                    rel_path: rel.display().to_string(),
+                    rel_path: rel_str,
                     magic: "IO_ERR".into(),
                     reason: e.to_string(),
                 });
@@ -358,7 +378,8 @@ pub fn convert_texture_dir(
         match decode_jit(&bytes) {
             Ok(decoded) => {
                 if write_pngs {
-                    let out_path = output_dir.join(rel).with_extension("png");
+                    let snake_rel = registry.register_path(&rel_str, Some("png"), "texture");
+                    let out_path = output_dir.join(&snake_rel);
                     if let Err(e) = write_png_rgba(
                         &out_path,
                         decoded.header.width,
@@ -368,7 +389,7 @@ pub fn convert_texture_dir(
                         report.failed += 1;
                         stats.failed += 1;
                         report.failures.push(FailedTexture {
-                            rel_path: rel.display().to_string(),
+                            rel_path: rel_str,
                             magic: magic_key,
                             reason: e.to_string(),
                         });
@@ -382,12 +403,16 @@ pub fn convert_texture_dir(
                 report.failed += 1;
                 stats.failed += 1;
                 report.failures.push(FailedTexture {
-                    rel_path: rel.display().to_string(),
+                    rel_path: rel_str,
                     magic: magic_key,
                     reason: e.to_string(),
                 });
             }
         }
+    }
+
+    if write_pngs && !registry.entries().is_empty() {
+        let _ = write_manifest_json(&registry, output_dir);
     }
 
     Ok(report)

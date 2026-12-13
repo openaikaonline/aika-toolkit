@@ -15,6 +15,7 @@ use crate::meshes::{TextureResolver, PLACEHOLDER_GREY};
 use crate::{decode_jit_file, ConvertError};
 use aika_formats::bon::{parse_bon, BonFile};
 use aika_formats::msh::{parse_msh_with_profile, MshFile};
+use aika_formats::naming::{matches_snake_case, to_snake_case};
 use aika_formats::table::parse_item_list;
 use aika_ir::{
     AlphaModeIr, BoneIr, MaterialIr, MeshPrimitiveIr, SkinnedCharacterIr, SkinnedPrimitiveIr,
@@ -813,16 +814,20 @@ pub fn resolve_bon_path(target: &str, client_dir: Option<&Path>) -> Result<PathB
         if rel.is_file() {
             return Ok(rel);
         }
-        let stem = target.trim_end_matches(".bon").trim_end_matches(".BON");
         let ani = cdir.join("Ani");
         if ani.is_dir() {
             if let Ok(entries) = fs::read_dir(&ani) {
-                for e in entries.filter_map(|e| e.ok()) {
-                    let p = e.path();
-                    if p.extension()
-                        .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("bon"))
-                        && p.file_stem()
-                            .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(stem))
+                let mut paths: Vec<PathBuf> = entries
+                    .filter_map(|e| e.ok().map(|x| x.path()))
+                    .filter(|p| {
+                        p.extension()
+                            .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("bon"))
+                    })
+                    .collect();
+                paths.sort();
+                for p in paths {
+                    if p.file_name()
+                        .is_some_and(|s| matches_snake_case(&s.to_string_lossy(), target))
                     {
                         return Ok(p);
                     }
@@ -859,19 +864,19 @@ pub fn load_character_from_target(
         {
             Some(rel)
         } else {
-            let in_mesh =
-                client_dir
-                    .join("Mesh")
-                    .join(if target.to_ascii_lowercase().ends_with(".msh") {
-                        target.to_string()
-                    } else {
-                        format!("{target}.msh")
-                    });
-            if in_mesh.is_file() {
-                Some(in_mesh)
-            } else {
-                None
-            }
+            // Strict snake_case `.msh` stem match under `Mesh/`.
+            let mesh_dir = client_dir.join("Mesh");
+            fs::read_dir(&mesh_dir).ok().and_then(|rd| {
+                let mut paths: Vec<PathBuf> = rd
+                    .filter_map(|e| e.ok().map(|x| x.path()))
+                    .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msh")))
+                    .collect();
+                paths.sort();
+                paths.into_iter().find(|p| {
+                    p.file_name()
+                        .is_some_and(|f| matches_snake_case(&f.to_string_lossy(), target))
+                })
+            })
         }
     };
 
@@ -881,7 +886,7 @@ pub fn load_character_from_target(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "mesh".into());
         let skel_prefix = if stem.len() >= 4 { &stem[..4] } else { &stem };
-        let bon = resolve_bon_path(skel_prefix, Some(client_dir))
+        let bon = resolve_bon_path(&to_snake_case(skel_prefix), Some(client_dir))
             .ok()
             .and_then(|bp| fs::read(bp).ok())
             .and_then(|raw| parse_bon(&raw).ok());
@@ -926,7 +931,7 @@ pub fn load_character_from_target(
                                 source,
                             }
                         })?;
-                        let bon = resolve_bon_path(&skel, Some(client_dir))
+                        let bon = resolve_bon_path(&to_snake_case(&skel), Some(client_dir))
                             .ok()
                             .and_then(|bp| fs::read(bp).ok())
                             .and_then(|b| parse_bon(&b).ok());

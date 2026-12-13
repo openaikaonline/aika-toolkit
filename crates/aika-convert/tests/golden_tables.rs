@@ -89,7 +89,7 @@ fn synthetic_table_json_export_is_deterministic() {
     use std::path::Path;
 
     let reg = ProfileRegistry::load_builtins().expect("builtins");
-    let prof = reg.get("header12-suffix6-sl304").expect("profile");
+    let prof = reg.get("header12_suffix6_sl304").expect("profile");
     let mut raw = vec![0u8; 260 * 2];
     raw[0..21].copy_from_slice(b"texture\\sample001.jit");
 
