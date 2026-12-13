@@ -113,8 +113,11 @@ pub struct AttSummaryJson {
     pub sector: String,
     pub width: usize,
     pub height: usize,
+    pub walkable_cells: usize,
+    pub blocked_cells: usize,
     pub value_histogram: BTreeMap<String, usize>,
     pub bit_counts: BTreeMap<u8, usize>,
+    pub bit_names: BTreeMap<u8, String>,
 }
 
 /// Serialized JSON export for sector NavMesh.
@@ -597,20 +600,20 @@ pub fn build_terrain_primitive(
 pub fn render_att_rgba(att: &AttFile) -> (u32, u32, Vec<u8>) {
     let mut rgba = Vec::with_capacity(att.width * att.height * 4);
     for &v in &att.cells {
-        let [r, g, b] = if (v & att_flags::DEEP_WATER_BLOCKED) != 0 {
-            [18, 42, 128] // Deep impassable water
-        } else if (v & (att_flags::SUBMERGED | att_flags::RIVERBED)) != 0 {
-            [36, 98, 196] // Submerged / riverbed
-        } else if (v & att_flags::SHALLOW_WATER) != 0 {
-            [64, 168, 224] // Shallow water
-        } else if (v & att_flags::SPECIAL_WALKABLE) != 0 {
-            [236, 210, 54] // Special walkable pad / sanctuary
-        } else if (v & att_flags::SAFE_OR_OBJECT_WALK) != 0 {
-            [72, 214, 180] // Safe zone / elevated walkable
-        } else if (v & att_flags::WALKABLE) != 0 {
-            [76, 178, 86] // Walkable terrain
+        let [r, g, b] = if (v & att_flags::DEEP_WATER_HAZARD) != 0 {
+            [18, 42, 128] // Deep impassable water / hazard
+        } else if (v & att_flags::SUBMERGED_BASIN) != 0 {
+            [36, 118, 206] // Submerged basin / shallow water
+        } else if (v & att_flags::SPECIAL_WAR_PAD) != 0 {
+            [236, 210, 54] // Special war-gate / arena pad
+        } else if !att_flags::is_walkable(v) {
+            [118, 46, 46] // Blocked / impassable (bit 0 == 1)
+        } else if (v & att_flags::TOWN_SAFE_ZONE) != 0 {
+            [72, 214, 180] // Walkable town safe zone
+        } else if (v & att_flags::DUNGEON_OR_INDOOR) != 0 {
+            [142, 112, 210] // Walkable dungeon / indoor cell
         } else {
-            [118, 46, 46] // Blocked / non-walkable
+            [76, 178, 86] // Walkable open terrain (bit 0 == 0)
         };
         rgba.extend_from_slice(&[r, g, b, 255]);
     }
@@ -621,7 +624,14 @@ pub fn render_att_rgba(att: &AttFile) -> (u32, u32, Vec<u8>) {
 pub fn summarize_att(sector: &str, att: &AttFile) -> AttSummaryJson {
     let mut hist: BTreeMap<u16, usize> = BTreeMap::new();
     let mut bit_counts: BTreeMap<u8, usize> = BTreeMap::new();
+    let mut walkable_cells = 0usize;
+    let mut blocked_cells = 0usize;
     for &v in &att.cells {
+        if att_flags::is_walkable(v) {
+            walkable_cells += 1;
+        } else {
+            blocked_cells += 1;
+        }
         *hist.entry(v).or_insert(0) += 1;
         for b in 0..16u8 {
             if (v & (1u16 << b)) != 0 {
@@ -629,6 +639,10 @@ pub fn summarize_att(sector: &str, att: &AttFile) -> AttSummaryJson {
             }
         }
     }
+    let bit_names = bit_counts
+        .keys()
+        .map(|&b| (b, att_flags::bit_name(b).to_string()))
+        .collect();
     let value_histogram = hist
         .into_iter()
         .map(|(k, v)| (format!("0x{k:04X}"), v))
@@ -637,8 +651,11 @@ pub fn summarize_att(sector: &str, att: &AttFile) -> AttSummaryJson {
         sector: sector.to_string(),
         width: att.width,
         height: att.height,
+        walkable_cells,
+        blocked_cells,
         value_histogram,
         bit_counts,
+        bit_names,
     }
 }
 
@@ -1199,15 +1216,15 @@ pub fn build_world_map_sheet(
 
                     if let Some(ref a) = att {
                         let av = a.cells[hz * SECTOR_GRID_DIM + hx];
-                        if (av & att_flags::DEEP_WATER_BLOCKED) != 0 {
+                        if (av & att_flags::DEEP_WATER_HAZARD) != 0 {
                             r = 16.0;
                             g = 48.0;
                             b = 132.0;
-                        } else if (av & (att_flags::SHALLOW_WATER | att_flags::SUBMERGED)) != 0 {
+                        } else if (av & att_flags::SUBMERGED_BASIN) != 0 {
                             r = r * 0.4 + 32.0;
                             g = g * 0.5 + 80.0;
                             b = b * 0.5 + 120.0;
-                        } else if (av & att_flags::WALKABLE) == 0 {
+                        } else if !att_flags::is_walkable(av) {
                             r *= 0.65;
                             g *= 0.65;
                             b *= 0.65;
@@ -1564,15 +1581,10 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                     if m != 0 {
                         nvi_total_px += 1;
                         let av = att.cells[i];
-                        if (av
-                            & (att_flags::WALKABLE
-                                | att_flags::SAFE_OR_OBJECT_WALK
-                                | att_flags::SPECIAL_WALKABLE))
-                            != 0
-                        {
+                        if att_flags::is_walkable(av) {
                             nvi_walk_px += 1;
                         }
-                        if (av & att_flags::DEEP_WATER_BLOCKED) != 0 {
+                        if (av & att_flags::DEEP_WATER_HAZARD) != 0 {
                             nvi_deep_water_px += 1;
                         }
                     }

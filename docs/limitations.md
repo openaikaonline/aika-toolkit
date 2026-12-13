@@ -16,6 +16,7 @@ This document lists intentional export approximations, client data quirks, and r
 ## Remaining `[HYPOTHESIS]` & `[UNKNOWN]` Fields
 - `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`, supported by 3ds Max 30 FPS `num_frames` peaks at 30/15/20/25/40 and configurable via `--fps`); `.an2` header `0x14..0x4C` layout (`8 × 5 B` packed events + `4 × 4 B` weapon-trail windows) is `[CONFIRMED]`, while individual event `flags` bit meanings remain `[HYPOTHESIS]`.
 - `An2Chunk.bin` header fields `unk_0x0404` and `unk_0x580C` `[UNKNOWN]`.
+- `.att` secondary bits (`1`, `3`, `4`, `5`, `6`, `7`, `8`, `10`, `11`) remain `[HYPOTHESIS]` (while `bit 0` `BLOCKED`, `bit 2` `TOWN_SAFE_ZONE`, `bit 12` `DEEP_WATER_HAZARD`, and unused bits `9/13/14/15` are `[CONFIRMED]`).
 - `.akm` tile cell `layer0_blend`, `unk_0x07`, `unk_0x08`, and trailing `tail_floats` (`0x30248`) `[UNKNOWN]`.
 - `z*.dat` `rot_rad` Euler order `[HYPOTHESIS]` and `color_flags` (`0x1C`, non-`0xFFFFFFFF` in `< 0.02%` of records) `[UNKNOWN]`.
 - `.msh` `trailing_flags` (`t0`/`t1` alpha/two-sided correlation `[HYPOTHESIS]`) and `unk_0x04` `[UNKNOWN]`.

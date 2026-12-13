@@ -210,26 +210,74 @@ pub fn parse_hgt(data: &[u8]) -> Result<HgtFile, MapError> {
 // .att — Cell Attributes (256x256 u16 bitmask)
 // ---------------------------------------------------------------------------
 
-/// Known/hypothesized `.att` bit flags.
+/// Observed `.att` cell attribute bit flags (16-bit mask per 1x1 m terrain cell).
+///
+/// Bits `9`, `13`, `14`, and `15` are never set (`0` cells across both official clients).
 pub mod att_flags {
-    /// Bit 0: Walkable terrain flag `[CONFIRMED]`.
-    pub const WALKABLE: u16 = 0x0001;
-    /// Bit 1: Safe zone / town / elevated walkable `[HYPOTHESIS]`.
-    pub const SAFE_OR_OBJECT_WALK: u16 = 0x0002;
-    /// Bit 2: Shallow water `[HYPOTHESIS]`.
-    pub const SHALLOW_WATER: u16 = 0x0004;
-    /// Bit 4: Deep water / submerged `[HYPOTHESIS]`.
-    pub const SUBMERGED: u16 = 0x0010;
-    /// Bit 5: Sector-wide field/PvP zone flag `[HYPOTHESIS]`.
-    pub const SECTOR_ZONE_A: u16 = 0x0020;
-    /// Bit 6: Underwater / riverbed `[HYPOTHESIS]`.
-    pub const RIVERBED: u16 = 0x0040;
-    /// Bit 8: Sector-wide town/instance zone flag `[HYPOTHESIS]`.
-    pub const SECTOR_ZONE_B: u16 = 0x0100;
-    /// Bit 11: 100%-navmesh walkable pad/sanctuary `[CONFIRMED: walkable]`.
-    pub const SPECIAL_WALKABLE: u16 = 0x0800;
-    /// Bit 12: Impassable deep water / ocean (`0%` navmesh, `100%` `hgt < 0`) `[CONFIRMED]`.
-    pub const DEEP_WATER_BLOCKED: u16 = 0x1000;
+    /// Bit 0 (`0x0001`): Impassable / blocked cell (`bit 0 == 0` is walkable) `[CONFIRMED]`.
+    /// Proven by `0/505` NPCs (`0.0%`), `19/9,915` mob spawns (`0.2%`), and `69.9%` NavMesh
+    /// triangle centroids lying on `bit 0 == 0`.
+    pub const BLOCKED: u16 = 0x0001;
+    /// Bit 1 (`0x0002`): Restricted / no-PvP zone (prison, castles, docks; `45` NPCs) `[HYPOTHESIS]`.
+    pub const NO_PVP_OR_CASTLE: u16 = 0x0002;
+    /// Bit 2 (`0x0004`): Major town safe zone (`163/505` NPCs = `32.3%`, covers all 4 main towns) `[CONFIRMED]`.
+    pub const TOWN_SAFE_ZONE: u16 = 0x0004;
+    /// Bit 3 (`0x0008`): Restricted battle / arena subzone (`3` sectors, `37` mobs, `0` NPCs) `[HYPOTHESIS]`.
+    pub const BATTLE_SUBZONE: u16 = 0x0008;
+    /// Bit 4 (`0x0010`): Dungeon / indoor sector (`99.1%` `hgt >= 0`, `95.8%` NavMesh) `[HYPOTHESIS]`.
+    pub const DUNGEON_OR_INDOOR: u16 = 0x0010;
+    /// Bit 5 (`0x0020`): Sector-wide region flag A (southern/eastern PvP & dungeon continents; `60` full sectors) `[HYPOTHESIS]`.
+    pub const REGION_FLAG_A: u16 = 0x0020;
+    /// Bit 6 (`0x0040`): Secondary cliff/border block (`99.6%` also have `BLOCKED` set, `0` NPCs/mobs) `[HYPOTHESIS]`.
+    pub const SECONDARY_BLOCKED: u16 = 0x0040;
+    /// Bit 7 (`0x0080`): Special terrain zone (contiguous forest/swamp patches around `z010608..z010808`) `[HYPOTHESIS]`.
+    pub const SPECIAL_TERRAIN_ZONE: u16 = 0x0080;
+    /// Bit 8 (`0x0100`): Sector-wide region flag B (nation-war / instance zones; `36` full sectors) `[HYPOTHESIS]`.
+    pub const REGION_FLAG_B: u16 = 0x0100;
+    /// Bit 10 (`0x0400`): Submerged basin / shallow water (`97.3%` `hgt < 0`, `1.6%` NavMesh, `154` mobs, twin maps) `[HYPOTHESIS]`.
+    pub const SUBMERGED_BASIN: u16 = 0x0400;
+    /// Bit 11 (`0x0800`): Special war-gate / arena pad (`4` sectors: lava arena + 3 `48x138` dock strips) `[HYPOTHESIS]`.
+    pub const SPECIAL_WAR_PAD: u16 = 0x0800;
+    /// Bit 12 (`0x1000`): Impassable deep water / hazard (`80.5%` `hgt < 0`, `0.4%` NavMesh, `0` NPCs) `[CONFIRMED]`.
+    pub const DEEP_WATER_HAZARD: u16 = 0x1000;
+
+    /// Returns `true` when the cell is walkable (`BLOCKED` bit 0 is clear).
+    #[must_use]
+    pub const fn is_walkable(mask: u16) -> bool {
+        (mask & BLOCKED) == 0
+    }
+
+    /// Returns a stable `snake_case` name for a single `.att` bit index (`0..=15`).
+    #[must_use]
+    pub const fn bit_name(bit: u8) -> &'static str {
+        match bit {
+            0 => "blocked",
+            1 => "no_pvp_or_castle",
+            2 => "town_safe_zone",
+            3 => "battle_subzone",
+            4 => "dungeon_or_indoor",
+            5 => "region_flag_a",
+            6 => "secondary_blocked",
+            7 => "special_terrain_zone",
+            8 => "region_flag_b",
+            10 => "submerged_basin",
+            11 => "special_war_pad",
+            12 => "deep_water_hazard",
+            _ => "unused",
+        }
+    }
+
+    /// Returns all active flag names set in `mask` in ascending bit order.
+    #[must_use]
+    pub fn flag_names(mask: u16) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for bit in 0..16u8 {
+            if (mask & (1u16 << bit)) != 0 {
+                out.push(bit_name(bit));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -652,8 +700,16 @@ mod tests {
 
         let mut att_raw = vec![0u8; SECTOR_U16_GRID_BYTES];
         att_raw[0..2].copy_from_slice(&0x0021u16.to_le_bytes());
+        att_raw[2..4].copy_from_slice(&0x0004u16.to_le_bytes());
         let att = parse_att(&att_raw).expect("att");
         assert_eq!(att.cells[0], 0x0021);
+        assert!(!att_flags::is_walkable(att.cells[0]));
+        assert!(att_flags::is_walkable(att.cells[1]));
+        assert_eq!(
+            att_flags::flag_names(att.cells[0]),
+            vec!["blocked", "region_flag_a"]
+        );
+        assert_eq!(att_flags::flag_names(att.cells[1]), vec!["town_safe_zone"]);
         assert!(parse_att(&[]).is_err());
 
         let mut clr_raw = vec![0u8; SECTOR_U16_GRID_BYTES];

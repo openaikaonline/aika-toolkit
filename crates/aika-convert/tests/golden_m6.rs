@@ -185,8 +185,11 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
                 sector: "z_010101".into(),
                 width: 256,
                 height: 256,
+                walkable_cells: 65536,
+                blocked_cells: 0,
                 value_histogram: Default::default(),
                 bit_counts: Default::default(),
+                bit_names: Default::default(),
             })
             .expect("att"),
         ),
