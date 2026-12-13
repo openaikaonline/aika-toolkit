@@ -14,7 +14,7 @@ pub mod ui;
 
 pub use aika_formats::an2::{
     parse_an2, parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2Error, An2File,
-    An2Header, An2Key, AN2_DEFAULT_FPS,
+    An2Header, An2HeaderEvent, An2Key, An2TrailWindow, AN2_DEFAULT_FPS,
 };
 pub use aika_formats::bon::{parse_bon, BonEntry, BonError, BonFile};
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
@@ -33,19 +33,20 @@ pub use aika_formats::naming::{
 pub use aika_formats::table::TableError;
 pub use aika_formats::AssetProbe;
 pub use aika_ir::{
-    AlphaModeIr, AnimationClipIr, AnimationEventIr, AnimationIr, BoneChannelIr, BoneIr, MaterialIr,
-    MeshIr, MeshPrimitiveIr, SkeletonIr, SkinnedCharacterIr, SkinnedPrimitiveIr, StaticMeshIr,
-    TextureIr,
+    AlphaModeIr, AnimationClipIr, AnimationEventIr, AnimationIr, AnimationTrailWindowIr,
+    BoneChannelIr, BoneIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr, SkinnedCharacterIr,
+    SkinnedPrimitiveIr, StaticMeshIr, TextureIr,
 };
 pub use aika_profile::{
     ClientConfig, DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile,
 };
 pub use animations::{
-    an2_to_clip_ir, audit_client_an2, build_events_sidecar, d3d9_quat_to_gltf,
-    evaluate_animation_frame, evaluate_clip_motion_sanity, find_skeleton_an2_files,
-    infer_clip_name, load_animations_for_character, lock_root_clip, lock_root_clips,
+    an2_to_clip_ir, an2_to_clip_ir_with_fps, audit_client_an2, build_events_sidecar,
+    d3d9_quat_to_gltf, evaluate_animation_frame, evaluate_clip_motion_sanity,
+    find_skeleton_an2_files, infer_clip_name, load_animations_for_character,
+    load_animations_for_character_with_fps, lock_root_clip, lock_root_clips,
     measure_filtered_edge_elongation, mesh_bbox_diagonal, ClientAn2AuditReport, ClipEventsSidecar,
-    ClipMotionSanity,
+    ClipMotionSanity, SidecarEvent, SidecarTrailWindow,
 };
 pub use batch::{run_batch_kind, BatchFailure, BatchKind, BatchKindReport};
 pub use character::{

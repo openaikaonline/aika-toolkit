@@ -45,7 +45,27 @@ pub enum An2Error {
     InvalidChunkAlignment { offset: usize, trans_bytes: u32 },
 }
 
-/// 76-byte `.an2` header.
+/// One packed 5-byte animation event record at `.an2` header offset `0x14..0x3C`
+/// (`[CONFIRMED]`: up to 8 events = 40 bytes; 100% of frames fall in `0..=num_frames`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct An2HeaderEvent {
+    pub frame: u32,
+    /// 8-bit event trigger mask (`0x10` primary hit, `0x20`/`0x08` L/R hand trigger, etc.).
+    pub flags: u8,
+}
+
+/// One 4-byte weapon-trail window record at `.an2` header offset `0x3C..0x4C`
+/// (`[CONFIRMED]`: 4 slots × `(u8 trail0_start, u8 trail1_start, u8 trail0_end, u8 trail1_end)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct An2TrailWindow {
+    pub slot: u8,
+    pub trail0_start: u8,
+    pub trail1_start: u8,
+    pub trail0_end: u8,
+    pub trail1_end: u8,
+}
+
+/// 76-byte `.an2` header (`[CONFIRMED]` byte-for-byte across both clients).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct An2Header {
     pub version: u32,
@@ -53,8 +73,10 @@ pub struct An2Header {
     pub num_frames: u32,
     pub animated_bone_count: u32,
     pub event_count: u32,
-    /// Raw event/metadata words at header offsets `0x14..0x4C` (`hdr[5..19]`).
-    pub event_words: [u32; 14],
+    /// Parsed `0..=8` packed 5-byte event records (`0x14..0x3C`).
+    pub events: Vec<An2HeaderEvent>,
+    /// Non-zero weapon-trail windows (`0x3C..0x4C`, 4 slots of 4 bytes).
+    pub trail_windows: Vec<An2TrailWindow>,
 }
 
 /// One raw D3D9 local-to-parent bone keyframe sample.
@@ -82,16 +104,9 @@ impl An2File {
         self.keys.get(frame * nb + bone)
     }
 
-    /// Extracts non-zero event trigger frames (`< num_frames`) from the header event words.
+    /// Extracts event trigger frames (`<= num_frames`) from the packed 5-byte header events.
     pub fn event_frames(&self) -> Vec<u32> {
-        let n = (self.header.event_count as usize).min(self.header.event_words.len());
-        let mut out = Vec::new();
-        for &w in &self.header.event_words[..n] {
-            if w < self.header.num_frames {
-                out.push(w);
-            }
-        }
-        out
+        self.header.events.iter().map(|e| e.frame).collect()
     }
 }
 
@@ -166,9 +181,29 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
     let num_frames = rd_u32(data, 8)?;
     let animated_bone_count = rd_u32(data, 12)?;
     let event_count = rd_u32(data, 16)?;
-    let mut event_words = [0u32; 14];
-    for (i, slot) in event_words.iter_mut().enumerate() {
-        *slot = rd_u32(data, 20 + i * 4)?;
+    let n_events = (event_count as usize).min(8);
+    let mut events = Vec::with_capacity(n_events);
+    for i in 0..n_events {
+        let off = 20 + i * 5;
+        let frame = rd_u32(data, off)?;
+        let flags = data[off + 4];
+        if frame <= num_frames {
+            events.push(An2HeaderEvent { frame, flags });
+        }
+    }
+    let mut trail_windows = Vec::new();
+    for slot in 0u8..4 {
+        let off = 60 + (slot as usize) * 4;
+        let (s0, s1, e0, e1) = (data[off], data[off + 1], data[off + 2], data[off + 3]);
+        if s0 != 0 || s1 != 0 || e0 != 0 || e1 != 0 {
+            trail_windows.push(An2TrailWindow {
+                slot,
+                trail0_start: s0,
+                trail1_start: s1,
+                trail0_end: e0,
+                trail1_end: e1,
+            });
+        }
     }
 
     let header = An2Header {
@@ -177,7 +212,8 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
         num_frames,
         animated_bone_count,
         event_count,
-        event_words,
+        events,
+        trail_windows,
     };
 
     let key_size = if version == 2 { 28usize } else { 40usize };
@@ -409,13 +445,20 @@ mod tests {
     use super::*;
 
     fn build_synthetic_an2(version: u32, nbones: u32, nframes: u32) -> Vec<u8> {
-        let mut b = Vec::new();
-        for w in [version, nbones, nframes, nbones, 1, 0, 16] {
-            b.extend_from_slice(&w.to_le_bytes());
-        }
-        while b.len() < AN2_HEADER_SIZE {
-            b.extend_from_slice(&0u32.to_le_bytes());
-        }
+        let mut b = vec![0u8; AN2_HEADER_SIZE];
+        b[0..4].copy_from_slice(&version.to_le_bytes());
+        b[4..8].copy_from_slice(&nbones.to_le_bytes());
+        b[8..12].copy_from_slice(&nframes.to_le_bytes());
+        b[12..16].copy_from_slice(&nbones.to_le_bytes());
+        b[16..20].copy_from_slice(&2u32.to_le_bytes()); // event_count = 2
+                                                        // Event 0: frame=1, flags=0x20
+        b[20..24].copy_from_slice(&1u32.to_le_bytes());
+        b[24] = 0x20;
+        // Event 1: frame=3, flags=0x08
+        b[25..29].copy_from_slice(&3u32.to_le_bytes());
+        b[29] = 0x08;
+        // Trail window slot 0: trail0=[1..3], trail1=[0..0]
+        b[60..64].copy_from_slice(&[1, 0, 3, 0]);
         for _ in 0..(nbones * nframes) {
             if version == 3 {
                 for f in [1.0f32, 1.0, 1.0] {
@@ -439,7 +482,32 @@ mod tests {
             let parsed = parse_an2(&raw).expect("valid an2");
             assert_eq!(parsed.header.version, ver);
             assert_eq!(parsed.keys.len(), 12);
-            assert_eq!(parsed.event_frames(), vec![0]);
+            assert_eq!(parsed.event_frames(), vec![1, 3]);
+            assert_eq!(parsed.header.events.len(), 2);
+            assert_eq!(
+                parsed.header.events[0],
+                An2HeaderEvent {
+                    frame: 1,
+                    flags: 0x20
+                }
+            );
+            assert_eq!(
+                parsed.header.events[1],
+                An2HeaderEvent {
+                    frame: 3,
+                    flags: 0x08
+                }
+            );
+            assert_eq!(
+                parsed.header.trail_windows,
+                vec![An2TrailWindow {
+                    slot: 0,
+                    trail0_start: 1,
+                    trail1_start: 0,
+                    trail0_end: 3,
+                    trail1_end: 0,
+                }]
+            );
             assert_eq!(parsed.key(0, 0).expect("k0").scale, [1.0, 1.0, 1.0]);
         }
     }

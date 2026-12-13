@@ -162,6 +162,7 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
                 fps: 30.0,
                 num_frames: 20,
                 events: Vec::new(),
+                trail_windows: Vec::new(),
             })
             .expect("events"),
         ),

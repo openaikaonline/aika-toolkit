@@ -97,11 +97,22 @@ pub struct SkinnedCharacterIr {
     pub animations: Vec<AnimationClipIr>,
 }
 
-/// Animation event marker extracted from `.an2` headers.
+/// Animation event marker extracted from `.an2` headers (`0x14..0x3C`, 5 bytes/event).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimationEventIr {
     pub frame: u32,
     pub time_sec: f32,
+    pub flags: u8,
+}
+
+/// Weapon-trail window extracted from `.an2` headers (`0x3C..0x4C`, 4 bytes/slot).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnimationTrailWindowIr {
+    pub slot: u8,
+    pub trail0_start: u8,
+    pub trail1_start: u8,
+    pub trail0_end: u8,
+    pub trail1_end: u8,
 }
 
 /// Per-bone animation track in right-handed glTF local-to-parent space.
@@ -123,6 +134,7 @@ pub struct AnimationClipIr {
     pub timestamps: Vec<f32>,
     pub channels: Vec<BoneChannelIr>,
     pub events: Vec<AnimationEventIr>,
+    pub trail_windows: Vec<AnimationTrailWindowIr>,
 }
 
 /// Canonical 3D vertex for skinned meshes (`.msh`).

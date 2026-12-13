@@ -997,16 +997,34 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
             anim_obj.insert("channels".into(), Value::Array(channels));
             let mut anim_extras = Map::new();
             anim_extras.insert("source_name".into(), json!(clip.name));
+            if !clip.events.is_empty() || !clip.trail_windows.is_empty() {
+                anim_extras.insert("source_stem".into(), json!(clip.source_stem));
+                anim_extras.insert("source_version".into(), json!(clip.source_version));
+                anim_extras.insert("fps".into(), json!(clip.fps));
+            }
             if !clip.events.is_empty() {
                 let ev_json: Vec<Value> = clip
                     .events
                     .iter()
-                    .map(|e| json!({ "frame": e.frame, "time_sec": e.time_sec }))
+                    .map(|e| json!({ "frame": e.frame, "time_sec": e.time_sec, "flags": e.flags }))
                     .collect();
-                anim_extras.insert("source_stem".into(), json!(clip.source_stem));
-                anim_extras.insert("source_version".into(), json!(clip.source_version));
-                anim_extras.insert("fps".into(), json!(clip.fps));
                 anim_extras.insert("events".into(), Value::Array(ev_json));
+            }
+            if !clip.trail_windows.is_empty() {
+                let tw_json: Vec<Value> = clip
+                    .trail_windows
+                    .iter()
+                    .map(|tw| {
+                        json!({
+                            "slot": tw.slot,
+                            "trail0_start": tw.trail0_start,
+                            "trail1_start": tw.trail1_start,
+                            "trail0_end": tw.trail0_end,
+                            "trail1_end": tw.trail1_end
+                        })
+                    })
+                    .collect();
+                anim_extras.insert("trail_windows".into(), Value::Array(tw_json));
             }
             anim_obj.insert("extras".into(), Value::Object(anim_extras));
             gltf_anims.push(Value::Object(anim_obj));

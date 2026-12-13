@@ -20,8 +20,8 @@ use aika_formats::an2::{
 };
 use aika_formats::table::parse_ani_table;
 use aika_ir::{
-    AnimationClipIr, AnimationEventIr, BoneChannelIr, MeshPrimitiveIr, SkinnedCharacterIr,
-    StaticMeshIr,
+    AnimationClipIr, AnimationEventIr, AnimationTrailWindowIr, BoneChannelIr, MeshPrimitiveIr,
+    SkinnedCharacterIr, StaticMeshIr,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -71,17 +71,38 @@ pub fn infer_clip_name(stem: &str) -> String {
     upper
 }
 
-/// Converts a parsed [`An2File`] into a right-handed glTF [`AnimationClipIr`].
+/// Converts a parsed [`An2File`] into a right-handed glTF [`AnimationClipIr`] at `AN2_DEFAULT_FPS`.
 pub fn an2_to_clip_ir(
     an2: &An2File,
     clip_name: &str,
     source_stem: &str,
     skeleton_bone_limit: usize,
 ) -> AnimationClipIr {
+    an2_to_clip_ir_with_fps(
+        an2,
+        clip_name,
+        source_stem,
+        skeleton_bone_limit,
+        AN2_DEFAULT_FPS,
+    )
+}
+
+/// Converts a parsed [`An2File`] into a right-handed glTF [`AnimationClipIr`] at a custom `fps`.
+pub fn an2_to_clip_ir_with_fps(
+    an2: &An2File,
+    clip_name: &str,
+    source_stem: &str,
+    skeleton_bone_limit: usize,
+    fps: f32,
+) -> AnimationClipIr {
     let nframes = an2.header.num_frames as usize;
     let anim_bones = (an2.header.animated_bone_count as usize).min(skeleton_bone_limit);
     let has_scale = an2.header.version == 3;
-    let fps = AN2_DEFAULT_FPS;
+    let fps = if fps.is_finite() && fps > 0.0 {
+        fps
+    } else {
+        AN2_DEFAULT_FPS
+    };
 
     let timestamps: Vec<f32> = (0..nframes).map(|f| f as f32 / fps).collect();
     let mut channels = Vec::with_capacity(anim_bones);
@@ -120,11 +141,26 @@ pub fn an2_to_clip_ir(
     }
 
     let events = an2
-        .event_frames()
-        .into_iter()
-        .map(|frame| AnimationEventIr {
-            frame,
-            time_sec: frame as f32 / fps,
+        .header
+        .events
+        .iter()
+        .map(|ev| AnimationEventIr {
+            frame: ev.frame,
+            time_sec: ev.frame as f32 / fps,
+            flags: ev.flags,
+        })
+        .collect();
+
+    let trail_windows = an2
+        .header
+        .trail_windows
+        .iter()
+        .map(|tw| AnimationTrailWindowIr {
+            slot: tw.slot,
+            trail0_start: tw.trail0_start,
+            trail1_start: tw.trail1_start,
+            trail0_end: tw.trail0_end,
+            trail1_end: tw.trail1_end,
         })
         .collect();
 
@@ -136,6 +172,7 @@ pub fn an2_to_clip_ir(
         timestamps,
         channels,
         events,
+        trail_windows,
     }
 }
 
@@ -207,7 +244,7 @@ pub fn find_skeleton_an2_files(
     Ok(paths)
 }
 
-/// Loads and converts `.an2` clips for a character into [`AnimationClipIr`]s.
+/// Loads and converts `.an2` clips for a character into [`AnimationClipIr`]s at `AN2_DEFAULT_FPS`.
 pub fn load_animations_for_character(
     client_dir: &Path,
     skel_prefix: &str,
@@ -215,6 +252,27 @@ pub fn load_animations_for_character(
     bone_count: usize,
     clip_filter: Option<&[String]>,
     include_all: bool,
+) -> Result<Vec<AnimationClipIr>, ConvertError> {
+    load_animations_for_character_with_fps(
+        client_dir,
+        skel_prefix,
+        profile,
+        bone_count,
+        clip_filter,
+        include_all,
+        AN2_DEFAULT_FPS,
+    )
+}
+
+/// Loads and converts `.an2` clips for a character into [`AnimationClipIr`]s at a custom `fps`.
+pub fn load_animations_for_character_with_fps(
+    client_dir: &Path,
+    skel_prefix: &str,
+    profile: &VersionProfile,
+    bone_count: usize,
+    clip_filter: Option<&[String]>,
+    include_all: bool,
+    fps: f32,
 ) -> Result<Vec<AnimationClipIr>, ConvertError> {
     let paths = find_skeleton_an2_files(client_dir, skel_prefix, clip_filter, include_all)?;
     let mut clips = Vec::with_capacity(paths.len());
@@ -232,7 +290,7 @@ pub fn load_animations_for_character(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "clip".into());
         let name = infer_clip_name(&stem);
-        clips.push(an2_to_clip_ir(&an2, &name, &stem, bone_count));
+        clips.push(an2_to_clip_ir_with_fps(&an2, &name, &stem, bone_count, fps));
     }
     Ok(clips)
 }
@@ -644,7 +702,7 @@ pub fn audit_client_an2(client_dir: &Path, profile: &VersionProfile) -> ClientAn
     rep
 }
 
-/// JSON sidecar format for animation events.
+/// JSON sidecar format for animation events and weapon-trail windows.
 #[derive(Debug, Clone, Serialize)]
 pub struct ClipEventsSidecar {
     pub clip_name: String,
@@ -653,12 +711,24 @@ pub struct ClipEventsSidecar {
     pub fps: f32,
     pub num_frames: usize,
     pub events: Vec<SidecarEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail_windows: Vec<SidecarTrailWindow>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SidecarEvent {
     pub frame: u32,
     pub time_sec: f32,
+    pub flags: u8,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SidecarTrailWindow {
+    pub slot: u8,
+    pub trail0_start: u8,
+    pub trail1_start: u8,
+    pub trail0_end: u8,
+    pub trail1_end: u8,
 }
 
 pub fn build_events_sidecar(clips: &[AnimationClipIr]) -> Vec<ClipEventsSidecar> {
@@ -676,6 +746,18 @@ pub fn build_events_sidecar(clips: &[AnimationClipIr]) -> Vec<ClipEventsSidecar>
                 .map(|e| SidecarEvent {
                     frame: e.frame,
                     time_sec: e.time_sec,
+                    flags: e.flags,
+                })
+                .collect(),
+            trail_windows: c
+                .trail_windows
+                .iter()
+                .map(|tw| SidecarTrailWindow {
+                    slot: tw.slot,
+                    trail0_start: tw.trail0_start,
+                    trail1_start: tw.trail1_start,
+                    trail0_end: tw.trail0_end,
+                    trail1_end: tw.trail1_end,
                 })
                 .collect(),
         })

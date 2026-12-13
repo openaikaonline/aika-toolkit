@@ -14,7 +14,7 @@ This document lists intentional export approximations, client data quirks, and r
 - **Meshless player armor entries (`120` in `header12_suffix6_sl304`, `165` in `header12_suffix11_sl72`)**: `100%` of player armor items with a shipped `.msh` file resolve via `class_mask` (`1..=59` across all 3 tiers) and slots `03/04/07/08`; the remaining entries are confirmed absent from disk (`6` intentionally invisible `mv = 99` helms, `48` unshipped `mv = 37/38` sets, and `66` numbered dev placeholders in `header12_suffix6_sl304`).
 
 ## Remaining `[HYPOTHESIS]` & `[UNKNOWN]` Fields
-- `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`) and header `event_words` trailing flag codes `[UNKNOWN]`.
+- `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`, supported by 3ds Max 30 FPS `num_frames` peaks at 30/15/20/25/40 and configurable via `--fps`); `.an2` header `0x14..0x4C` layout (`8 × 5 B` packed events + `4 × 4 B` weapon-trail windows) is `[CONFIRMED]`, while individual event `flags` bit meanings remain `[HYPOTHESIS]`.
 - `An2Chunk.bin` header fields `unk_0x0404` and `unk_0x580C` `[UNKNOWN]`.
 - `.akm` tile cell `layer0_blend`, `unk_0x07`, `unk_0x08`, and trailing `tail_floats` (`0x30248`) `[UNKNOWN]`.
 - `z*.dat` `rot_rad` Euler order `[HYPOTHESIS]` and `color_flags` (`0x1C`, non-`0xFFFFFFFF` in `< 0.02%` of records) `[UNKNOWN]`.

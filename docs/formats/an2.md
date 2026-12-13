@@ -8,22 +8,27 @@ Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` 
 
 ---
 
-## 1. Loose `.an2` Header (`0x00..0x4C`, 76 bytes = `19 x u32`) `[CONFIRMED]`
+## 1. Loose `.an2` Header (`0x00..0x4C`, 76 bytes) `[CONFIRMED]`
 
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | `2` (`28 B/key`, no scale) or `3` (`40 B/key`, with scale), checked against `profile.formats.an2.versions`. |
 | `0x04` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Total bone/helper count of the authored rig (may exceed `.bon` count, e.g. `76` vs `68` on `CH01`). |
-| `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default `[HYPOTHESIS]`). |
+| `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default `[HYPOTHESIS]`, configurable via `--fps`). |
 | `0x0C` | `u32` | `animated_bone_count` | `[CONFIRMED]` | Number of keyframed bones (`0..animated_bone_count - 1`), matching the owning `.bon` bone count (`68` on `CH01`). |
-| `0x10` | `u32` | `event_count` | `[CONFIRMED]` | Number of active animation events (`0` in most clips; `644` clips in Client A and `674` in Client B have `>= 1`). |
-| `0x14..0x4C` | `[u32; 14]` | `event_words` (`unk_0x14..0x48`) | `[HYPOTHESIS]` | Leading `event_count` words store trigger frame indices (`< num_frames`, e.g. hit/sound frames); trailing non-zero words (e.g. `16`) store event type/flag codes `[UNKNOWN]`. |
+| `0x10` | `u32` | `event_count` | `[CONFIRMED]` | Number of active animation events (`0..=8`; `644` clips / `828` events in Client A and `674` clips / `857` events in Client B). |
+| `0x14..0x3C` | `[(u32, u8); 8]` | `events` (`8 x 5 B` packed) | `[CONFIRMED]` | Unaligned 5-byte records: `(frame: u32 LE, flags: u8)`. First `event_count` entries are active; `100.0%` (`828/828` in Client A, `857/857` in Client B) satisfy `frame < num_frames`. `flags` is an 8-bit trigger bitmask (`0x10` primary hit `460x`; `0x20`/`0x08` alternating L/R hand/gunfire; `0x04`, `0x80`, `0x02`, `0x28`, `0x38`, `0x7F`, `0xFF`) `[HYPOTHESIS]`. |
+| `0x3C..0x4C` | `[[u8; 4]; 4]` | `trail_windows` (`4 x 4 B`) | `[CONFIRMED]` | Up to 4 weapon-trail active windows `[trail0_start, trail1_start, trail0_end, trail1_end]` (frame indices). `478/479` (`99.79%`) active windows satisfy `start <= end <= num_frames` in both clients (only outlier: `CH030255.an2` with `start=13, end=0`). Example: `CH010306.an2` (2H sword) = `[7, 0, 17, 0]`; `CH020206.an2` (sword in hand 1, shield in hand 0) = `[0, 6, 0, 14]`. |
 
 Exact file size invariant (`100%` of all `6,506` loose `.an2` files):
 ```text
 file_size == 76 + num_frames * animated_bone_count * key_size
 ```
 where `key_size = 28` for `version == 2` and `40` for `version == 3`.
+
+### Playback Frame Rate (`30.0` FPS `[HYPOTHESIS]`)
+
+The `.an2` binary format stores only integer frame counts (`num_frames`) and no explicit FPS or duration field. Across all `3,247` loose `.an2` files in `header12_suffix6_sl304`, the `num_frames` histogram peaks sharply at `30` (`364` clips) and `15` (`329` clips), followed by `20` (`272`), `25` (`234`), `10` (`210`), `40` (`152`), `35` (`133`), `45` (`118`), and `50` (`96`) — exact 3ds Max NTSC 30 FPS multiples (`idle = 30f -> 1.00 s`, `walk = 20f -> 0.67 s`, `run = 15-18f -> 0.50-0.60 s`, `attack = 15-17f -> 0.50-0.57 s`). `aika-convert` defaults to `30.0` FPS and exposes `--fps <RATE>` on `animation` and `character --animations`.
 
 ---
 

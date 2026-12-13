@@ -8,11 +8,12 @@ use aika_convert::{
     convert_texture_dir, default_test_pose_rotations, discover_sectors, evaluate_animation_frame,
     evaluate_clip_motion_sanity, evaluate_skinned_pose, export_effect_samples, export_table_json,
     export_ui_assets, extract_audio_and_inventory, load_animations_for_character,
-    load_character_from_target, lock_root_clips, measure_bind_pose_error,
-    measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
-    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind, to_snake_case,
-    validate_cross_references, write_manifest_json, write_rgba_png, write_skinned_character_glb,
-    BatchKind, ConvertError, NameRegistry, SectorExportOptions, TableKind, TextureResolver,
+    load_animations_for_character_with_fps, load_character_from_target, lock_root_clips,
+    measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
+    parse_ms3_with_profile, parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind,
+    to_snake_case, validate_cross_references, write_manifest_json, write_rgba_png,
+    write_skinned_character_glb, BatchKind, ConvertError, NameRegistry, SectorExportOptions,
+    TableKind, TextureResolver, AN2_DEFAULT_FPS,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -185,6 +186,10 @@ enum Commands {
         /// Lock root-bone translation to frame 0 so clips play in-place without drifting.
         #[arg(long)]
         lock_root: bool,
+
+        /// Playback frame rate in FPS used to convert `.an2` integer frames to seconds (default: 30.0).
+        #[arg(long, default_value_t = AN2_DEFAULT_FPS)]
+        fps: f32,
     },
 
     /// Export a skinned character/skeleton `.glb` with `.an2` animations and event sidecar.
@@ -203,6 +208,10 @@ enum Commands {
         /// Lock root-bone translation to frame 0 so clips play in-place without drifting.
         #[arg(long)]
         lock_root: bool,
+
+        /// Playback frame rate in FPS used to convert `.an2` integer frames to seconds (default: 30.0).
+        #[arg(long, default_value_t = AN2_DEFAULT_FPS)]
+        fps: f32,
 
         /// Output `.glb` file or directory (default: `out/animations/`).
         #[arg(short, long)]
@@ -923,6 +932,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             clip,
             all_clips,
             lock_root,
+            fps,
         } => {
             let resolved = resolve_client(
                 cli.client_dir.as_deref(),
@@ -945,13 +955,14 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 } else {
                     Some(clip.as_slice())
                 };
-                ch.animations = load_animations_for_character(
+                ch.animations = load_animations_for_character_with_fps(
                     &resolved.path,
                     prefix,
                     &profile,
                     ch.bones.len(),
                     filter,
                     all_clips,
+                    fps,
                 )?;
                 if lock_root {
                     lock_root_clips(&mut ch.animations, &ch.bones);
@@ -1125,6 +1136,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             clip,
             all,
             lock_root,
+            fps,
             out,
         } => {
             let resolved = resolve_client(
@@ -1147,13 +1159,14 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             } else {
                 Some(clip.as_slice())
             };
-            ch.animations = load_animations_for_character(
+            ch.animations = load_animations_for_character_with_fps(
                 &resolved.path,
                 prefix,
                 &profile,
                 ch.bones.len(),
                 filter,
                 all,
+                fps,
             )?;
             if lock_root {
                 lock_root_clips(&mut ch.animations, &ch.bones);

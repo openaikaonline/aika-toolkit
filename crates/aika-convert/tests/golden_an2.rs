@@ -86,8 +86,8 @@ fn sha256_hex(data: &[u8]) -> String {
 #[test]
 fn synthetic_an2_to_glb_writes_monotonic_animations_and_events() {
     use aika_convert::{
-        an2_to_clip_ir, assemble_skinned_character, lock_root_clip, parse_an2, parse_bon,
-        write_skinned_character_glb,
+        an2_to_clip_ir, an2_to_clip_ir_with_fps, assemble_skinned_character, lock_root_clip,
+        parse_an2, parse_bon, write_skinned_character_glb,
     };
 
     let mut bon_raw = Vec::new();
@@ -97,14 +97,17 @@ fn synthetic_an2_to_glb_writes_monotonic_animations_and_events() {
     }
     let bon = parse_bon(&bon_raw).expect("bon");
 
-    // Synthetic v3 .an2 (2 bones, 3 frames, 1 event at frame 1)
-    let mut an2_raw = Vec::new();
-    for w in [3u32, 2, 3, 2, 1, 1] {
-        an2_raw.extend_from_slice(&w.to_le_bytes());
+    // Synthetic v3 .an2 (2 bones, 3 frames, 1 packed 5B event at frame 1 with flags 0x10,
+    // and 1 weapon-trail window [7, 0, 17, 0] in slot 0 at offset 0x3C).
+    let mut an2_raw = vec![0u8; 76];
+    for (i, w) in [3u32, 2, 3, 2, 1].iter().enumerate() {
+        an2_raw[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
     }
-    while an2_raw.len() < 76 {
-        an2_raw.extend_from_slice(&0u32.to_le_bytes());
-    }
+    // Event slot 0 at 0x14: frame=1 (u32 LE), flags=0x10 (u8)
+    an2_raw[0x14..0x18].copy_from_slice(&1u32.to_le_bytes());
+    an2_raw[0x18] = 0x10;
+    // Weapon-trail window slot 0 at 0x3C: [1, 0, 2, 0]
+    an2_raw[0x3C..0x40].copy_from_slice(&[1, 0, 2, 0]);
     for f in 0..3 {
         for _b in 0..2 {
             for s in [1.0f32, 1.0, 1.0] {
@@ -130,6 +133,16 @@ fn synthetic_an2_to_glb_writes_monotonic_animations_and_events() {
     assert!(clip.channels[0].rotations_xyzw[2][3] > 0.99);
     assert_eq!(clip.events.len(), 1);
     assert_eq!(clip.events[0].frame, 1);
+    assert_eq!(clip.events[0].flags, 0x10);
+    assert_eq!(clip.trail_windows.len(), 1);
+    assert_eq!(clip.trail_windows[0].slot, 0);
+    assert_eq!(clip.trail_windows[0].trail0_start, 1);
+    assert_eq!(clip.trail_windows[0].trail0_end, 2);
+
+    // Custom FPS scales timestamps and event times proportionally
+    let clip60 = an2_to_clip_ir_with_fps(&an2, "walk_01_TEST0103", "TEST0103", 2, 60.0);
+    assert!((clip60.timestamps[1] - (1.0 / 60.0)).abs() < 1e-6);
+    assert!((clip60.events[0].time_sec - (1.0 / 60.0)).abs() < 1e-6);
 
     let mut ch = assemble_skinned_character("unit_anim", Some(&bon), &[]);
     let mut locked = clip.clone();
