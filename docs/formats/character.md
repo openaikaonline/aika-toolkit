@@ -35,8 +35,13 @@ In MT, we observed that `ItemList.mesh_id_equip` (`offset 0x12E`) only matched `
 - **Resolution rule (`[CONFIRMED]`)**: `mesh_id_equip` is a **1-based index into `Ani/BoneAniList.bin`** (`BoneAniList[mesh_id_equip - 1].skeleton_name`), combined with `item_type` (`0` = Face -> part `01`, `1` = Hair -> part `03`/`02`, `9` = Mount, `10` = Pran, `1000+` = Mob/NPC weapon) and `mesh_id_variant` (`0x130`):
   - **Resolved to existing `<client>/Mesh/*.msh`**: **`858 / 890` (`96.4%`)**!
   - **Orphans (`32 / 890`, `3.6%`)**: `10` unused `Face10` entries (`type = 0`), `18` hair entries (`type = 1`), and `4` unreleased mount entries (`type = 9`, `mesh_id_equip = 217`).
-- **Player Armor (`item_type` `2` Helm, `3` Chest, `4` Gloves, `5` Boots)**:
-  - `mesh_id_equip` is `0`; instead, `class_mask` (`0x12C`) selects the player skeleton (`1/2 -> CH01`, `11/12 -> CH02`, `21/22 -> CH03`, `31/32 -> CH04`, `41/42 -> CH05`, `51/52 -> CH06`), `item_type` selects the part slot (`2 -> 02`, `3 -> 04`, `4 -> 05`, `5 -> 06`), `mesh_id_variant` selects `<MODEL>`, and `texture_id` (`0x138`) selects the texture variant.
-  - Under this rule, `1,014 / 1,859` (`54.5%`) of base-class armor entries resolve directly to `<client>/Mesh/CH<cc><pp><vv>01.msh` (remaining entries use costume/set-item override tables in `UI/SetItem*.bin` or promoted-class mappings `[HYPOTHESIS]`).
+- **Player Armor (`item_type` `2` Helm, `3` Chest, `4` Gloves, `5` Boots)** `[CONFIRMED]`:
+  - `mesh_id_equip` is `0`; instead, `class_mask` (`0x12C`) selects the player skeleton across **all three promotion tiers** (`1..=59 -> CH{(class_mask / 10) + 1:02}`, i.e. `1..=3 -> CH01`, `11..=13 -> CH02`, `21..=23 -> CH03`, `31..=33 -> CH04`, `41..=43 -> CH05`, `51..=53 -> CH06`; `0` = all-class).
+  - `item_type` selects the part slot (`0 -> 01` Face, `1 -> 02` Hair, `2 -> 03` Helm, `3 -> 04` Armor/Chest, `4 -> 07` Gloves/Gauntlets, `5 -> 08` Boots; slots `05`/`06` are optional class-specific auxiliary parts absent on some classes such as `CH04`), `mesh_id_variant` selects `<MODEL>`, and `texture_id` (`0x138`) selects the texture variant.
+  - Under this rule, **`3,837 / 3,957` (`96.97%`)** in `header12_suffix6_sl304` and **`3,420 / 3,585` (`95.40%`)** in `header12_suffix11_sl72` resolve directly to `<client>/Mesh/CH<cc><pp><vv>01.msh` — **`100%` of every player armor item that ships a `.msh` file on disk**.
+  - Complete breakdown of the `120` items without a `.msh` in `header12_suffix6_sl304` (`0` exist under `02`/`03` LOD suffixes; no separate `SetItem` table exists in the client root):
+    - **`6` invisible helms** (`mesh_id_variant == 99`, e.g. *Crystal Helmet*): intentionally meshless by design.
+    - **`48` unshipped future sets** (`mesh_id_variant == 37` *Cyberpunk* and `38`): `.msh` armor variants stop at `36` across all classes (plus `51` on `CH01`/`CH02`).
+    - **`66` numbered dev/NPC placeholders** (`mesh_id_variant ∈ {2, 15, 17, 19, 21, 22}`, e.g. `Helmet22`, `Gauntlets20`, `Boots21`): fall directly on empty numbering gaps in `<client>/Mesh/CH*.msh`.
 - **Static Weapons & Shields (`item_type = 7`, etc.)**:
   - Carry static `.MS3` prop references in `unk_0x136` (e.g. `Escudo24`, `unk_0x136 = 5601`) rather than skinned `.msh` files `[HYPOTHESIS]`.

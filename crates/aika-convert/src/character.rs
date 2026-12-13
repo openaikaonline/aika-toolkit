@@ -1043,42 +1043,51 @@ fn resolve_msh_texture(msh_stem: &str, resolver: &TextureResolver) -> Option<Pat
     None
 }
 
-fn resolve_item_msh_stem(
+/// Resolves a player equipment `ItemRecord` into `(skeleton_name, msh_stem)` under `<client>/Mesh/`.
+///
+/// Confirmed player armor mapping (`[CONFIRMED]` across both official clients):
+/// - `class_mask` `1..=59` -> player class `CH{(class_mask / 10) + 1:02}` (covers tiers 1/2/3:
+///   `1..=3 -> CH01`, `11..=13 -> CH02`, ..., `51..=53 -> CH06`); `class_mask == 0` checks `CH01..=CH06`.
+/// - `item_type` -> part slot: `0 -> 01` (Face), `1 -> 02` (Hair), `2 -> 03` (Helm),
+///   `3 -> 04` (Armor/Chest), `4 -> 07` (Gloves/Gauntlets), `5 -> 08` (Boots).
+/// - `mesh_id_variant == 99` on helms (`item_type == 2`) is intentionally meshless (invisible helm).
+pub fn resolve_item_msh_stem(
     item: &aika_formats::table::ItemRecord,
     client_dir: &Path,
 ) -> Option<(String, String)> {
-    let mesh_dir = client_dir.join("Mesh");
-    let cls_idx = match item.class_mask {
-        1 | 2 => Some(1),
-        11 | 12 => Some(2),
-        21 | 22 => Some(3),
-        31 | 32 => Some(4),
-        41 | 42 => Some(5),
-        51 | 52 => Some(6),
-        _ => None,
-    };
-    let skel = if item.mesh_id_equip > 0 && item.mesh_id_equip <= 6 {
-        format!("CH{:02}", item.mesh_id_equip)
-    } else {
-        let c = cls_idx?;
-        format!("CH{c:02}")
-    };
-    let part = match item.item_type {
-        0 => 1,
-        1 => 3,
-        2 => 2,
-        3 => 4,
-        4 => 5,
-        5 => 6,
+    let part: u16 = match item.item_type {
+        0 => 1, // Face
+        1 => 2, // Hair
+        2 => 3, // Helm
+        3 => 4, // Armor / Chest
+        4 => 7, // Gloves / Gauntlets
+        5 => 8, // Boots
         _ => return None,
     };
-    let var = item.mesh_id_variant.max(1);
-    let cand = format!("{skel}{part:02}{var:02}01");
-    if mesh_dir.join(format!("{cand}.msh")).is_file() {
-        Some((skel, cand))
-    } else {
-        None
+    if item.item_type == 2 && item.mesh_id_variant == 99 {
+        return None;
     }
+
+    let mesh_dir = client_dir.join("Mesh");
+    let var = item.mesh_id_variant.max(1);
+    let candidate_classes: Vec<u16> = if item.mesh_id_equip > 0 && item.mesh_id_equip <= 6 {
+        vec![item.mesh_id_equip]
+    } else if (1..=59).contains(&item.class_mask) {
+        vec![(item.class_mask / 10) + 1]
+    } else if item.class_mask == 0 {
+        vec![1, 2, 3, 4, 5, 6]
+    } else {
+        return None;
+    };
+
+    for c in candidate_classes {
+        let skel = format!("CH{c:02}");
+        let cand = format!("{skel}{part:02}{var:02}01");
+        if mesh_dir.join(format!("{cand}.msh")).is_file() {
+            return Some((skel, cand));
+        }
+    }
+    None
 }
 
 /// Summary of 100% structural + bind-pose audit across all `.bon` and `.msh` files in a client.
@@ -1231,5 +1240,93 @@ mod tests {
         for i in 0..16 {
             assert!((m[i] - m2[i]).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn resolves_player_armor_across_all_tiers_slots_and_invisible_helm() {
+        let tmp = std::env::temp_dir().join("aika_test_armor_resolve");
+        let _ = fs::remove_dir_all(&tmp);
+        let mesh_dir = tmp.join("Mesh");
+        fs::create_dir_all(&mesh_dir).expect("mkdir");
+
+        // Create synthetic .msh files for all 4 armor slots across tiers 1/2/3 and class 0..6.
+        for name in [
+            "CH01030501.msh", // Warrior Helm (tier 1, slot 03, var 05)
+            "CH02040601.msh", // Crusader Armor (tier 2, slot 04, var 06)
+            "CH04070801.msh", // Dual Gunner Gloves (tier 3, slot 07, var 08)
+            "CH06081201.msh", // Cleric Boots (tier 3, slot 08, var 12)
+            "CH03039901.msh", // Even if a dummy 99 file existed, helm mv=99 is invisible
+        ] {
+            fs::write(mesh_dir.join(name), b"stub").expect("write");
+        }
+
+        let mk = |item_type: u16, class_mask: u16, mv: u16| aika_formats::table::ItemRecord {
+            id: 1,
+            name: String::new(),
+            name_alt: String::new(),
+            description: String::new(),
+            is_stackable: 0,
+            item_type,
+            unk_0x104: 0,
+            unk_0x108: 0,
+            unk_0x10c: 0,
+            honor_cost: 0,
+            medal_cost: 0,
+            buy_price: 0,
+            sell_price: 0,
+            class_mask,
+            mesh_id_equip: 0,
+            mesh_id_variant: mv,
+            unk_0x132: 0,
+            unk_0x134: 0,
+            unk_0x136: 0,
+            texture_id: 0,
+            unk_0x13a: 0,
+            unk_0x13c: 0,
+            unk_0x13e: 0,
+            icon_id: 0,
+            max_stack: 1,
+            min_level: 1,
+            patk: 0,
+            pdef: 0,
+            matk: 0,
+            mdef: 0,
+            quality: 0,
+            durability: 0,
+            effects: [0; 3],
+            effect_values: [0; 3],
+            rank: 0,
+            max_level: 0,
+        };
+
+        // Tier 1 Helm -> slot 03
+        assert_eq!(
+            resolve_item_msh_stem(&mk(2, 1, 5), &tmp),
+            Some(("CH01".into(), "CH01030501".into()))
+        );
+        // Tier 2 Armor -> slot 04
+        assert_eq!(
+            resolve_item_msh_stem(&mk(3, 12, 6), &tmp),
+            Some(("CH02".into(), "CH02040601".into()))
+        );
+        // Tier 3 Gloves -> slot 07 (class_mask 33 -> CH04)
+        assert_eq!(
+            resolve_item_msh_stem(&mk(4, 33, 8), &tmp),
+            Some(("CH04".into(), "CH04070801".into()))
+        );
+        // Tier 3 Boots -> slot 08 (class_mask 53 -> CH06)
+        assert_eq!(
+            resolve_item_msh_stem(&mk(5, 53, 12), &tmp),
+            Some(("CH06".into(), "CH06081201".into()))
+        );
+        // class_mask == 0 (all-class) resolves first matching class
+        assert_eq!(
+            resolve_item_msh_stem(&mk(2, 0, 5), &tmp),
+            Some(("CH01".into(), "CH01030501".into()))
+        );
+        // Invisible helm (mv == 99) intentionally returns None
+        assert_eq!(resolve_item_msh_stem(&mk(2, 21, 99), &tmp), None);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }
