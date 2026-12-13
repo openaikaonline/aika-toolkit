@@ -118,6 +118,8 @@ pub enum MshError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MshHeader {
     pub version: u32,
+    /// Exporter rig-metadata integer: `100%` of observed `.msh` files (`11,888/11,888`) store
+    /// either `0`, `0xFFFFFFFF`, or an exact copy of `skeleton_bone_count` `[CONFIRMED]`.
     pub unk_0x04: u32,
     pub skeleton_bone_count: u32,
     pub fvf: u32,
@@ -151,10 +153,19 @@ pub struct MshFile {
     pub bone_ids: Vec<i32>,
     pub vertices: Vec<MshVertex>,
     pub indices: Vec<u16>,
-    /// Trailing 2-byte render/material flags (`unk_tail`).
+    /// Trailing 2-byte render/material flags (`[t0, t1]` little-endian).
     pub trailing_flags: u16,
     /// Number of vertices whose raw weights deviated from `1.0` by > `1e-3` and were normalized.
     pub normalized_weight_count: usize,
+}
+
+impl MshFile {
+    /// Returns the two trailing render/material flag bytes `(t0, t1)` stored at EOF.
+    #[must_use]
+    pub const fn trailing_flag_bytes(&self) -> (u8, u8) {
+        let [t0, t1] = self.trailing_flags.to_le_bytes();
+        (t0, t1)
+    }
 }
 
 struct Cursor<'a> {

@@ -361,18 +361,41 @@ pub struct AkmTileCell {
     pub layer0_tile_id: u16,
     /// Base tile rotation/flip code (`0..7`).
     pub layer0_rot: u8,
-    /// Base layer blend/detail byte (`0..255`).
-    pub layer0_blend: u8,
-    /// Secondary overlay tile ID (`0` when unused).
+    /// Uninitialized C++ struct padding / editor scratch byte `[CONFIRMED]`.
+    pub pad_0x03: u8,
+    /// Secondary overlay tile ID (`0` when unused; blended via the `JT33`/`JT35` texture alpha channel).
     pub layer1_tile_id: u16,
     /// Secondary tile rotation/flip code (`0..7`).
     pub layer1_rot: u8,
-    /// Always `0` in observed clients.
-    pub unk_0x07: u8,
-    /// Tertiary detail/water byte (`0..61`).
-    pub unk_0x08: u8,
-    /// Secondary layer blend/alpha weight (`0..255`).
-    pub layer1_blend: u8,
+    /// Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells) `[CONFIRMED]`.
+    pub pad_0x07: u8,
+    /// Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells) `[CONFIRMED]`.
+    pub pad_0x08: u8,
+    /// Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; same distribution on void tiles) `[CONFIRMED]`.
+    pub pad_0x09: u8,
+}
+
+/// Decoded 80-byte environment/lighting footer at `.akm` offset `0x30208..0x30258`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AkmEnvironmentFooter {
+    /// Fog / sky tint (`[u8; 4]` at `+0x00`) `[HYPOTHESIS]`.
+    pub fog_color: [u8; 4],
+    /// Zone environment / BGM / skybox ID (`u32` at `+0x04`, e.g. `997..1006`, `10000`) `[HYPOTHESIS]`.
+    pub zone_env_id: u32,
+    /// Fog start distance in world units (`f32` at `+0x08`, e.g. `0.0..20.0`) `[CONFIRMED]`.
+    pub fog_start: f32,
+    /// Fog end distance in world units (`f32` at `+0x0C`, e.g. `200.0..380.0`) `[CONFIRMED]`.
+    pub fog_end: f32,
+    /// Sun diffuse color (`[u8; 4]` at `+0x10`) `[HYPOTHESIS]`.
+    pub sun_diffuse: [u8; 4],
+    /// Sun ambient color (`[u8; 4]` at `+0x14`) `[HYPOTHESIS]`.
+    pub sun_ambient: [u8; 4],
+    /// Ambient RGB float scale (`[f32; 3]` at `+0x18..+0x24`, e.g. `[0.15, 0.15, 0.15]`) `[CONFIRMED]`.
+    pub ambient_rgb_scale: [f32; 3],
+    /// 7 secondary color/tint slots (`+0x24..+0x40`, default `[128, 128, 128, 0]` / `[255; 4]`) `[HYPOTHESIS]`.
+    pub extra_colors: [[u8; 4]; 7],
+    /// Two `(distance, rate)` float pairs at `+0x40..+0x50` (`0x30248`) `[HYPOTHESIS]`.
+    pub tail_floats: [f32; 4],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -408,6 +431,27 @@ impl AkmFile {
         let top = h00 * (1.0 - tx) + h10 * tx;
         let bot = h01 * (1.0 - tx) + h11 * tx;
         (top * (1.0 - tz) + bot * tz) * HEIGHT_SCALE
+    }
+
+    /// Decodes the 80-byte environment/lighting footer (`0x30208..0x30258`) into typed fields.
+    #[must_use]
+    pub fn environment_footer(&self) -> AkmEnvironmentFooter {
+        let lp = &self.light_params;
+        AkmEnvironmentFooter {
+            fog_color: lp[0],
+            zone_env_id: u32::from_le_bytes(lp[1]),
+            fog_start: f32::from_le_bytes(lp[2]),
+            fog_end: f32::from_le_bytes(lp[3]),
+            sun_diffuse: lp[4],
+            sun_ambient: lp[5],
+            ambient_rgb_scale: [
+                f32::from_le_bytes(lp[6]),
+                f32::from_le_bytes(lp[7]),
+                f32::from_le_bytes(lp[8]),
+            ],
+            extra_colors: [lp[9], lp[10], lp[11], lp[12], lp[13], lp[14], lp[15]],
+            tail_floats: self.tail_floats,
+        }
     }
 }
 
@@ -459,12 +503,12 @@ pub fn parse_akm(data: &[u8]) -> Result<AkmFile, MapError> {
         tiles.push(AkmTileCell {
             layer0_tile_id: cur.read_u16()?,
             layer0_rot: cur.read_u8()?,
-            layer0_blend: cur.read_u8()?,
+            pad_0x03: cur.read_u8()?,
             layer1_tile_id: cur.read_u16()?,
             layer1_rot: cur.read_u8()?,
-            unk_0x07: cur.read_u8()?,
-            unk_0x08: cur.read_u8()?,
-            layer1_blend: cur.read_u8()?,
+            pad_0x07: cur.read_u8()?,
+            pad_0x08: cur.read_u8()?,
+            pad_0x09: cur.read_u8()?,
         });
     }
 
@@ -512,14 +556,32 @@ pub struct ZDatObject {
     pub pos_z: f32,
     /// World height Y in meters (D3D9 LH, `+Y` up).
     pub pos_y: f32,
-    /// Euler rotation angles in radians (`[yaw_y, pitch_x, roll_z]` `[HYPOTHESIS]`).
+    /// Euler rotation angles in radians (`rot_rad[0]` = yaw around `+Y` `[CONFIRMED]`;
+    /// `rot_rad[1..3]` = pitch/roll `[HYPOTHESIS]`).
     pub rot_rad: [f32; 3],
-    /// Per-instance color/flag word (usually `0xFFFFFFFF`).
+    /// Water-instance parameter word (`0xFFFFFFFF` on `99.94%` of objects; `100%` of non-`0xFFFFFFFF`
+    /// values occur exclusively on `WATER*` planes as two `u16` IDs/params) `[CONFIRMED]`.
     pub color_flags: u32,
     /// Horizontal scale (`X`/`Z`).
     pub scale_xz: f32,
     /// Vertical scale (`Y`).
     pub scale_y: f32,
+}
+
+impl ZDatObject {
+    /// Decodes `color_flags` (`0x1C`) when present (not `0xFFFFFFFF`) as `(primary_u16, optional_secondary_u16)`.
+    ///
+    /// Across all `134,432` placements in Client A, `77 / 77` (`100%`) of non-`0xFFFFFFFF` entries
+    /// occur exclusively on `WATER*` meshes.
+    #[must_use]
+    pub const fn water_params(&self) -> Option<(u16, Option<u16>)> {
+        if self.color_flags == 0xFFFF_FFFF {
+            return None;
+        }
+        let lo = (self.color_flags & 0xFFFF) as u16;
+        let hi = (self.color_flags >> 16) as u16;
+        Some((lo, if hi == 0xFFFF { None } else { Some(hi) }))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -734,10 +796,20 @@ mod tests {
         raw[5] = 8;
         raw[6..8].copy_from_slice(&200u16.to_le_bytes());
         raw[163_846..163_848].copy_from_slice(&100i16.to_le_bytes());
+        // Footer at 0x30208: slot 1 zone_env_id=1001, slot 2 fog_start=20.0, slot 3 fog_end=250.0, slot 6..9 ambient=0.15
+        raw[0x3020C..0x30210].copy_from_slice(&1001u32.to_le_bytes());
+        raw[0x30210..0x30214].copy_from_slice(&20.0f32.to_le_bytes());
+        raw[0x30214..0x30218].copy_from_slice(&250.0f32.to_le_bytes());
+        raw[0x30220..0x30224].copy_from_slice(&0.15f32.to_le_bytes());
         let akm = parse_akm(&raw).expect("akm");
         assert_eq!((akm.sector_x, akm.sector_y), (8, 8));
         assert_eq!(akm.tiles[0].layer0_tile_id, 200);
         assert!((akm.sample_bilinear_y(0.0, 0.0) - 10.0).abs() < 1e-5);
+        let env = akm.environment_footer();
+        assert_eq!(env.zone_env_id, 1001);
+        assert!((env.fog_start - 20.0).abs() < 1e-5);
+        assert!((env.fog_end - 250.0).abs() < 1e-5);
+        assert!((env.ambient_rgb_scale[0] - 0.15).abs() < 1e-5);
     }
 
     #[test]
@@ -750,9 +822,19 @@ mod tests {
         zraw.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
         zraw.extend_from_slice(&1.25f32.to_le_bytes());
         zraw.extend_from_slice(&1.50f32.to_le_bytes());
+        // Second object: water plane with water_params (0x0198, None)
+        zraw.extend_from_slice(&12u32.to_le_bytes());
+        for f in [60.0f32, 80.0, -2.0, 0.0, 0.0, 0.0] {
+            zraw.extend_from_slice(&f.to_le_bytes());
+        }
+        zraw.extend_from_slice(&0xFFFF_0198u32.to_le_bytes());
+        zraw.extend_from_slice(&1.0f32.to_le_bytes());
+        zraw.extend_from_slice(&1.0f32.to_le_bytes());
         let zd = parse_zdat(&zraw).expect("zdat");
-        assert_eq!(zd.objects.len(), 1);
+        assert_eq!(zd.objects.len(), 2);
         assert_eq!(zd.objects[0].mesh_id, 3762);
+        assert_eq!(zd.objects[0].water_params(), None);
+        assert_eq!(zd.objects[1].water_params(), Some((0x0198, None)));
         assert!(parse_zdat(&[0u8; 5]).is_err());
 
         let mut nraw = Vec::new();

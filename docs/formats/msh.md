@@ -13,7 +13,7 @@ Validated byte-for-byte against **100%** of `.msh` files in both official client
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | Always `2` (`profile.formats.msh.version`). |
-| `0x04` | `u32` | `unk_0x04` | `[UNKNOWN]` | Observed `0` (5,390 files), `0xFFFFFFFF` (413 files), or small bone/part IDs (`4..93`). |
+| `0x04` | `u32` | `unk_0x04` | `[CONFIRMED]` | Exporter rig-metadata integer: across `100%` of all `11,888` `.msh` files (`0` exceptions), stores `0` (`5,390` in Client A), `0xFFFFFFFF` (`413`), or an exact copy of `skeleton_bone_count` (`134`). |
 | `0x08` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Total bone count of the owning skeleton (or expected bone slots). |
 | `0x0C` | `u32` | `fvf` | `[CONFIRMED]` | Direct3D 9 FVF bitmask: `0x1116`, `0x1118`, `0x111A`, or `0x111C`. |
 | `0x10` | `u32` | `vertex_stride` | `[CONFIRMED]` | Vertex stride in bytes: `36`, `40`, `44`, or `48`. |
@@ -59,4 +59,4 @@ All four FVF variants combine `D3DFVF_XYZB1..4 | D3DFVF_LASTBETA_UBYTE4 | D3DFVF
 ## 4. Index Buffer & Trailing Flags
 
 - **`indices` (`index_count x 2` bytes) `[CONFIRMED]`**: `u16` triangle list indices (`0..vertex_count`).
-- **`trailing_flags` (`u16`, last 2 bytes) `[UNKNOWN]`**: Render/material flags observed at EOF (`0x0000` in 4,029 files, `0x0100` in 538, `0x0001` in 429, `0x0300` in 328, `0x0101` in 181, `0x0201` in 177, `0x0200` in 156, `0x0301` in 86, `0x0500` in 11, `0x0102` in 1).
+- **`trailing_flags` (`u16` = `[t0, t1]` LE, last 2 bytes) `[HYPOTHESIS]`**: Per-mesh render/material flags (`t0 ∈ {0, 1, 2}`: `t0 = 1` in `873` files on hair/capes/cloth/wings, `t0 = 2` on `MT05010101.msh`; `t1 ∈ {0, 1, 2, 3, 5, 10}`: `t1 = 5` exclusively on effects/foliage `EF07*`/`FL14*`/`TR14*`, `t1 = 1/2/3` on armor/mobs/Prans). Exact shader/blend mapping remains `[HYPOTHESIS]`.

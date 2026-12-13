@@ -18,8 +18,8 @@ All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are tw
 | `0x00005` | 1 | `u8` | `sector_y` | `[CONFIRMED]` | Matches `YY` in filename. |
 | `0x00006` | 163,840 | `128×128 × 10 B` | `tiles` | `[CONFIRMED]` | Two-layer tile grid (`2.0` world units per cell, row-major `row = Z/2, col = X/2`). |
 | `0x28006` | 33,282 | `129×129 × i16` | `vertex_heights` | `[CONFIRMED]` | Signed `i16` height grid (`world_y = raw * 0.1`). Adjacent sectors share exact border rows/columns (`col 128 == next col 0`, `row 128 == next row 0`; median seam error **`0.000 m`**). |
-| `0x30208` | 64 | `16 × [u8; 4]` | `light_params` | `[HYPOTHESIS]` | Ambient/diffuse/fog RGBA/parameter words. |
-| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[UNKNOWN]` | Observed values like `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 3.0, 100.0, 1.0)` (likely fog/view distances). |
+| `0x30208` | 64 | `AkmEnvironmentFooter` (slots `0..15`) | `[CONFIRMED]` / `[HYPOTHESIS]` | Structured lighting & fog block: `+0x00` `fog_color` (`[u8; 4]` `[HYPOTHESIS]`), `+0x04` `zone_env_id` (`u32`, `997..1006` / `10000` `[HYPOTHESIS]`), `+0x08` **`fog_start`** (`f32`, `0.0..20.0` `[CONFIRMED]`), `+0x0C` **`fog_end`** (`f32`, `200.0..380.0` `[CONFIRMED]`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]` `[HYPOTHESIS]`), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, `0.018..0.15` `[CONFIRMED]`), `+0x24..+0x40` `7 × [u8; 4]` secondary tint slots `[HYPOTHESIS]`. |
+| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[HYPOTHESIS]` | Two `(distance, rate)` pairs (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). |
 
 ### 10-Byte Tile Cell Layout (`tiles[z * 128 + x]`)
 
@@ -27,12 +27,12 @@ All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are tw
 |---:|---|---|---|---|
 | `0x00` | `u16` | `layer0_tile_id` | `[CONFIRMED]` | Base terrain tile ID (`0` = unused, `4095/4096` = void sentinel). |
 | `0x02` | `u8` | `layer0_rot` | `[HYPOTHESIS]` | 8-way rotation/flip code (`0..7`). |
-| `0x03` | `u8` | `layer0_blend` | `[UNKNOWN]` | Range `0..255`; detail/blend parameter. |
-| `0x04` | `u16` | `layer1_tile_id` | `[CONFIRMED]` | Secondary overlay tile ID (`0` = none). |
+| `0x03` | `u8` | `pad_0x03` | `[CONFIRMED]` | Uninitialized C++ struct padding / editor scratch byte (same float-MSB distribution on void `4095` tiles). |
+| `0x04` | `u16` | `layer1_tile_id` | `[CONFIRMED]` | Secondary overlay tile ID (`0` = none; blended via the `JT33`/`JT35` BC2/BC3 texture alpha channel — `167/750` `LTile` textures carry alpha). |
 | `0x06` | `u8` | `layer1_rot` | `[HYPOTHESIS]` | 8-way rotation/flip code (`0..7`). |
-| `0x07` | `u8` | `unk_0x07` | `[UNKNOWN]` | Always `0` in observed clients. |
-| `0x08` | `u8` | `unk_0x08` | `[UNKNOWN]` | Range `0..61`; observed on cells with secondary overlays. |
-| `0x09` | `u8` | `layer1_blend` | `[HYPOTHESIS]` | Secondary layer blend weight (`0..255`). |
+| `0x07` | `u8` | `pad_0x07` | `[CONFIRMED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells). |
+| `0x08` | `u8` | `pad_0x08` | `[CONFIRMED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells). |
+| `0x09` | `u8` | `pad_0x09` | `[CONFIRMED]` | Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; identical distribution when `layer1 == 0`). |
 
 ### Tile ID -> `Env/{LTile,MTile,STile}/*.jit` Mapping `[CONFIRMED]`
 

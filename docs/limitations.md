@@ -17,8 +17,8 @@ This document lists intentional export approximations, client data quirks, and r
 - `.an2` playback framerate (`30.0` FPS `[HYPOTHESIS]`, supported by 3ds Max 30 FPS `num_frames` peaks at 30/15/20/25/40 and configurable via `--fps`); `.an2` header `0x14..0x4C` layout (`8 × 5 B` packed events + `4 × 4 B` weapon-trail windows) is `[CONFIRMED]`, while individual event `flags` bit meanings remain `[HYPOTHESIS]`.
 - `An2Chunk.bin` header fields `unk_0x0404` and `unk_0x580C` `[UNKNOWN]`.
 - `.att` secondary bits (`1`, `3`, `4`, `5`, `6`, `7`, `8`, `10`, `11`) remain `[HYPOTHESIS]` (while `bit 0` `BLOCKED`, `bit 2` `TOWN_SAFE_ZONE`, `bit 12` `DEEP_WATER_HAZARD`, and unused bits `9/13/14/15` are `[CONFIRMED]`).
-- `.akm` tile cell `layer0_blend`, `unk_0x07`, `unk_0x08`, and trailing `tail_floats` (`0x30248`) `[UNKNOWN]`.
-- `z*.dat` `rot_rad` Euler order `[HYPOTHESIS]` and `color_flags` (`0x1C`, non-`0xFFFFFFFF` in `< 0.02%` of records) `[UNKNOWN]`.
-- `.msh` `trailing_flags` (`t0`/`t1` alpha/two-sided correlation `[HYPOTHESIS]`) and `unk_0x04` `[UNKNOWN]`.
+- `.akm` footer color slots (`fog_color`, `sun_diffuse`, `sun_ambient`, `extra_colors`) and `tail_floats` (`0x30248`) remain `[HYPOTHESIS]` (while tile cell bytes `0x03/0x07/0x08/0x09` are `[CONFIRMED]` uninitialized padding and `fog_start`/`fog_end`/`ambient_rgb_scale` are `[CONFIRMED]`).
+- `z*.dat` `rot_rad[1..3]` pitch/roll Euler order remains `[HYPOTHESIS]` (while `rot_rad[0]` = `+Y` yaw and `0x1C` = `WATER*`-exclusive `[u16; 2]` params are `[CONFIRMED]`).
+- `.msh` `trailing_flags` (`[t0, t1]` shader/blend mapping) remains `[HYPOTHESIS]` (while `unk_0x04` invariant `0 | 0xFFFFFFFF | skeleton_bone_count` is `[CONFIRMED]`).
 - `Effect/*.bin` extended curve/parameter tails beyond the documented header fields `[UNKNOWN]`.
 - `UI/*Scene*.bin` secondary widget types beyond Panel (`1`), Button (`4`), and EditBox (`15`) `[HYPOTHESIS]`.

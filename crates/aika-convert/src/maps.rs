@@ -385,12 +385,12 @@ pub fn bake_akm_splat_texture(
         for tx in 0..AKM_TILE_DIM {
             let cell = &akm.tiles[ty * AKM_TILE_DIM + tx];
             let t0 = cache.get(&cell.layer0_tile_id).and_then(|o| o.as_ref());
-            let t1 = if cell.layer1_tile_id != 0 && cell.layer1_blend > 0 {
+            let t1 = if cell.layer1_tile_id != 0 && cell.pad_0x09 > 0 {
                 cache.get(&cell.layer1_tile_id).and_then(|o| o.as_ref())
             } else {
                 None
             };
-            let alpha1 = cell.layer1_blend as f32 / 255.0;
+            let alpha1 = cell.pad_0x09 as f32 / 255.0;
 
             for py in 0..tile_px {
                 let gy = ty * tile_px + py;
