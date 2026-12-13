@@ -1,8 +1,9 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
-    build_contact_sheet, convert_jit_to_png, convert_texture_dir, export_table_json,
-    validate_cross_references, ConvertError, TableKind,
+    build_contact_sheet, convert_jit_to_png, convert_ms3_batch, convert_texture_dir,
+    export_table_json, resolve_mesh_target, validate_cross_references, ConvertError, TableKind,
+    TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -99,6 +100,24 @@ enum Commands {
         #[arg(long)]
         check_refs: bool,
     },
+
+    /// Convert one or more static `.MS3` meshes into glTF 2.0 (`.glb`) with embedded PNG textures.
+    Mesh {
+        /// `.MS3` file, folder, `MeshList.bin` ID, or mesh name (defaults to configured client dir).
+        target: Option<String>,
+
+        /// Output `.glb` file or directory (default: `<output_dir>/meshes/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// Parse and build `.glb` in memory without writing files.
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Write a JSON conversion/audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
+    },
 }
 
 fn default_textures_out() -> PathBuf {
@@ -107,6 +126,12 @@ fn default_textures_out() -> PathBuf {
 
 fn default_tables_out() -> PathBuf {
     PathBuf::from("out").join("tables")
+}
+
+fn default_meshes_out(base_out: Option<&Path>) -> PathBuf {
+    base_out
+        .map(|p| p.join("meshes"))
+        .unwrap_or_else(|| PathBuf::from("out").join("meshes"))
 }
 
 fn resolve_profile(
@@ -388,6 +413,137 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                         println!("    sample orphans: {}", c.sample_orphans.join(", "));
                     }
                 }
+            }
+            Ok(())
+        }
+        Commands::Mesh {
+            target,
+            out,
+            dry_run,
+            report_json,
+        } => {
+            let resolved_client = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )
+            .ok();
+
+            let (client_root, profile) = if let Some(ref rc) = resolved_client {
+                let prof = resolve_profile(
+                    &rc.path,
+                    cli.profile.as_deref(),
+                    rc.extra_profiles_dir.as_deref(),
+                )?;
+                (Some(rc.path.clone()), prof)
+            } else {
+                let reg = ProfileRegistry::load_builtins()?;
+                let prof = if let Some(ref id) = cli.profile {
+                    reg.get(id).cloned().ok_or_else(|| {
+                        ConvertError::InvalidArgument(format!("unknown profile ID '{id}'"))
+                    })?
+                } else {
+                    reg.get("header12-suffix6-sl304").cloned().ok_or_else(|| {
+                        ConvertError::InvalidArgument(
+                            "no client configured and no built-in default profile available".into(),
+                        )
+                    })?
+                };
+                (None, prof)
+            };
+
+            let files = match target {
+                Some(ref t) => resolve_mesh_target(t, client_root.as_deref())?,
+                None => {
+                    let root = client_root.as_deref().ok_or_else(|| {
+                        ConvertError::InvalidArgument(
+                            "no mesh target given and no client configured (use --client-dir, AIKA_CLIENT_DIR, or aika.toml)".into(),
+                        )
+                    })?;
+                    let mut all = Vec::new();
+                    for sub in ["Objects", "Effect", "Mesh"] {
+                        let d = root.join(sub);
+                        if d.is_dir() {
+                            all.extend(aika_convert::collect_ms3_files(&d)?);
+                        }
+                    }
+                    all
+                }
+            };
+
+            if files.is_empty() {
+                return Err(ConvertError::InvalidArgument(
+                    "no .MS3 files matched the specified target".into(),
+                ));
+            }
+
+            let resolver = client_root
+                .as_deref()
+                .map(TextureResolver::from_client_dir)
+                .unwrap_or_else(TextureResolver::empty);
+
+            let out_dir = out.unwrap_or_else(|| default_meshes_out(None));
+            let report = convert_ms3_batch(
+                &files,
+                client_root.as_deref(),
+                &out_dir,
+                &profile,
+                &resolver,
+                !dry_run,
+            );
+
+            println!(
+                "MS3 {} summary (profile {} [{}]):",
+                if dry_run { "dry-run" } else { "export" },
+                profile.id,
+                profile.status
+            );
+            println!(
+                "  total={}  ok={}  empty_placeholders={}  failed={}",
+                report.total, report.ok, report.empty_placeholders, report.failed
+            );
+            println!(
+                "  textures: resolved={}  unresolved={} ({} unique)",
+                report.total_textures_resolved,
+                report.total_textures_unresolved,
+                report.unresolved_texture_counts.len()
+            );
+            for (vf, cnt) in &report.by_vertex_format {
+                println!("  format {:<22}: {}", vf, cnt);
+            }
+            if !report.unresolved_texture_counts.is_empty() {
+                println!("  unresolved textures (placeholder grey applied):");
+                for (name, cnt) in report.unresolved_texture_counts.iter().take(15) {
+                    println!("    {name} (x{cnt})");
+                }
+                if report.unresolved_texture_counts.len() > 15 {
+                    println!(
+                        "    ... and {} more (use --report-json for full list)",
+                        report.unresolved_texture_counts.len() - 15
+                    );
+                }
+            }
+            if !report.failures.is_empty() {
+                println!("  failures:");
+                for f in report.failures.iter().take(15) {
+                    println!(
+                        "    {} : {}",
+                        f.rel_path,
+                        f.error.as_deref().unwrap_or("unknown error")
+                    );
+                }
+            }
+
+            if let Some(rpath) = report_json {
+                write_json(&rpath, &report)?;
+                println!("  report written to {}", rpath.display());
+            }
+
+            if report.failed > 0 {
+                return Err(ConvertError::InvalidArgument(format!(
+                    "{} .MS3 file(s) failed conversion",
+                    report.failed
+                )));
             }
             Ok(())
         }

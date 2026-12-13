@@ -1,14 +1,27 @@
 //! Conversion pipelines from `aika-formats` / `aika-ir` into open formats
 //! (PNG, glTF 2.0, JSON) written under `out/`.
 
+pub mod glb;
+pub mod meshes;
 pub mod tables;
 
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
+pub use aika_formats::ms3::{
+    parse_ms3, parse_ms3_with_profile, Ms3Error, Ms3File, Ms3VertexFormat,
+};
 pub use aika_formats::table::TableError;
 pub use aika_formats::AssetProbe;
-pub use aika_ir::{AnimationIr, MeshIr, SkeletonIr, TextureIr};
+pub use aika_ir::{
+    AlphaModeIr, AnimationIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr, StaticMeshIr,
+    TextureIr,
+};
 pub use aika_profile::{
     ClientConfig, DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile,
+};
+pub use glb::{write_static_mesh_glb, GlbError};
+pub use meshes::{
+    collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
+    resolve_mesh_target, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
 
@@ -56,6 +69,20 @@ pub enum ConvertError {
         path: PathBuf,
         #[source]
         source: TableError,
+    },
+
+    #[error("failed to parse .MS3 mesh {path}: {source}")]
+    Ms3 {
+        path: PathBuf,
+        #[source]
+        source: Ms3Error,
+    },
+
+    #[error("failed to write .glb for {path}: {source}")]
+    Glb {
+        path: PathBuf,
+        #[source]
+        source: GlbError,
     },
 
     #[error("{0}")]

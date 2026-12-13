@@ -3,7 +3,7 @@
 //! Parsers in `aika-formats` decode version-specific binary structures into these
 //! canonical IR types before `aika-convert` exports them to glTF 2.0, PNG, or JSON.
 
-/// Decoded RGBA8 or compressed texture ready for PNG/glTF export.
+/// Decoded RGBA8 texture ready for PNG or glTF embedding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextureIr {
     pub name: String,
@@ -12,7 +12,49 @@ pub struct TextureIr {
     pub rgba8: Vec<u8>,
 }
 
-/// Canonical 3D vertex in right-handed/glTF-ready or engine-neutral space.
+/// Alpha blending behavior for materials exported to glTF 2.0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AlphaModeIr {
+    Opaque,
+    Mask { cutoff: f32 },
+    Blend,
+}
+
+/// Canonical PBR material description for static and skinned meshes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialIr {
+    pub name: String,
+    pub base_color_factor: [f32; 4],
+    /// Index into `StaticMeshIr::textures`, or `None` for flat placeholder materials.
+    pub base_color_texture: Option<usize>,
+    pub alpha_mode: AlphaModeIr,
+    pub double_sided: bool,
+    /// Original texture slot name if resolution failed (for honest reporting).
+    pub unresolved_texture: Option<String>,
+}
+
+/// One draw-call primitive in glTF right-handed (`+Y` up) coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshPrimitiveIr {
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    pub uvs: Vec<[f32; 2]>,
+    pub uvs1: Option<Vec<[f32; 2]>>,
+    pub colors_rgba8: Option<Vec<[u8; 4]>>,
+    pub indices: Vec<u32>,
+    pub material_index: usize,
+}
+
+/// Static multi-primitive mesh ready for `.glb` export (`.MS3`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StaticMeshIr {
+    pub name: String,
+    pub primitives: Vec<MeshPrimitiveIr>,
+    pub materials: Vec<MaterialIr>,
+    pub textures: Vec<TextureIr>,
+}
+
+/// Canonical 3D vertex for skinned meshes (`.msh`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VertexIr {
     pub position: [f32; 3],
@@ -22,7 +64,7 @@ pub struct VertexIr {
     pub joint_weights: [f32; 4],
 }
 
-/// Canonical mesh (skinned `.msh` or static `.MS3`).
+/// Canonical skinned mesh (`.msh`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeshIr {
     pub name: String,

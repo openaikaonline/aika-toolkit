@@ -1,0 +1,24 @@
+# Golden SHA-256 hashes of exported .glb files for representative .MS3 static meshes (M2).
+# Format: <sha256_hex>  <profile_id>  <relative_client_path>
+# Covers all 6 vertex formats, multi-subset, multi-chunk, and Objects/Effect/Mesh folders.
+
+eb505376840ced195a36d2eb004ea1106ca9ee274cd9f23d5d9c40c557c23d43  header12-suffix6-sl304  Objects/airship_NV_BLOCK01.MS3
+9a10797242c9def7e4649578c71f7efb8a0aa611a6d84e33e5c07141471d0f4e  header12-suffix6-sl304  Objects/200.MS3
+2ba100c41a9455742e8c0d7ab0db344f01ad4c6467263316a88e61e7726d10f7  header12-suffix6-sl304  Objects/airship01.MS3
+f706b23ec7124abee54bd04a253dce34f3c8ffb434cb83771ee4f10d91cb5de4  header12-suffix6-sl304  Objects/aqdsF015.MS3
+3f054e736de9a042aaa31c8494d9ff1dd5edfdf2ae44be6e36dfff2774ed2b3d  header12-suffix6-sl304  Objects/kahlF0042.MS3
+e3260d3afe0336376906922232d679bc44cc0e244953ef1325b700966db4e49d  header12-suffix6-sl304  Objects/CLOUD00001.MS3
+4ff5e9ecdce2b1f78e3ac397dc1615d0f03a95c295ae34ceb6eefe7bdf564889  header12-suffix6-sl304  Objects/water00008.MS3
+810fea6f147043af5387fa128f1e3c296e1a17b66e8721d729bb1d9183e096e7  header12-suffix6-sl304  Objects/MT08700006.MS3
+cd468d49d9cff6a6c004d78c8a616e4b9624803e838172d4e7b91738fccb82f1  header12-suffix6-sl304  Effect/BGDisMoonEnterPotal01.MS3
+6a83bb33f6d7cb106462718a227c69e3a03907dd45614699039884df4a34c88c  header12-suffix6-sl304  Mesh/FFSHD00017.MS3
+
+eb505376840ced195a36d2eb004ea1106ca9ee274cd9f23d5d9c40c557c23d43  header12-suffix11-sl72  Objects/airship_NV_BLOCK01.MS3
+9a10797242c9def7e4649578c71f7efb8a0aa611a6d84e33e5c07141471d0f4e  header12-suffix11-sl72  Objects/200.MS3
+2ba100c41a9455742e8c0d7ab0db344f01ad4c6467263316a88e61e7726d10f7  header12-suffix11-sl72  Objects/airship01.MS3
+f706b23ec7124abee54bd04a253dce34f3c8ffb434cb83771ee4f10d91cb5de4  header12-suffix11-sl72  Objects/aqdsF015.MS3
+3f054e736de9a042aaa31c8494d9ff1dd5edfdf2ae44be6e36dfff2774ed2b3d  header12-suffix11-sl72  Objects/kahlF0042.MS3
+e3260d3afe0336376906922232d679bc44cc0e244953ef1325b700966db4e49d  header12-suffix11-sl72  Objects/CLOUD00001.MS3
+4ff5e9ecdce2b1f78e3ac397dc1615d0f03a95c295ae34ceb6eefe7bdf564889  header12-suffix11-sl72  Objects/water00008.MS3
+810fea6f147043af5387fa128f1e3c296e1a17b66e8721d729bb1d9183e096e7  header12-suffix11-sl72  Objects/MT08700006.MS3
+cd468d49d9cff6a6c004d78c8a616e4b9624803e838172d4e7b91738fccb82f1  header12-suffix11-sl72  Effect/BGDisMoonEnterPotal01.MS3

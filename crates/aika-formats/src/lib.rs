@@ -2,6 +2,7 @@
 //! and format decoders for Aika Online file formats.
 
 pub mod jit;
+pub mod ms3;
 pub mod table;
 
 use aika_profile::Confidence;

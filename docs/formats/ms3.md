@@ -1,0 +1,97 @@
+# Static Mesh Format (`.MS3`)
+
+This document specifies the binary layout of Aika Online static mesh files (`.MS3`, located in `<client>/Objects/`, `<client>/Effect/`, and `<client>/Mesh/`), implemented in `aika-formats::ms3`.
+
+All fields below were validated byte-for-byte against `2,879` `.MS3` files in `header12-suffix6-sl304` and `2,862` `.MS3` files in `header12-suffix11-sl72` (`5,741 / 5,741` parsed with `0` failures). No `.MS3` file in either client carries skeletal bone/skinning data.
+
+---
+
+## 1. File Header (`0x00..0x1C`, 28 bytes) `[CONFIRMED]`
+
+| Offset | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u32` | `magic` | `[CONFIRMED]` | Always `2222` (`0x000008AE`), read from `profile.formats.ms3.magic`. |
+| `0x04` | `u32` | `unk_0x04` | `[UNKNOWN]` | Observed `0` or `1` (correlates with effect/animated material flags). |
+| `0x08` | `i32` | `unk_0x08` | `[UNKNOWN]` | Observed `-1`, `0`, `1`, `2`, `4`, `5` (render layer / blend hint). |
+| `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
+| `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
+| `0x14` | `u32` | `mesh_count` | `[CONFIRMED]` | Number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). |
+| `0x18` | `u32` | `vertex_flags` | `[CONFIRMED]` | Vertex layout selector: `0x0`, `0x1`, or `0x10000` (see §3). |
+
+---
+
+## 2. Texture Slot Table (`0x1C..`) `[CONFIRMED]`
+
+Repeated `texture_group_count` times:
+
+| Field | Type | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| `declared_count` | `u32` | `[CONFIRMED]` | Number of diffuse texture slots (`0` still stores 1 slot of 50 B). |
+| `lightmap_slot` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
+| `diffuse_slots` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
+
+Slot names retain original authoring extensions (`.tga`, `.dds`, `.jit`, or occasionally `.psd`/`.jpg`); at runtime they resolve by case-insensitive stem against `Texture/MeshTextureList.bin` and client `.jit` textures.
+
+---
+
+## 3. Geometry Chunks (`max(mesh_count, 1)` chunks) `[CONFIRMED]`
+
+Each geometry chunk begins with a 34-byte header:
+
+| Offset (chunk) | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u16` | `unk_pad` | `[UNKNOWN]` | Observed `0` across all files. |
+| `0x02` | `u32` | `position_count` | `[CONFIRMED]` | Number of unique 3D positions in indexed-position layouts. |
+| `0x06` | `u32` | `vertex_count` | `[CONFIRMED]` | Number of vertices in the vertex buffer. |
+| `0x0A` | `u32` | `triangle_count` | `[CONFIRMED]` | Number of triangles (`3 * triangle_count` `u16` indices). |
+| `0x0E` | `[u32; 5]` | `unk_0x0c` | `[UNKNOWN]` | Five 32-bit fields (often `0` or unused bounding/material metadata). |
+
+### Vertex Layouts by `(vertex_flags, has_lightmap)` `[CONFIRMED]`
+
+Two storage paradigms are used depending on `vertex_flags`:
+
+1. **Indexed-Position Layouts (`vertex_flags = 0x0` or `0x10000`)**:
+   - First: `position_count x [f32; 3]` raw positions (`12` B each).
+   - Second: `vertex_count` interleaved vertex records referencing `pos_idx: u32` into the position table.
+
+2. **Split-Stream Direct Layouts (`vertex_flags = 0x1`)**:
+   - First: `vertex_count x ([f32; 3] pos, [f32; 3] normal)` (`24` B each).
+   - Second: `vertex_count` UV records (`8` B or `16` B each).
+
+| Variant Name | `vertex_flags` | `has_lightmap` | Stream Layout | Bytes / Vertex | Observed Count (Client A / B) |
+| :--- | :---: | :---: | :--- | ---: | :---: |
+| `pos_uv` | `0x0` | `0` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v)` | 12 B (+pos) | 126 / 120 |
+| `pos_uv_lightmap` | `0x0` | `1` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v, f32 lu, f32 lv)` | 20 B (+pos) | 921 / 924 |
+| `pos_color_uv` | `0x10000` | `0` | `npos*12` + `nvert * (u32 pos_idx, u32 bgra, f32 u, f32 v)` | 16 B (+pos) | 419 / 430 |
+| `pos_color_uv_lightmap` | `0x10000` | `1` | `npos*12` + `nvert * (u32 pos_idx, u32 bgra, f32 u, f32 v, f32 lu, f32 lv)` | 24 B (+pos) | 137 / 137 |
+| `pos_normal_uv` | `0x1` | `0` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v)` | 32 B | 1,273 / 1,248 |
+| `pos_normal_uv_lightmap` | `0x1` | `1` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v, f32 lu, f32 lv)` | 40 B | 3 / 3 |
+
+Vertex colors (`bgra`) are stored in Direct3D 9 `D3DCOLOR` byte order (`[B, G, R, A]` in little-endian memory) and swizzled to `[R, G, B, A]` for glTF `COLOR_0`.
+
+---
+
+## 4. Index Buffer & Subset Table `[CONFIRMED]`
+
+- **Index buffer**: `triangle_count x [u16; 3]` (`6` bytes per triangle), indexing `0..vertex_count`.
+- **Subset table**:
+  - `u16 subset_count`
+  - `subset_count` records of **40 bytes** each:
+
+| Offset (subset) | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u16` | `texture_index` | `[CONFIRMED]` | Index into the primary texture group's diffuse slots. |
+| `0x02` | `u16` | `num_faces` | `[CONFIRMED]` | Number of triangles drawn with this material. |
+| `0x04` | `u32` | `start_face` | `[CONFIRMED]` | Starting triangle index in the index buffer. |
+| `0x08` | `u32` | `num_verts` | `[CONFIRMED]` | Vertex count span for this subset. |
+| `0x0C` | `u32` | `start_vert` | `[CONFIRMED]` | Starting vertex index span for this subset. |
+| `0x10` | `[f32; 6]` | `bbox` | `[CONFIRMED]` | Per-subset AABB stored in order `[max_x, min_x, max_y, min_y, max_z, min_z]`. |
+
+### Empty Effect Placeholders `[CONFIRMED]`
+Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
+
+---
+
+## 5. Cross-Version Differences `[CONFIRMED]`
+
+The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 6 vertex layouts, 40-byte subsets) is **identical** between `header12-suffix6-sl304` and `header12-suffix11-sl72`. Only the set of shipped files and occasional texture assets differ between client versions.

@@ -65,6 +65,10 @@ cargo run --release --bin aika-convert -- texture /path/to/client --dry-run
 cargo run --release --bin aika-convert -- --client-dir /path/to/client table item_list
 cargo run --release --bin aika-convert -- --client-dir /path/to/client table all --check-refs
 
+# Convert a static .MS3 mesh (by file, folder, name, or MeshList ID) to glTF 2.0 (.glb)
+cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh airship01
+cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh --dry-run --report-json out/meshes/report.json
+
 # Run optional golden SHA-256 verification against your own client
 AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 ```
@@ -74,8 +78,10 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 - [Asset Inventory](docs/inventory.md)
 - [Client Version Matrix](docs/versions.md)
 - [Generated Client Profiles](docs/profiles.md) ([Schema](profiles/README.md))
+- [Coordinate & UV Conventions](docs/conventions.md)
 - [JoyImpact Texture (`.jit`) Format](docs/formats/jit.md)
 - [Binary Data Tables (`.bin`) Format](docs/formats/table.md)
+- [Static Mesh (`.MS3`) Format](docs/formats/ms3.md)
 - [Research Credits](docs/credits.md)
 
 ## License

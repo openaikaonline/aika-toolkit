@@ -1,0 +1,420 @@
+//! Pure-Rust glTF 2.0 Binary (`.glb`) writer built on `serde_json` and `png`.
+//!
+//! Produces self-contained `.glb` files with embedded PNG textures, 4-byte aligned
+//! binary buffer views, valid `POSITION` min/max bounds, and deterministic JSON output.
+
+use aika_ir::{AlphaModeIr, StaticMeshIr, TextureIr};
+use serde_json::{json, Map, Value};
+use thiserror::Error;
+
+const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
+const GLB_VERSION: u32 = 2;
+const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
+const CHUNK_BIN: u32 = 0x004E_4942; // "BIN\0"
+
+const COMP_UNSIGNED_BYTE: u32 = 5121;
+const COMP_UNSIGNED_SHORT: u32 = 5123;
+const COMP_UNSIGNED_INT: u32 = 5125;
+const COMP_FLOAT: u32 = 5126;
+
+const TARGET_ARRAY_BUFFER: u32 = 34962;
+const TARGET_ELEMENT_ARRAY_BUFFER: u32 = 34963;
+
+#[derive(Debug, Error)]
+pub enum GlbError {
+    #[error("mesh '{0}' contains no renderable primitives")]
+    EmptyMesh(String),
+    #[error("PNG encoding failed for embedded texture '{name}': {source}")]
+    PngEncode {
+        name: String,
+        #[source]
+        source: png::EncodingError,
+    },
+    #[error("JSON serialization failed: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+fn encode_rgba8_png(tex: &TextureIr) -> Result<Vec<u8>, GlbError> {
+    let mut buf = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut buf, tex.width, tex.height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|source| GlbError::PngEncode {
+                name: tex.name.clone(),
+                source,
+            })?;
+        writer
+            .write_image_data(&tex.rgba8)
+            .map_err(|source| GlbError::PngEncode {
+                name: tex.name.clone(),
+                source,
+            })?;
+    }
+    Ok(buf)
+}
+
+fn align4(buf: &mut Vec<u8>, pad_byte: u8) {
+    while !buf.len().is_multiple_of(4) {
+        buf.push(pad_byte);
+    }
+}
+
+fn append_buffer_view(
+    bin: &mut Vec<u8>,
+    buffer_views: &mut Vec<Value>,
+    bytes: &[u8],
+    target: Option<u32>,
+) -> usize {
+    align4(bin, 0);
+    let byte_offset = bin.len();
+    bin.extend_from_slice(bytes);
+    let idx = buffer_views.len();
+    let mut bv = Map::new();
+    bv.insert("buffer".into(), json!(0));
+    bv.insert("byteOffset".into(), json!(byte_offset));
+    bv.insert("byteLength".into(), json!(bytes.len()));
+    if let Some(t) = target {
+        bv.insert("target".into(), json!(t));
+    }
+    buffer_views.push(Value::Object(bv));
+    idx
+}
+
+/// Serializes a [`StaticMeshIr`] into a self-contained glTF 2.0 `.glb` byte buffer.
+pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
+    if mesh.primitives.is_empty() {
+        return Err(GlbError::EmptyMesh(mesh.name.clone()));
+    }
+
+    let mut bin: Vec<u8> = Vec::new();
+    let mut buffer_views: Vec<Value> = Vec::new();
+    let mut accessors: Vec<Value> = Vec::new();
+    let mut images: Vec<Value> = Vec::new();
+    let mut textures: Vec<Value> = Vec::new();
+    let mut materials: Vec<Value> = Vec::new();
+    let mut primitives: Vec<Value> = Vec::new();
+
+    // 1. Embed PNG images & textures.
+    for tex in &mesh.textures {
+        let png_bytes = encode_rgba8_png(tex)?;
+        let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
+        let img_idx = images.len();
+        images.push(json!({
+            "name": tex.name,
+            "bufferView": bv_idx,
+            "mimeType": "image/png"
+        }));
+        textures.push(json!({
+            "sampler": 0,
+            "source": img_idx
+        }));
+    }
+
+    // 2. Materials.
+    for mat in &mesh.materials {
+        let mut pbr = Map::new();
+        pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
+        pbr.insert("metallicFactor".into(), json!(0.0));
+        pbr.insert("roughnessFactor".into(), json!(1.0));
+        if let Some(tex_idx) = mat.base_color_texture {
+            pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
+        }
+        let mut m = Map::new();
+        m.insert("name".into(), json!(mat.name));
+        m.insert("pbrMetallicRoughness".into(), Value::Object(pbr));
+        if mat.double_sided {
+            m.insert("doubleSided".into(), json!(true));
+        }
+        match mat.alpha_mode {
+            AlphaModeIr::Opaque => {}
+            AlphaModeIr::Mask { cutoff } => {
+                m.insert("alphaMode".into(), json!("MASK"));
+                m.insert("alphaCutoff".into(), json!(cutoff));
+            }
+            AlphaModeIr::Blend => {
+                m.insert("alphaMode".into(), json!("BLEND"));
+            }
+        }
+        materials.push(Value::Object(m));
+    }
+
+    // 3. Primitives (geometry buffers & accessors).
+    for prim in &mesh.primitives {
+        if prim.positions.is_empty() || prim.indices.is_empty() {
+            continue;
+        }
+        let vcount = prim.positions.len();
+
+        // POSITION (required min/max)
+        let mut min_p = [f32::INFINITY; 3];
+        let mut max_p = [f32::NEG_INFINITY; 3];
+        let mut pos_bytes = Vec::with_capacity(vcount * 12);
+        for p in &prim.positions {
+            for k in 0..3 {
+                if p[k] < min_p[k] {
+                    min_p[k] = p[k];
+                }
+                if p[k] > max_p[k] {
+                    max_p[k] = p[k];
+                }
+                pos_bytes.extend_from_slice(&p[k].to_le_bytes());
+            }
+        }
+        let pos_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &pos_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let pos_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": pos_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC3",
+            "min": min_p,
+            "max": max_p
+        }));
+
+        // NORMAL
+        let mut nrm_bytes = Vec::with_capacity(vcount * 12);
+        for n in &prim.normals {
+            for c in n {
+                nrm_bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        let nrm_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &nrm_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let nrm_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": nrm_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC3"
+        }));
+
+        // TEXCOORD_0
+        let mut uv_bytes = Vec::with_capacity(vcount * 8);
+        for uv in &prim.uvs {
+            uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
+            uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
+        }
+        let uv_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &uv_bytes,
+            Some(TARGET_ARRAY_BUFFER),
+        );
+        let uv_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": uv_bv,
+            "componentType": COMP_FLOAT,
+            "count": vcount,
+            "type": "VEC2"
+        }));
+
+        let mut attrs = Map::new();
+        attrs.insert("POSITION".into(), json!(pos_acc));
+        attrs.insert("NORMAL".into(), json!(nrm_acc));
+        attrs.insert("TEXCOORD_0".into(), json!(uv_acc));
+
+        // Optional TEXCOORD_1 (lightmap UVs)
+        if let Some(uvs1) = &prim.uvs1 {
+            let mut uv1_bytes = Vec::with_capacity(vcount * 8);
+            for uv in uvs1 {
+                uv1_bytes.extend_from_slice(&uv[0].to_le_bytes());
+                uv1_bytes.extend_from_slice(&uv[1].to_le_bytes());
+            }
+            let uv1_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &uv1_bytes,
+                Some(TARGET_ARRAY_BUFFER),
+            );
+            let uv1_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": uv1_bv,
+                "componentType": COMP_FLOAT,
+                "count": vcount,
+                "type": "VEC2"
+            }));
+            attrs.insert("TEXCOORD_1".into(), json!(uv1_acc));
+        }
+
+        // Optional COLOR_0 (normalized RGBA8)
+        if let Some(colors) = &prim.colors_rgba8 {
+            let mut col_bytes = Vec::with_capacity(vcount * 4);
+            for c in colors {
+                col_bytes.extend_from_slice(c);
+            }
+            let col_bv = append_buffer_view(
+                &mut bin,
+                &mut buffer_views,
+                &col_bytes,
+                Some(TARGET_ARRAY_BUFFER),
+            );
+            let col_acc = accessors.len();
+            accessors.push(json!({
+                "bufferView": col_bv,
+                "componentType": COMP_UNSIGNED_BYTE,
+                "normalized": true,
+                "count": vcount,
+                "type": "VEC4"
+            }));
+            attrs.insert("COLOR_0".into(), json!(col_acc));
+        }
+
+        // Indices (`UNSIGNED_SHORT` when <= 65535, else `UNSIGNED_INT`)
+        let max_idx = prim.indices.iter().copied().max().unwrap_or(0);
+        let (idx_comp, idx_bytes) = if max_idx <= u16::MAX as u32 {
+            let mut out = Vec::with_capacity(prim.indices.len() * 2);
+            for &i in &prim.indices {
+                out.extend_from_slice(&(i as u16).to_le_bytes());
+            }
+            (COMP_UNSIGNED_SHORT, out)
+        } else {
+            let mut out = Vec::with_capacity(prim.indices.len() * 4);
+            for &i in &prim.indices {
+                out.extend_from_slice(&i.to_le_bytes());
+            }
+            (COMP_UNSIGNED_INT, out)
+        };
+        let idx_bv = append_buffer_view(
+            &mut bin,
+            &mut buffer_views,
+            &idx_bytes,
+            Some(TARGET_ELEMENT_ARRAY_BUFFER),
+        );
+        let idx_acc = accessors.len();
+        accessors.push(json!({
+            "bufferView": idx_bv,
+            "componentType": idx_comp,
+            "count": prim.indices.len(),
+            "type": "SCALAR"
+        }));
+
+        primitives.push(json!({
+            "attributes": Value::Object(attrs),
+            "indices": idx_acc,
+            "material": prim.material_index
+        }));
+    }
+
+    if primitives.is_empty() {
+        return Err(GlbError::EmptyMesh(mesh.name.clone()));
+    }
+
+    align4(&mut bin, 0);
+
+    let mut root = Map::new();
+    root.insert(
+        "asset".into(),
+        json!({
+            "version": "2.0",
+            "generator": "aika-rs"
+        }),
+    );
+    root.insert("scene".into(), json!(0));
+    root.insert("scenes".into(), json!([{ "nodes": [0] }]));
+    root.insert("nodes".into(), json!([{ "name": mesh.name, "mesh": 0 }]));
+    root.insert(
+        "meshes".into(),
+        json!([{ "name": mesh.name, "primitives": primitives }]),
+    );
+    root.insert("materials".into(), Value::Array(materials));
+    if !textures.is_empty() {
+        root.insert(
+            "samplers".into(),
+            json!([{
+                "magFilter": 9729,
+                "minFilter": 9987,
+                "wrapS": 10497,
+                "wrapT": 10497
+            }]),
+        );
+        root.insert("textures".into(), Value::Array(textures));
+        root.insert("images".into(), Value::Array(images));
+    }
+    root.insert("accessors".into(), Value::Array(accessors));
+    root.insert("bufferViews".into(), Value::Array(buffer_views));
+    root.insert("buffers".into(), json!([{ "byteLength": bin.len() }]));
+
+    let mut json_bytes = serde_json::to_vec(&Value::Object(root))?;
+    align4(&mut json_bytes, b' ');
+
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut glb = Vec::with_capacity(total_len);
+    glb.extend_from_slice(&GLB_MAGIC.to_le_bytes());
+    glb.extend_from_slice(&GLB_VERSION.to_le_bytes());
+    glb.extend_from_slice(&(total_len as u32).to_le_bytes());
+
+    glb.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_JSON.to_le_bytes());
+    glb.extend_from_slice(&json_bytes);
+
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&CHUNK_BIN.to_le_bytes());
+    glb.extend_from_slice(&bin);
+
+    Ok(glb)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aika_ir::{MaterialIr, MeshPrimitiveIr};
+
+    #[test]
+    fn writes_valid_glb_with_embedded_png_and_aligned_chunks() {
+        let mesh = StaticMeshIr {
+            name: "unit_quad".into(),
+            primitives: vec![MeshPrimitiveIr {
+                positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                normals: vec![[0.0, 0.0, 1.0]; 3],
+                uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                uvs1: None,
+                colors_rgba8: Some(vec![[255, 255, 255, 255]; 3]),
+                indices: vec![0, 1, 2],
+                material_index: 0,
+            }],
+            materials: vec![MaterialIr {
+                name: "mat0".into(),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(0),
+                alpha_mode: AlphaModeIr::Opaque,
+                double_sided: false,
+                unresolved_texture: None,
+            }],
+            textures: vec![TextureIr {
+                name: "tex0".into(),
+                width: 2,
+                height: 2,
+                rgba8: vec![255u8; 16],
+            }],
+        };
+
+        let glb = write_static_mesh_glb(&mesh).expect("write glb");
+        assert_eq!(&glb[0..4], b"glTF");
+        assert_eq!(u32::from_le_bytes([glb[4], glb[5], glb[6], glb[7]]), 2);
+        let total = u32::from_le_bytes([glb[8], glb[9], glb[10], glb[11]]) as usize;
+        assert_eq!(total, glb.len());
+
+        let json_len = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+        assert_eq!(&glb[16..20], b"JSON");
+        assert_eq!(json_len % 4, 0);
+        let parsed: Value = serde_json::from_slice(&glb[20..20 + json_len]).expect("valid json");
+        assert_eq!(parsed["asset"]["version"], "2.0");
+        assert_eq!(parsed["images"][0]["mimeType"], "image/png");
+        assert_eq!(
+            parsed["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"],
+            3
+        );
+    }
+}
