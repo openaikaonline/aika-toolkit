@@ -7,8 +7,9 @@
 //! - `UI/YPoint.dat` & `UI/YPointL.dat` (world map waypoint graph)
 //! - `UI/LoginScene*.bin`, `UI/SelCharScene*.bin`, `UI/FieldScene*.bin` (tagged UI widget layouts)
 
-use crate::table::{decode_cp1252_cstr, decode_cstr_with_encoding};
+use crate::table::{decode_cp1252_cstr, decode_cstr_with_profile};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 pub const UI_TEXTURE_RECORD_SIZE: usize = 260;
@@ -117,13 +118,14 @@ pub fn parse_ui_texture_list(data: &[u8]) -> Result<Vec<UiTextureEntry>, UiError
 }
 
 pub fn parse_strdef(data: &[u8]) -> Result<Vec<StrDefEntry>, UiError> {
-    parse_strdef_with_encoding(data, "cp1252")
+    parse_strdef_with_profile(data, "cp1252", None).map(|(v, _)| v)
 }
 
-pub fn parse_strdef_with_encoding(
+pub fn parse_strdef_with_profile(
     data: &[u8],
-    encoding: &str,
-) -> Result<Vec<StrDefEntry>, UiError> {
+    primary: &str,
+    fallback: Option<&str>,
+) -> Result<(Vec<StrDefEntry>, BTreeMap<String, usize>), UiError> {
     if !data.len().is_multiple_of(STRDEF_RECORD_SIZE) {
         return Err(UiError::InvalidMultiple {
             table: "strdef.bin",
@@ -132,25 +134,37 @@ pub fn parse_strdef_with_encoding(
         });
     }
     let mut out = Vec::new();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for (id, rec) in data.as_chunks::<STRDEF_RECORD_SIZE>().0.iter().enumerate() {
-        let text = decode_cstr_with_encoding(rec, encoding);
+        let (text, enc_used) = decode_cstr_with_profile(rec, primary, fallback);
         if !text.is_empty() {
+            *counts.entry(enc_used.to_string()).or_insert(0) += 1;
             out.push(StrDefEntry { id, text });
         }
     }
-    Ok(out)
+    Ok((out, counts))
 }
 
-/// Parses CP1252 `RRGGBB text` lines (`CharInfo01..06.dat`, `Story.dat`).
+/// Parses `RRGGBB text` lines (`CharInfo01..06.dat`, `Story.dat`, `NStory.dat`, `NNStory.dat`).
 pub fn parse_colored_text_dat(data: &[u8]) -> Vec<ColoredTextLine> {
+    parse_colored_text_dat_with_profile(data, "cp1252", None).0
+}
+
+pub fn parse_colored_text_dat_with_profile(
+    data: &[u8],
+    primary: &str,
+    fallback: Option<&str>,
+) -> (Vec<ColoredTextLine>, BTreeMap<String, usize>) {
     let mut out = Vec::new();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for raw_line in data.split(|&b| b == b'\n') {
         let trimmed = raw_line.strip_suffix(b"\r").unwrap_or(raw_line);
-        let s = decode_cp1252_cstr(trimmed);
+        let (s, enc_used) = decode_cstr_with_profile(trimmed, primary, fallback);
         let s = s.trim_end();
         if s.is_empty() {
             continue;
         }
+        *counts.entry(enc_used.to_string()).or_insert(0) += 1;
         if s.len() >= 7
             && s.as_bytes()[6] == b' '
             && s.as_bytes()[..6].iter().all(|b| b.is_ascii_hexdigit())
@@ -166,7 +180,7 @@ pub fn parse_colored_text_dat(data: &[u8]) -> Vec<ColoredTextLine> {
             });
         }
     }
-    out
+    (out, counts)
 }
 
 pub fn parse_ypoint_dat(data: &[u8]) -> Result<Vec<YPointNode>, UiError> {

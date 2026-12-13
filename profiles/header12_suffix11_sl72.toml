@@ -47,11 +47,13 @@ weight = 2
 
 # ---------- container / cipher ----------
 [table_container]
-header_len      = 12
-header_tag      = "TK"
-checksum        = "sum32"
-cipher          = "bin_key_1"
-filename_suffix = "11"
+header_len               = 12
+header_tag               = "TK"
+checksum                 = "sum32"
+cipher                   = "bin_key_1"
+filename_suffix          = "11"
+string_encoding          = "cp949"
+string_encoding_fallback = "cp1252"
 
 # ---------- tables ----------
 [tables.item_list]

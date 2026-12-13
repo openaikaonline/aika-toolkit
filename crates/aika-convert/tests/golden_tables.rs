@@ -138,18 +138,23 @@ fn verify_golden_table_hashes_against_configured_client() {
         .join("tables.sha256");
     let contents = fs::read_to_string(&golden_file).expect("read tests/golden/tables.sha256");
 
+    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
     let mut checked = 0usize;
+    let mut updated_lines: Vec<String> = Vec::new();
     for line in contents.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            updated_lines.push(line.to_string());
             continue;
         }
         let cols: Vec<&str> = trimmed.split_whitespace().collect();
         if cols.len() != 3 {
+            updated_lines.push(line.to_string());
             continue;
         }
         let (expected_hash, prof_id, table_name) = (cols[0], cols[1], cols[2]);
         if prof_id != profile.id {
+            updated_lines.push(line.to_string());
             continue;
         }
         let kind = TableKind::from_name(table_name)
@@ -162,11 +167,18 @@ fn verify_golden_table_hashes_against_configured_client() {
         assert!(meta.checksum_ok, "checksum failed for {table_name}");
         assert!(meta.roundtrip_ok, "roundtrip failed for {table_name}");
         let actual_hash = sha256_hex(&json_bytes);
-        assert_eq!(
-            actual_hash, expected_hash,
-            "golden JSON SHA-256 mismatch for {prof_id}/{table_name}"
-        );
+        if update {
+            updated_lines.push(format!("{actual_hash}  {prof_id}  {table_name}"));
+        } else {
+            assert_eq!(
+                actual_hash, expected_hash,
+                "golden JSON SHA-256 mismatch for {prof_id}/{table_name}"
+            );
+        }
         checked += 1;
+    }
+    if update && checked > 0 {
+        fs::write(&golden_file, format!("{}\n", updated_lines.join("\n"))).expect("write golden");
     }
 
     assert!(

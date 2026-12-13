@@ -54,6 +54,8 @@ During detection, each concrete profile's score is the sum of `weight` for every
 | `checksum` | `string` | Checksum algorithm identifier resolved in code (e.g. `"sum32"`). |
 | `cipher` | `string` | Cipher identifier resolved in code (e.g. `"bin_key_1"`). |
 | `filename_suffix` | `string` | Numeric filename suffix on localized tables (e.g. `"6"`, `"11"`, `"0"`, or `""`). |
+| `string_encoding` | `string` | Primary string encoding for table/UI text (`"cp1252"`, `"cp949"`, `"shift_jis"`, `"gbk"`, `"utf-8"`). Defaults to `"cp1252"`. |
+| `string_encoding_fallback` | `string` (opt) | Optional fallback encoding used when a non-ASCII string fails strict decoding under `string_encoding` (e.g. `"cp1252"` on a `"cp949"` profile). |
 
 ---
 

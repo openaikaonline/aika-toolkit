@@ -8,13 +8,13 @@ use aika_formats::jit::decode_jit;
 use aika_formats::naming::NameRegistry;
 use aika_formats::table::parse_item_list;
 use aika_formats::ui::{
-    map_item_icon_id, parse_colored_text_dat, parse_strdef_with_encoding, parse_ui_scene_layout,
-    parse_ui_texture_list, parse_ypoint_dat, parse_ypoint_links_dat, UiWidgetRecord,
-    ITEM_ICON_SIZE,
+    map_item_icon_id, parse_colored_text_dat_with_profile, parse_strdef_with_profile,
+    parse_ui_scene_layout, parse_ui_texture_list, parse_ypoint_dat, parse_ypoint_links_dat,
+    UiWidgetRecord, ITEM_ICON_SIZE,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -29,6 +29,8 @@ pub struct UiExportReport {
     pub ui_textures_listed: usize,
     pub dat_files_exported: usize,
     pub scene_layouts_exported: Vec<(String, usize)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub encoding_counts: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -171,8 +173,11 @@ pub fn export_ui_assets(
         )?;
     }
 
-    // 3. Export strdef*.bin -> JSON (original CP1252 text, no translation).
+    // 3. Export strdef*.bin -> JSON (original text decoded per profile, no translation).
     let mut strdef_entries = 0usize;
+    let mut encoding_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let enc = &profile.table_container.string_encoding;
+    let fb = profile.table_container.string_encoding_fallback.as_deref();
     let suffix = &profile.table_container.filename_suffix;
     let strdef_candidates = [
         ui_dir.join(format!("strdef{suffix}.bin")),
@@ -183,10 +188,11 @@ pub fn export_ui_assets(
     for sp in strdef_candidates {
         if sp.is_file() {
             if let Ok(raw) = fs::read(&sp) {
-                if let Ok(entries) =
-                    parse_strdef_with_encoding(&raw, &profile.table_container.string_encoding)
-                {
+                if let Ok((entries, counts)) = parse_strdef_with_profile(&raw, enc, fb) {
                     strdef_entries = entries.len();
+                    for (k, v) in counts {
+                        *encoding_counts.entry(k).or_insert(0) += v;
+                    }
                     let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
                     fs::write(out_dir.join("strdef.json"), text).map_err(|source| {
                         ConvertError::Io {
@@ -251,7 +257,11 @@ pub fn export_ui_assets(
                     .ok()
                     .and_then(|v| serde_json::to_string_pretty(&v).ok())
             } else {
-                serde_json::to_string_pretty(&parse_colored_text_dat(&raw)).ok()
+                let (lines, counts) = parse_colored_text_dat_with_profile(&raw, enc, fb);
+                for (k, v) in counts {
+                    *encoding_counts.entry(k).or_insert(0) += v;
+                }
+                serde_json::to_string_pretty(&lines).ok()
             };
             if let Some(txt) = json_text {
                 let snake_rel =
@@ -323,6 +333,7 @@ pub fn export_ui_assets(
         ui_textures_listed: ui_textures.len(),
         dat_files_exported,
         scene_layouts_exported,
+        encoding_counts,
     })
 }
 

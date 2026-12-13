@@ -151,6 +151,8 @@ pub struct TableContainerSpec {
     pub filename_suffix: String,
     #[serde(default = "default_string_encoding")]
     pub string_encoding: String,
+    #[serde(default)]
+    pub string_encoding_fallback: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

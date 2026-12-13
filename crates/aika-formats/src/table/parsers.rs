@@ -5,9 +5,10 @@
 //! names matching their byte offset within the binary record.
 
 use crate::table::cipher::{unwrap_table_container, ChecksumKind, CipherKind};
-use crate::table::{decode_cp1252_cstr, decode_cstr_with_encoding, TableError};
+use crate::table::{decode_cp1252_cstr, decode_cstr_with_profile, TableError};
 use aika_profile::VersionProfile;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 fn rd_u16(buf: &[u8], off: usize) -> u16 {
     u16::from_le_bytes([buf[off], buf[off + 1]])
@@ -22,7 +23,7 @@ fn rd_i32(buf: &[u8], off: usize) -> i32 {
 }
 
 /// Summary metadata shared by exported JSON tables.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct TableMeta {
     pub table: String,
     pub total_slots: usize,
@@ -32,6 +33,8 @@ pub struct TableMeta {
     pub checksum_hex: Option<String>,
     pub checksum_ok: bool,
     pub roundtrip_ok: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub encoding_counts: BTreeMap<String, usize>,
 }
 
 fn encode_hex(bytes: &[u8]) -> String {
@@ -113,19 +116,31 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
     }
 
     let mut records = Vec::new();
+    let mut encoding_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let enc = &profile.table_container.string_encoding;
+    let fb = profile.table_container.string_encoding_fallback.as_deref();
     for id in 0..dec.record_count {
         let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
-        let enc = &profile.table_container.string_encoding;
-        let name = decode_cstr_with_encoding(&rec[0..64], enc);
-        let name_alt = decode_cstr_with_encoding(&rec[64..128], enc);
+        let (name, enc_n) = decode_cstr_with_profile(&rec[0..64], enc, fb);
+        let (name_alt, enc_a) = decode_cstr_with_profile(&rec[64..128], enc, fb);
         if name.is_empty() && name_alt.is_empty() {
             continue;
+        }
+        let (description, enc_d) = decode_cstr_with_profile(&rec[128..256], enc, fb);
+        if !name.is_empty() {
+            *encoding_counts.entry(enc_n.to_string()).or_insert(0) += 1;
+        }
+        if !name_alt.is_empty() {
+            *encoding_counts.entry(enc_a.to_string()).or_insert(0) += 1;
+        }
+        if !description.is_empty() {
+            *encoding_counts.entry(enc_d.to_string()).or_insert(0) += 1;
         }
         records.push(ItemRecord {
             id,
             name,
             name_alt,
-            description: decode_cstr_with_encoding(&rec[128..256], enc),
+            description,
             is_stackable: rd_u16(rec, 0x100),
             item_type: rd_u16(rec, 0x102),
             unk_0x104: rd_u32(rec, 0x104),
@@ -171,6 +186,7 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
             checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
             checksum_ok: true,
             roundtrip_ok: dec.roundtrip_ok,
+            encoding_counts,
         },
         records,
     })
@@ -225,13 +241,25 @@ pub fn parse_skill_data(
     }
 
     let mut records = Vec::new();
+    let mut encoding_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let enc = &profile.table_container.string_encoding;
+    let fb = profile.table_container.string_encoding_fallback.as_deref();
     for id in 0..dec.record_count {
         let rec = &dec.plain_body[id * dec.record_size..(id + 1) * dec.record_size];
-        let enc = &profile.table_container.string_encoding;
-        let name = decode_cstr_with_encoding(&rec[20..84], enc);
-        let name_alt = decode_cstr_with_encoding(&rec[84..148], enc);
+        let (name, enc_n) = decode_cstr_with_profile(&rec[20..84], enc, fb);
+        let (name_alt, enc_a) = decode_cstr_with_profile(&rec[84..148], enc, fb);
         if name.is_empty() && name_alt.is_empty() {
             continue;
+        }
+        let (description, enc_d) = decode_cstr_with_profile(&rec[428..684], enc, fb);
+        if !name.is_empty() {
+            *encoding_counts.entry(enc_n.to_string()).or_insert(0) += 1;
+        }
+        if !name_alt.is_empty() {
+            *encoding_counts.entry(enc_a.to_string()).or_insert(0) += 1;
+        }
+        if !description.is_empty() {
+            *encoding_counts.entry(enc_d.to_string()).or_insert(0) += 1;
         }
         records.push(SkillRecord {
             id,
@@ -248,7 +276,7 @@ pub fn parse_skill_data(
             mp_cost: rd_i32(rec, 172),
             cooldown_ms: rd_i32(rec, 184),
             cast_time_ms: rd_i32(rec, 320),
-            description: decode_cstr_with_encoding(&rec[428..684], enc),
+            description,
         });
     }
 
@@ -262,6 +290,7 @@ pub fn parse_skill_data(
             checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
             checksum_ok: true,
             roundtrip_ok: dec.roundtrip_ok,
+            encoding_counts,
         },
         records,
     })
@@ -301,14 +330,23 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
     let name_len = dec.record_size - 48;
 
     let mut records = Vec::new();
+    let mut encoding_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let enc = &profile.table_container.string_encoding;
+    let fb = profile.table_container.string_encoding_fallback.as_deref();
     for slot in 0..dec.record_count {
         let rec = &dec.plain_body[slot * dec.record_size..(slot + 1) * dec.record_size];
         if rec.iter().all(|&b| b == 0) {
             continue;
         }
-        let ip = decode_cp1252_cstr(&rec[0..32]);
+        let (ip, enc_i) = decode_cstr_with_profile(&rec[0..32], enc, fb);
         let ip_bin = [rec[32], rec[33], rec[34], rec[35]];
-        let name = decode_cp1252_cstr(&rec[36..36 + name_len]);
+        let (name, enc_n) = decode_cstr_with_profile(&rec[36..36 + name_len], enc, fb);
+        if !ip.is_empty() {
+            *encoding_counts.entry(enc_i.to_string()).or_insert(0) += 1;
+        }
+        if !name.is_empty() {
+            *encoding_counts.entry(enc_n.to_string()).or_insert(0) += 1;
+        }
         let tail_off = 36 + name_len;
         records.push(SlRecord {
             slot,
@@ -333,6 +371,7 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
             checksum_hex: None,
             checksum_ok: true,
             roundtrip_ok: dec.roundtrip_ok,
+            encoding_counts,
         },
         records,
     })
@@ -405,6 +444,7 @@ pub fn parse_bone_ani_list(
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         tail_bytes,
@@ -476,6 +516,7 @@ pub fn parse_ani_table(raw: &[u8], profile: &VersionProfile) -> Result<AniTable,
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         skeleton_capacity: skels,
@@ -541,6 +582,7 @@ pub fn parse_valid_index(
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         records,
@@ -597,6 +639,7 @@ pub fn parse_mesh_list(raw: &[u8], table_name: &str) -> Result<MeshListTable, Ta
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         records,
@@ -649,6 +692,7 @@ pub fn parse_mesh_texture_list(raw: &[u8]) -> Result<MeshTextureListTable, Table
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         records,
@@ -722,6 +766,7 @@ pub fn parse_mob_pos(raw: &[u8]) -> Result<MobPosTable, TableError> {
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         records,
@@ -786,6 +831,7 @@ pub fn parse_npc_pos(raw: &[u8]) -> Result<NpcPosTable, TableError> {
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         declared_count,
@@ -856,6 +902,7 @@ pub fn parse_an2_info(raw: &[u8]) -> Result<An2InfoTable, TableError> {
             header_hex: String::new(),
             checksum_hex: None,
             checksum_ok: true,
+            encoding_counts: BTreeMap::new(),
             roundtrip_ok: true,
         },
         records,

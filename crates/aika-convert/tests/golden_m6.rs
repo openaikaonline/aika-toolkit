@@ -229,6 +229,7 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
                 ui_textures_listed: 20,
                 dat_files_exported: 5,
                 scene_layouts_exported: vec![("login_scene_0".into(), 6)],
+                encoding_counts: Default::default(),
             })
             .expect("ui"),
         ),

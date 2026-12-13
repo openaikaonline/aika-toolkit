@@ -36,52 +36,67 @@ pub enum TableError {
     ChecksumMismatch { stored: u32, computed: u32 },
 }
 
-/// Windows-1252 `0x80..=0x9F` code point mapping table.
-const CP1252_80_9F: [char; 32] = [
-    '\u{20AC}', '\u{FFFD}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{FFFD}', '\u{017D}', '\u{FFFD}',
-    '\u{FFFD}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{FFFD}', '\u{017E}', '\u{0178}',
-];
-
-/// Decodes a NUL-terminated fixed-width C string slice using a profile-selected encoding
-/// (`"cp1252"` default, `"latin1"`, or `"ascii"`).
-pub fn decode_cstr_with_encoding(slice: &[u8], encoding: &str) -> String {
-    match encoding.to_ascii_lowercase().as_str() {
-        "latin1" | "iso-8859-1" => {
-            let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-            slice[..end]
-                .iter()
-                .map(|&b| b as char)
-                .collect::<String>()
-                .trim_end()
-                .to_string()
-        }
-        "ascii" => {
-            let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-            slice[..end]
-                .iter()
-                .map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' })
-                .collect::<String>()
-                .trim_end()
-                .to_string()
-        }
-        _ => decode_cp1252_cstr(slice),
+fn resolve_encoding(name: &str) -> (&'static str, &'static encoding_rs::Encoding) {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "cp949" | "euc-kr" | "euc_kr" | "windows-949" => ("cp949", encoding_rs::EUC_KR),
+        "shift_jis" | "shift-jis" | "cp932" => ("shift_jis", encoding_rs::SHIFT_JIS),
+        "gbk" | "cp936" => ("gbk", encoding_rs::GBK),
+        "utf-8" | "utf8" => ("utf-8", encoding_rs::UTF_8),
+        _ => ("cp1252", encoding_rs::WINDOWS_1252),
     }
+}
+
+/// Decodes raw bytes using a profile's `string_encoding` and optional
+/// `string_encoding_fallback`, returning `(decoded_utf8, encoding_used)`.
+///
+/// Policy:
+/// 1. Pure ASCII (`all bytes < 0x80`) -> `"ascii"` directly.
+/// 2. Decode with `primary` (`encoding_rs`); if zero replacement errors occurred,
+///    return `(decoded, primary_label)`.
+/// 3. If `primary` had replacement errors and `fallback` is set, decode with
+///    `fallback` and return `(decoded, fallback_label)`.
+/// 4. Otherwise return the `primary` result with `U+FFFD` preserved (never silent).
+pub fn decode_bytes_with_profile(
+    bytes: &[u8],
+    primary: &str,
+    fallback: Option<&str>,
+) -> (String, &'static str) {
+    if bytes.is_empty() || bytes.iter().all(|&b| b < 0x80) {
+        let s = String::from_utf8_lossy(bytes).trim_end().to_string();
+        return (s, "ascii");
+    }
+    let (prim_label, prim_enc) = resolve_encoding(primary);
+    let (cow, _, had_errors) = prim_enc.decode(bytes);
+    if !had_errors {
+        return (cow.trim_end().to_string(), prim_label);
+    }
+    if let Some(fb) = fallback.filter(|s| !s.trim().is_empty()) {
+        let (fb_label, fb_enc) = resolve_encoding(fb);
+        let (fb_cow, _, _) = fb_enc.decode(bytes);
+        return (fb_cow.trim_end().to_string(), fb_label);
+    }
+    (cow.trim_end().to_string(), prim_label)
+}
+
+/// Decodes a NUL-terminated fixed-width C string slice using a profile's primary
+/// and optional fallback encoding, returning `(decoded_utf8, encoding_used)`.
+pub fn decode_cstr_with_profile(
+    slice: &[u8],
+    primary: &str,
+    fallback: Option<&str>,
+) -> (String, &'static str) {
+    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    decode_bytes_with_profile(&slice[..end], primary, fallback)
+}
+
+/// Decodes a NUL-terminated fixed-width C string slice using a single encoding name.
+pub fn decode_cstr_with_encoding(slice: &[u8], encoding: &str) -> String {
+    decode_cstr_with_profile(slice, encoding, None).0
 }
 
 /// Decodes a NUL-terminated Windows-1252 (CP1252) fixed-width C string slice into UTF-8.
 pub fn decode_cp1252_cstr(slice: &[u8]) -> String {
-    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-    let mut out = String::with_capacity(end);
-    for &b in &slice[..end] {
-        let ch = match b {
-            0x80..=0x9F => CP1252_80_9F[(b - 0x80) as usize],
-            other => other as char,
-        };
-        out.push(ch);
-    }
-    out.trim_end().to_string()
+    decode_cstr_with_profile(slice, "cp1252", None).0
 }
 
 #[cfg(test)]
@@ -184,5 +199,39 @@ mod tests {
             decode_cp1252_cstr(&[0xE7, 0xE3, 0x20, 0x80, 0x00, b'X']),
             "çã €"
         );
+    }
+
+    #[test]
+    fn decodes_profile_encodings_ascii_cp1252_cp949_and_fallback() {
+        // Pure ASCII
+        let (s_asc, enc_asc) = decode_cstr_with_profile(b"Iron Sword\0", "cp949", Some("cp1252"));
+        assert_eq!(s_asc, "Iron Sword");
+        assert_eq!(enc_asc, "ascii");
+
+        // CP1252 Portuguese (without CP949 fallback -> no false-positive Hangul)
+        let pt_bytes = [0xC1u8, b'g', b'u', b'a', 0x00]; // "Água"
+        let (s_pt, enc_pt) = decode_cstr_with_profile(&pt_bytes, "cp1252", None);
+        assert_eq!(s_pt, "Água");
+        assert_eq!(enc_pt, "cp1252");
+
+        // CP949 Hangul ("라홈칼")
+        let kr_bytes = [0xB6u8, 0xF3, 0xC8, 0xA8, 0xC4, 0xAE, 0x00];
+        let (s_kr, enc_kr) = decode_cstr_with_profile(&kr_bytes, "cp949", Some("cp1252"));
+        assert_eq!(s_kr, "라홈칼");
+        assert_eq!(enc_kr, "cp949");
+
+        // CP949 punctuation ("Avenger’s": 0xA1 0xAF -> U+2019)
+        let punct_bytes = [
+            b'A', b'v', b'e', b'n', b'g', b'e', b'r', 0xA1, 0xAF, b's', 0x00,
+        ];
+        let (s_pu, enc_pu) = decode_cstr_with_profile(&punct_bytes, "cp949", Some("cp1252"));
+        assert_eq!(s_pu, "Avenger\u{2019}s");
+        assert_eq!(enc_pu, "cp949");
+
+        // Invalid CP949 sequence falls back to CP1252 when configured
+        let bad_kr = [0xFFu8, b'X', 0x00];
+        let (s_fb, enc_fb) = decode_cstr_with_profile(&bad_kr, "cp949", Some("cp1252"));
+        assert_eq!(s_fb, "ÿX");
+        assert_eq!(enc_fb, "cp1252");
     }
 }
