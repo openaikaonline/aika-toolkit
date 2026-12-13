@@ -46,7 +46,7 @@ filename   = tile{a:02}{b:02}{v}.jit  (or MTile{a:02}{b:02}{v}.jit)
 
 `4095` `(39, 39, 0)` and `4096` `(39, 39, 1)` are void/untextured sentinels. Across all observed sectors, **`640 / 645` (`99.2%`)** of unique non-void tile IDs resolve to `LTile`/`MTile`/`STile` (5 orphan IDs totaling 6 cells across the entire world). `LTile`, `MTile`, and `STile` are high/medium/small resolution versions of the same 750 tile textures.
 
-Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader, `aika-convert` bakes the `128 × 128` two-layer tile grid into a single per-sector `1024 × 1024` RGB PNG (`tile_px = 8`) embedded as `baseColorTexture`.
+Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader, `aika-convert` bakes the `128 × 128` two-layer tile grid into a single per-sector RGB PNG (`--tile-px <N>`, default `8` -> `1024 × 1024`; supports `16` -> `2048 × 2048`, `32` -> `4096 × 4096`) embedded as `baseColorTexture`. Layer 1 overlays layer 0 using the decoded `JT33`/`JT35` BC2/BC3 texture alpha channel (`SRCALPHA` / `INVSRCALPHA`), preferring `LTile` (`256 × 256`) when `tile_px > 8`.
 
 ## 3. `.clr` — Ground Color / Lightmap (`131,072` B exact) `[CONFIRMED]`
 

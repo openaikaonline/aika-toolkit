@@ -287,6 +287,10 @@ enum Commands {
         #[arg(long)]
         no_objects: bool,
 
+        /// Skip synthesizing crossed-quad grass billboards for `Objects\GR*.MS3` placements.
+        #[arg(long)]
+        no_grass: bool,
+
         /// Skip extracting NavMesh JSON and debug `.glb`.
         #[arg(long)]
         no_navmesh: bool,
@@ -294,6 +298,10 @@ enum Commands {
         /// Terrain LOD (`0` = 256x256 `.hgt`, `1` = 129x129 `.akm` default, `2` = 65x65).
         #[arg(long, default_value_t = 1)]
         lod: u8,
+
+        /// Pixels per terrain tile when baking the 128x128 `.akm` splat texture (default: 8 -> 1024x1024; 16 -> 2048x2048; 32 -> 4096x4096).
+        #[arg(long, default_value_t = 8)]
+        tile_px: usize,
 
         /// Size guard threshold in MiB (decimates terrain if exceeded; default 64 MiB).
         #[arg(long, default_value_t = 64)]
@@ -1354,8 +1362,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             target,
             out,
             no_objects,
+            no_grass,
             no_navmesh,
             lod,
+            tile_px,
             max_mb,
         } => {
             let resolved = resolve_client(
@@ -1405,8 +1415,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let opts = SectorExportOptions {
                 include_objects: !no_objects,
                 include_navmesh: !no_navmesh,
+                include_grass: !no_grass,
                 lod,
-                tile_px: 8,
+                tile_px: tile_px.clamp(4, 64),
                 max_glb_bytes: max_mb.saturating_mul(1024 * 1024),
             };
             let bundle = assemble_sector_scene(&resolved.path, &profile, sx, sy, &opts)?;

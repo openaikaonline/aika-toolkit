@@ -25,7 +25,8 @@ Each sector placement file `<client>/Env/z01XXYY.dat` stores the static `.MS3` p
 Across all `177` sectors in Client A (`134,432` placed instances):
 - **`134,350 / 134,432` (`99.94%`)** resolve to a non-empty entry in `Objects/MeshList.bin`.
 - **`52,023`** resolve to an existing `.MS3` mesh file on disk (`Objects/`, `Effect/`, or `Mesh/`) and are instanced in the exported glTF 2.0 `.glb` via shared `meshes` referenced by multiple `nodes`.
-- **`82,409` (`206` unique IDs)** have no `.MS3` file on disk; the vast majority are `Objects\GR*.MS3` entries (procedural ground-grass billboards that only ship `Texture/GR*.jit` sprites and are synthesized by the engine at runtime). All unresolved IDs are reported in `<sector>_objects.json` and `<sector>_report.json`.
+- **`72,402 / 72,402` (`100.0%`, `32` unique `Objects\GR*.MS3` names)** match `Texture/<stem>.jit` sprites on disk and are synthesized by `aika-convert map` as shared double-sided crossed-quad (X-card) `MASK` (`alphaCutoff = 0.5`) grass meshes instanced at each placement's exact transform (disable with `--no-grass`).
+- Only **`9,925` (`164` unique IDs)** remain without an `.MS3` or `GR*` sprite on disk (mostly effect/tree placeholders such as `efpartfirefly01.ms3`, `tr02010101.ms3`, `efconpacion01.ms3`) and are reported in `<sector>_objects.json` and `<sector>_report.json`.
 
 ## Objects-on-Terrain Validation `[CONFIRMED]`
 
