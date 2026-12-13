@@ -29,3 +29,23 @@ serde_json = "1"
 thiserror = "2"
 toml = "1"
 tracing = "0.1"
+
+[profile.dev]
+split-debuginfo = "unpacked"
+
+[profile.ci]
+inherits = "dev"
+opt-level = 0
+debug = 0
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 16
+panic = "abort"
+strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
