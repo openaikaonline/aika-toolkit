@@ -1,48 +1,52 @@
 # Coordinate System, Winding, and UV Conventions
 
-This document records the empirically verified spatial and texture conventions used when converting Aika Online Direct3D 9 assets into glTF 2.0 (`.glb`).
+This document records the empirically and visually verified spatial, winding, and texture coordinate conventions used when converting Aika Online Direct3D 9 assets into glTF 2.0 (`.glb`).
 
 ---
 
-## 1. Up Axis: `+Y` Up `[CONFIRMED]`
+## 1. Summary of Verified Conventions
 
-Measured directly on official `.MS3` meshes:
-- `Objects/aqdsF015.MS3` (building/courtyard): `X ∈ [-34.1, +35.5]`, **`Y ∈ [-0.6, +28.1]`** (ground near `0`, roof at `+28.1`), `Z ∈ [-34.2, +31.8]`.
-- `Objects/kahlF0042.MS3` (structure): `X ∈ [-13.1, +13.0]`, **`Y ∈ [-1.0, +14.2]`**, `Z ∈ [-6.9, +7.7]`.
-- `Objects/airship01.MS3` (airship): `X ∈ [-18.2, +18.2]` (port/starboard symmetric), **`Y ∈ [-8.0, +44.8]`** (keel to balloon top), `Z ∈ [-60.1, +24.1]` (bow/stern).
-
-Both Aika Online (Direct3D 9) and glTF 2.0 use **`+Y` up**, so no X/Y/Z axis swap is required.
-
----
-
-## 2. Handedness & Triangle Winding `[CONFIRMED]`
-
-- **Source (Direct3D 9)**: Left-handed (`+X` right, `+Y` up, `+Z` forward/into screen).
-- **Target (glTF 2.0)**: Right-handed (`+X` right, `+Y` up, `+Z` toward viewer), CCW front-facing triangles.
-
-### Empirical Verification on Stored Normals
-Across `39,725` triangles in five `pos_normal_uv` / `pos_normal_uv_lightmap` `.MS3` meshes (`airship01.MS3`, `aqdsF015.MS3`, `kahlF0042.MS3`, `FFSHD00017.MS3`, `FFSHD00020.MS3`), **100.00% (`39,725 / 39,725`)** satisfy:
-
-$$((p_1 - p_0) \times_{\text{RH}} (p_2 - p_0)) \cdot n_{\text{avg}} > 0$$
-
-### Applied Conversion (`aika-convert::meshes`)
-To convert from left-handed D3D9 to right-handed glTF 2.0 without mirroring the scene:
-1. **Position**: `(x, y, z) -> (x, y, -z)`
-2. **Normal**: `(nx, ny, nz) -> (nx, ny, -nz)` (normalized to unit length)
-3. **Triangle winding**: `(i0, i1, i2) -> (i0, i2, i1)`
-
-Because reflecting one axis has determinant `-1` and swapping two triangle indices negates the cross product a second time, the converted right-handed geometric normal agrees 100% with the converted vertex normal:
-
-$$((p'_2 - p'_0) \times_{\text{RH}} (p'_1 - p'_0)) \cdot n' = ((p_1 - p_0) \times_{\text{RH}} (p_2 - p_0)) \cdot n > 0$$
+| Convention | Source (`.MS3`, D3D9) | Target (`.glb`, glTF 2.0) | Applied Transform | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Up Axis** | `+Y` up | `+Y` up | None (no axis swap) | `[CONFIRMED]` |
+| **Handedness** | Left-handed (`+X` right, `+Y` up, `+Z` forward) | Right-handed (`+X` right, `+Y` up, `+Z` toward viewer) | `(x, y, z) -> (x, y, -z)` and `(nx, ny, nz) -> (nx, ny, -nz)` | `[CONFIRMED]` |
+| **Triangle Winding** | `((p1 - p0) x (p2 - p0)) . n > 0` | CCW front-facing (`((p'2 - p'0) x (p'1 - p'0)) . n' > 0`) | `(i0, i1, i2) -> (i0, i2, i1)` | `[CONFIRMED]` |
+| **UV Origin** | Top-left `(0, 0)`, `+V` downward | Top-left `(0, 0)`, `+V` downward (glTF 2.0 §3.7.2.1) | `(u, v) -> (u, v)` (**no V-flip**) | `[CONFIRMED]` |
 
 For `.MS3` variants without stored normals (`pos_uv`, `pos_uv_lightmap`, `pos_color_uv`, `pos_color_uv_lightmap`), smooth area-weighted vertex normals are computed directly in right-handed glTF space from the flipped triangles `(i0, i2, i1)`.
 
+Non-finite vertex floats (`NaN` / `±inf`) present in a subset of raw `.MS3` UV streams are sanitized to `0.0` (and normals to `[0.0, 1.0, 0.0]`) so all exported `.glb` accessors pass Khronos `gltf-validator` with zero errors.
+
 ---
 
-## 3. Texture Coordinates (UVs): No V-Flip for glTF 2.0 `[CONFIRMED]`
+## 2. Per-Mesh Verification Evidence Table
 
-Measured on vertical wall/hull edges (`|Δy| > 0.5`, `0.05 < |Δv| < 0.9`):
-- `Objects/aqdsF015.MS3`: **`5,522 / 6,922` (79.8%)** have `Δy > 0 ⇒ Δv < 0` (`V = 0` at top of wall, `V = 1` at bottom).
-- `Objects/airship01.MS3`: **`6,038 / 9,676` (62.4%)** have `Δy > 0 ⇒ Δv < 0`.
+All meshes below were verified across both client profiles (`header12-suffix6-sl304` and `header12-suffix11-sl72`), inspected via the outward-normal test and/or visually in the 39-mesh orthographic (`Front | Side | Top`) software-rasterized contact sheet (`<output_dir>/meshes/contact_sheet_m2.png`, with CCW back-face culling enabled).
 
-This confirms `.MS3` uses the standard **Direct3D 9 top-left UV origin** (`(0, 0)` = top-left of texture, `+V` downward). Because the **glTF 2.0 specification (§3.7.2.1)** also defines `(0, 0)` at the **top-left** of the image (`+V` downward), UVs are exported directly as `(u, v)` with **no V-flip**. (Tools targeting OpenGL/OBJ, which use bottom-left `(0, 0)`, would flip `v -> 1.0 - v`; glTF 2.0 does not.)
+| Mesh (relative to `<client>/`) | Category | Up Axis (`+Y`) Evidence | Winding / Outward Normal Evidence | UV Orientation Evidence | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `Effect/MeshPCMarkSelling02.MS3` | Emblem / readable text (`PCMarkSelling.jit`) | `Y ∈ [-0.30, +0.30]`, coin stands vertically | Visually solid under CCW culling; planar UVs project both `+X`/`-X` faces (`u = f(z)` reads forwards on `-X` in RH, backwards on `+X`) | **Visual `[CONFIRMED]`**: `"AIKA"` and `"AIKA ONLINE"` render **upright** (`y=+0.30 -> v=0.033`, `y=-0.30 -> v=0.967`), gold tail loop at bottom | `[CONFIRMED]` |
+| `Objects/airship01.MS3` | Airship (18 subsets, `pos_normal_uv`) | `X ∈ [-18.2, +18.2]` symmetric, `Y ∈ [-8.0, +44.8]` (keel to balloon), `Z ∈ [-60.1, +24.1]` | `20,397 / 20,397` triangles (`100.0%`) outward normal match; visually intact in contact sheet | `6,038 / 9,676` (`62.4%`) vertical edges have `Δy > 0 ⇒ Δv < 0` | `[CONFIRMED]` |
+| `Objects/aqdsF015.MS3` | Courtyard/building (`pos_normal_uv`) | `X ∈ [-34.1, +35.5]`, `Y ∈ [-0.6, +28.1]` (ground to roof), `Z ∈ [-34.2, +31.8]` | `17,676 / 17,676` triangles (`100.0%`) outward normal match | `5,522 / 6,922` (`79.8%`) vertical edges have `Δy > 0 ⇒ Δv < 0` | `[CONFIRMED]` |
+| `Objects/kahlF0042.MS3` | Structure (`pos_normal_uv_lightmap`) | `X ∈ [-13.1, +13.0]`, `Y ∈ [-1.0, +14.2]`, `Z ∈ [-6.9, +7.7]` | `1,090 / 1,090` triangles (`100.0%`) outward normal match | Visually upright walls/trim in contact sheet | `[CONFIRMED]` |
+| `Mesh/FFSHD00017.MS3` | Paladin shield (`pos_normal_uv`) | Top-edge normals `mean(ny) = +1.00` | `198 / 198` triangles (`100.0%`) outward normal match | — | `[CONFIRMED]` |
+| `Objects/FFSHD00020.MS3` | Shield (`pos_normal_uv`) | `Y ∈ [0.0, +0.1]` | `364 / 364` triangles (`100.0%`) outward normal match | — | `[CONFIRMED]` |
+| `Objects/lakiac0001.MS3` | Town building (27 subsets, `pos_uv_lightmap`) | Pointed gables & roofs at `+Y`, ground floor at `Y ≈ 0` (visual) | Smooth RH normals from flipped winding; exterior walls solid under CCW culling | Roof tiles on top, timber framing & windows upright on lower stories (visual) | `[CONFIRMED]` |
+| `Objects/latower001.MS3` | Watchtower (`pos_uv_lightmap`) | Conical thatched roof at `+Y`, stone base at bottom (visual) | Exterior cylindrical hull solid under CCW culling | Stone base / timber mid-section / thatch roof aligned vertically (visual) | `[CONFIRMED]` |
+| `Objects/eventF001.MS3` | Decorated Christmas tree (`pos_uv`) | Red bow at top (`+Y`), wide foliage base at bottom (visual) | Conical foliage solid under CCW culling | Ornaments & top bow upright (visual) | `[CONFIRMED]` |
+| `Objects/lakbridge1.MS3` | Stone bridge (`pos_uv_lightmap`) | Roadway at `+Y`, arch underneath (visual) | Bridge deck & arch solid under CCW culling | Masonry & moss hanging downward (visual) | `[CONFIRMED]` |
+| `Objects/SFRIF00001.MS3` | Asymmetric rifle (`pos_normal_uv`) | Scope/sights on `+Y`, trigger guard below (visual) | Outward normals & CCW culling clean | Barrel/stock textures aligned (visual) | `[CONFIRMED]` |
+
+---
+
+## 3. Algebraic Justification of Winding Flip
+
+Let $M = \operatorname{diag}(1, 1, -1)$ be the Z-reflection from D3D9 left-handed coordinates to glTF right-handed coordinates ($\det M = -1$). For any triangle $(p_0, p_1, p_2)$ with edges $e_1 = p_1 - p_0$ and $e_2 = p_2 - p_0$:
+
+$$(M e_2) \times_{\text{RH}} (M e_1) = -(\det M)\, M (e_1 \times_{\text{RH}} e_2) = +M (e_1 \times_{\text{RH}} e_2)$$
+
+Taking the dot product with the transformed vertex normal $n' = M n$:
+
+$$((p'_2 - p'_0) \times_{\text{RH}} (p'_1 - p'_0)) \cdot n' = (e_1 \times_{\text{RH}} e_2) \cdot n > 0$$
+
+Thus negating `Z` and swapping `(i1, i2)` preserves outward normal orientation on 100% of triangles while producing right-handed glTF geometry.

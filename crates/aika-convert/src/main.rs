@@ -1,9 +1,9 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
-    build_contact_sheet, convert_jit_to_png, convert_ms3_batch, convert_texture_dir,
-    export_table_json, resolve_mesh_target, validate_cross_references, ConvertError, TableKind,
-    TextureResolver,
+    build_contact_sheet, build_mesh_contact_sheet, convert_jit_to_png, convert_ms3_batch,
+    convert_texture_dir, export_table_json, ms3_to_static_ir, parse_ms3_with_profile,
+    resolve_mesh_target, validate_cross_references, ConvertError, TableKind, TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -117,6 +117,25 @@ enum Commands {
         /// Write a JSON conversion/audit report to this path.
         #[arg(long)]
         report_json: Option<PathBuf>,
+    },
+
+    /// Render a visual verification PNG contact sheet (Front | Side | Top) for `.MS3` meshes.
+    MeshContactSheet {
+        /// List of `.MS3` files or relative paths to include in the contact sheet.
+        #[arg(required = true)]
+        inputs: Vec<String>,
+
+        /// Output PNG path (default: `out/meshes/contact_sheet_m2.png`).
+        #[arg(short, long, default_value = "out/meshes/contact_sheet_m2.png")]
+        out: PathBuf,
+
+        /// Number of mesh columns (each tile renders Front | Side | Top side-by-side).
+        #[arg(long, default_value_t = 3)]
+        cols: usize,
+
+        /// Square size in pixels for each orthographic view.
+        #[arg(long, default_value_t = 160)]
+        view_size: usize,
     },
 }
 
@@ -545,6 +564,78 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     report.failed
                 )));
             }
+            Ok(())
+        }
+        Commands::MeshContactSheet {
+            inputs,
+            out,
+            cols,
+            view_size,
+        } => {
+            let resolved_client = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )
+            .ok();
+            let (client_root, profile) = if let Some(ref rc) = resolved_client {
+                let prof = resolve_profile(
+                    &rc.path,
+                    cli.profile.as_deref(),
+                    rc.extra_profiles_dir.as_deref(),
+                )?;
+                (Some(rc.path.clone()), prof)
+            } else {
+                let reg = ProfileRegistry::load_builtins()?;
+                let prof = reg
+                    .get("header12-suffix6-sl304")
+                    .cloned()
+                    .ok_or_else(|| ConvertError::InvalidArgument("no profile available".into()))?;
+                (None, prof)
+            };
+
+            let resolver = client_root
+                .as_deref()
+                .map(TextureResolver::from_client_dir)
+                .unwrap_or_else(TextureResolver::empty);
+
+            let mut meshes = Vec::new();
+            for item in &inputs {
+                let paths = resolve_mesh_target(item, client_root.as_deref())?;
+                for path in paths {
+                    let raw = fs::read(&path).map_err(|source| ConvertError::Io {
+                        path: path.clone(),
+                        source,
+                    })?;
+                    let ms3 = parse_ms3_with_profile(&raw, &profile).map_err(|source| {
+                        ConvertError::Ms3 {
+                            path: path.clone(),
+                            source,
+                        }
+                    })?;
+                    if ms3.is_empty_placeholder {
+                        continue;
+                    }
+                    let stem = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "mesh".into());
+                    let (ir, _, _) = ms3_to_static_ir(&ms3, &stem, &resolver);
+                    meshes.push(ir);
+                }
+            }
+
+            if meshes.is_empty() {
+                return Err(ConvertError::InvalidArgument(
+                    "no renderable .MS3 meshes found for contact sheet".into(),
+                ));
+            }
+            build_mesh_contact_sheet(&meshes, &out, cols, view_size)?;
+            println!(
+                "Wrote mesh contact sheet ({} meshes, Front|Side|Top) -> {}",
+                meshes.len(),
+                out.display()
+            );
             Ok(())
         }
     }

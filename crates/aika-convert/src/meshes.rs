@@ -240,9 +240,26 @@ fn detect_alpha_mode(rgba: &[u8]) -> AlphaModeIr {
     }
 }
 
+fn finite_f32(v: f32) -> f32 {
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
+}
+
+fn finite_vec2(v: [f32; 2]) -> [f32; 2] {
+    [finite_f32(v[0]), finite_f32(v[1])]
+}
+
+fn finite_vec3(v: [f32; 3]) -> [f32; 3] {
+    [finite_f32(v[0]), finite_f32(v[1]), finite_f32(v[2])]
+}
+
 fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let v = finite_vec3(v);
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if len > 1e-8 {
+    if len.is_finite() && len > 1e-8 {
         [v[0] / len, v[1] / len, v[2] / len]
     } else {
         [0.0, 1.0, 0.0]
@@ -332,7 +349,10 @@ pub fn ms3_to_static_ir(
         let rh_positions: Vec<[f32; 3]> = chunk
             .vertices
             .iter()
-            .map(|v| [v.position[0], v.position[1], -v.position[2]])
+            .map(|v| {
+                let p = finite_vec3(v.position);
+                [p[0], p[1], -p[2]]
+            })
             .collect();
 
         let has_stored_normals = chunk.vertices.iter().all(|v| v.normal.is_some());
@@ -382,12 +402,12 @@ pub fn ms3_to_static_ir(
             primitives.push(MeshPrimitiveIr {
                 positions: rh_positions,
                 normals: rh_normals,
-                uvs: chunk.vertices.iter().map(|v| v.uv).collect(),
+                uvs: chunk.vertices.iter().map(|v| finite_vec2(v.uv)).collect(),
                 uvs1: has_uv1.then(|| {
                     chunk
                         .vertices
                         .iter()
-                        .map(|v| v.lightmap_uv.unwrap_or([0.0, 0.0]))
+                        .map(|v| finite_vec2(v.lightmap_uv.unwrap_or([0.0, 0.0])))
                         .collect()
                 }),
                 colors_rgba8: has_color.then(|| {
@@ -425,9 +445,11 @@ pub fn ms3_to_static_ir(
                             let vi = orig as usize;
                             positions.push(rh_positions[vi]);
                             normals.push(rh_normals[vi]);
-                            uvs.push(chunk.vertices[vi].uv);
+                            uvs.push(finite_vec2(chunk.vertices[vi].uv));
                             if let Some(ref mut u1) = uvs1 {
-                                u1.push(chunk.vertices[vi].lightmap_uv.unwrap_or([0.0, 0.0]));
+                                u1.push(finite_vec2(
+                                    chunk.vertices[vi].lightmap_uv.unwrap_or([0.0, 0.0]),
+                                ));
                             }
                             if let Some(ref mut c) = colors {
                                 c.push(

@@ -3,6 +3,7 @@
 
 pub mod glb;
 pub mod meshes;
+pub mod render;
 pub mod tables;
 
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
@@ -23,6 +24,7 @@ pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
     resolve_mesh_target, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
+pub use render::build_mesh_contact_sheet;
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
 
 use aika_profile::is_skipped_dir_name;
