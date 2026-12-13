@@ -37,7 +37,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: check advisories licenses bans sources
+          command: check
+          command-arguments: advisories licenses bans sources
 
   fuzz-build:
     name: Build Fuzz Targets (Synthetic Corpus Only)
