@@ -543,6 +543,16 @@ mod tests {
         assert_eq!(parse_u64_num("0X4C").unwrap(), 76);
     }
 
+    #[test]
+    fn cli_version_prints_package_version() {
+        let err = Cli::try_parse_from(["aika-inspect", "--version"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            err.to_string().trim(),
+            format!("aika-inspect {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+
     #[cfg(feature = "real-assets")]
     #[test]
     fn detects_profile_for_configured_client() {

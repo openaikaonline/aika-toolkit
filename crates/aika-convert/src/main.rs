@@ -1784,3 +1784,18 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_version_prints_package_version() {
+        let err = Cli::try_parse_from(["aika-convert", "--version"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            err.to_string().trim(),
+            format!("aika-convert {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}

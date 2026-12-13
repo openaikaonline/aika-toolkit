@@ -4,12 +4,11 @@ This guide walks through building `aika-toolkit`, pointing it at your own Aika O
 
 > **Important:** `aika-toolkit` does not ship any game assets, data tables, or binaries. You must supply your own local client directory.
 
-## 1. Prerequisites
+## 1. Install
 
-- **Rust toolchain**: Tracks the latest stable Rust (`rust-toolchain.toml` selects `stable` with `rustfmt` and `clippy`).
-- **Blender** *(optional)*: Blender `4.x` / `5.x` for viewing `.glb` exports or running the headless render scripts in `tools/blender/`.
+See the [Install section in README.md](../README.md#install) for prebuilt release binaries (Windows `x86_64`, Linux `x86_64`, macOS `arm64`), SHA-256 verification, and `cargo install --git`.
 
-## 2. Build from Source
+To build from a local checkout instead (requires the latest stable Rust via `rust-toolchain.toml`):
 
 ```bash
 git clone https://github.com/openaikaonline/aika-toolkit.git
@@ -17,9 +16,16 @@ cd aika-toolkit
 cargo build --release --bin aika-inspect --bin aika-convert
 ```
 
-Release binaries are written to `target/release/aika-inspect` and `target/release/aika-convert` (`.exe` on Windows).
+Verify the installation:
 
-## 3. Configure Your Client Directory
+```bash
+aika-inspect --version
+aika-convert --version
+```
+
+- **Blender** *(optional)*: Blender `4.x` / `5.x` for viewing `.glb` exports or running the headless render scripts in `tools/blender/`.
+
+## 2. Configure Your Client Directory
 
 `aika-toolkit` has **no built-in default path**. Provide your client root using any of the following (in precedence order):
 
@@ -40,34 +46,34 @@ profile = "auto"
 Verify profile detection before converting:
 
 ```bash
-./target/release/aika-inspect profile
+aika-inspect profile
 ```
 
-## 4. First Conversions
+## 3. First Conversions
 
 All exports use deterministic `snake_case` filenames under `<output_dir>` (default `out/`) and write a `manifest.json` mapping each exported path back to its original client filename.
 
 ```bash
 # Decode a single .jit texture to PNG
-./target/release/aika-convert texture Texture/example.jit
+aika-convert texture Texture/example.jit
 
 # Export encrypted data tables to JSON (with cross-reference checks)
-./target/release/aika-convert table all --check-refs
+aika-convert table all --check-refs
 
 # Convert a static .MS3 prop to glTF 2.0 (.glb)
-./target/release/aika-convert mesh airship_01
+aika-convert mesh airship_01
 
 # Assemble a skinned character with animations (.glb)
-./target/release/aika-convert character ch_01 --animations --lock-root
+aika-convert character ch_01 --animations --lock-root
 
 # Export a full map sector (terrain + textures + instanced objects + grass + navmesh)
-./target/release/aika-convert map z010808 --tile-px 16
+aika-convert map z010808 --tile-px 16
 
 # Run a parallel, resumable batch conversion of the entire client
-./target/release/aika-convert all --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
+aika-convert all --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
 ```
 
-## 5. Opening in Blender
+## 4. Opening in Blender
 
 1. Open Blender and choose **File -> Import -> glTF 2.0 (.glb/.gltf)**.
 2. Select any exported `.glb` (for example `out/characters/ch_01.glb` or `out/maps/z_010808.glb`).

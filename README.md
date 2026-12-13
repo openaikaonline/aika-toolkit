@@ -19,40 +19,67 @@ A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) f
 | **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
 | **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
 
+## Install
+
+**Prebuilt binaries (recommended):** download the archive for your platform from the
+[latest release](https://github.com/openaikaonline/aika-toolkit/releases/latest)
+(`aika-toolkit-v0.1.0-windows-x86_64.zip`, `aika-toolkit-v0.1.0-linux-x86_64.tar.gz`,
+or `aika-toolkit-v0.1.0-macos-arm64.tar.gz`), extract it, and put `aika-convert` and
+`aika-inspect` somewhere on your `PATH`.
+
+Verify the download:
+
+```bash
+# Linux / macOS
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+```powershell
+# Windows
+Get-FileHash .\aika-toolkit-v0.1.0-windows-x86_64.zip -Algorithm SHA256
+```
+
+Windows may show a SmartScreen warning because the binaries are not code-signed.
+You can verify the checksum above or build from source.
+
+**From source:** requires the latest stable Rust (configured via `rust-toolchain.toml`).
+
+```bash
+cargo install --git https://github.com/openaikaonline/aika-toolkit aika-inspect aika-convert
+```
+
 ## Quickstart
 
-Tracks the latest stable Rust (configured via `rust-toolchain.toml`).
+Point the tools at your own, legitimately obtained client directory. Lookup order:
+`--client-dir`, then `AIKA_CLIENT_DIR`, then `aika.toml` (see `aika.example.toml`).
 
 ```bash
-# Build release binaries
-cargo build --release --bin aika-inspect --bin aika-convert
+export AIKA_CLIENT_DIR=/path/to/your/client     # PowerShell: $env:AIKA_CLIENT_DIR = "C:\path\to\client"
 
-# Configure your local client directory (flag, env var, or git-ignored aika.toml)
-cp aika.example.toml aika.toml
-export AIKA_CLIENT_DIR=/path/to/your/client
+# 1. Check that your client is detected
+aika-inspect profile
 
-# Inspect detected client profile
-./target/release/aika-inspect profile
+# 2. Convert a few things
+aika-convert texture Texture/example.jit
+aika-convert table all --check-refs
+aika-convert mesh airship_01
+aika-convert character ch_01 --animations --lock-root
+aika-convert map z010808 --tile-px 16
 
-# Convert assets
-./target/release/aika-convert texture Texture/example.jit
-./target/release/aika-convert table all --check-refs
-./target/release/aika-convert mesh airship_01
-./target/release/aika-convert character ch_01 --animations --lock-root
-./target/release/aika-convert map z010808 --tile-px 16
-./target/release/aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
+# 3. Convert everything (parallel, resumable)
+aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
 ```
 
-Run asset-free unit and property tests (no client files required):
+Output goes to `out/` by default. Open the `.glb` files in Blender
+(File > Import > glTF 2.0), or see [Getting Started](docs/getting-started.md).
+
+## Building and testing
 
 ```bash
-cargo test --workspace
-```
-
-Run optional golden SHA-256 verification against your own client:
-
-```bash
-AIKA_CLIENT_DIR=/path/to/your/client cargo test --workspace --features aika-convert/real-assets,aika-inspect/real-assets
+cargo build --release
+cargo test --workspace                       # no client files required
+AIKA_CLIENT_DIR=/path/to/client cargo test --workspace \
+  --features aika-convert/real-assets,aika-inspect/real-assets   # optional golden checks
 ```
 
 ## Documentation
