@@ -41,6 +41,8 @@ pub struct ClientEffectAuditReport {
     pub bill_effects_active: usize,
     pub bill_effects_tex_resolved: usize,
     pub part_effects_active: usize,
+    pub part_effects_tex_resolved: usize,
+    pub part_effects_with_curves: usize,
     pub skill_effects_active: usize,
     pub skill_effect_links_total: usize,
     pub skill_effect_links_resolved: usize,
@@ -247,6 +249,14 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.part_effects_active = v.len();
                 for r in &v {
                     valid_effect_ids.insert(r.id, ());
+                    if !r.tracks.is_empty() {
+                        rep.part_effects_with_curves += 1;
+                    }
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
+                        if find_effect_texture(client_dir, tp).is_some() {
+                            rep.part_effects_tex_resolved += 1;
+                        }
+                    }
                 }
                 rep.tables.push(EffectTableAudit {
                     file: "PartEffect.bin".into(),

@@ -13,6 +13,10 @@ pub const BILL_EFFECT_RECORD: usize = 352;
 pub const DECAL_EFFECT_RECORD: usize = 224;
 pub const TAIL_EFFECT_RECORD: usize = 466;
 pub const PART_EFFECT_RECORD: usize = 6_820;
+pub const PART_EFFECT_HEADER_BYTES: usize = 100;
+pub const PART_EFFECT_CURVE_BLOCKS: usize = 14;
+pub const PART_EFFECT_TRACKS: usize = 15;
+pub const PART_EFFECT_KEYS: usize = 8;
 pub const SKILL_EFFECT_RECORD: usize = 88;
 
 #[derive(Debug, Error)]
@@ -67,14 +71,62 @@ pub struct BillEffectRecord {
     pub size_xyz: [i32; 3],
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// One evaluated keyframe across the 14 curve channels of a `PartEffect.bin` track.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ParticleKeyframe {
+    /// Normalized lifetime timestamp in `[0.0, 1.0]` (block 0, `0x0064`) `[CONFIRMED]`.
+    pub time: f32,
+    /// `D3DCOLOR` ARGB tint/alpha (block 1, `0x0244`) `[CONFIRMED]`.
+    pub color_argb: u32,
+    /// Position / velocity offset `[x, y, z]` (blocks 2..4, `0x0424..0x09C4`) `[HYPOTHESIS]`.
+    pub pos_xyz: [f32; 3],
+    /// Particle width/height scale `[sx, sy]` (blocks 5..6, `0x09C4..0x0D84`) `[CONFIRMED]`.
+    pub size_xy: [f32; 2],
+    /// Z scale or rotation channel (block 7, `0x0D84`) `[HYPOTHESIS]`.
+    pub size_z_or_rot: f32,
+    /// Spin / rotation `[rx, ry]` (blocks 8..9, `0x0F64..0x1324`) `[HYPOTHESIS]`.
+    pub rot_xy: [f32; 2],
+    /// UV / secondary parameters (blocks 10..12, `0x1324..0x18C4`) `[HYPOTHESIS]`.
+    pub uv_or_param_xyz: [f32; 3],
+    /// Weight / alpha multiplier (block 13, `0x18C4`) `[HYPOTHESIS]`.
+    pub weight: f32,
+}
+
+/// One active sub-emitter track (`0..15`) inside a `6,820`-byte `PartEffect.bin` record.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ParticleTrack {
+    pub track_index: u8,
+    pub keyframes: Vec<ParticleKeyframe>,
+}
+
+/// Parsed `6,820`-byte `PartEffect.bin` record (`100` B header + `14 x 480` B keyframe curve blocks).
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ParticleEffectRecord {
     pub id: usize,
+    /// Mesh ID into `EffectMeshList.bin` (`< 0` = billboard particle, e.g. `-1`) `[CONFIRMED]`.
+    pub mesh_id: i32,
+    /// Texture ID into `EffectTextureList.bin` `[CONFIRMED]`.
     pub texture_id: u32,
-    pub mesh_id: u32,
-    pub blend_mode: u32,
-    pub emit_rate_or_count: u32,
-    pub lifetime_or_fps: f32,
+    /// Sub-texture frame count or emitter shape (`1` in 97.2% of records) `[HYPOTHESIS]`.
+    pub sub_tex_or_shape: u32,
+    /// Packed emitter flags / blend word at `0x14` `[HYPOTHESIS]`.
+    pub blend_flags_0x14: u32,
+    /// Emitter geometry/angle/velocity parameters (`0x20..0x40`, `8 x f32`) `[HYPOTHESIS]`.
+    pub emitter_params: [f32; 8],
+    /// D3D9 source blend mode (`D3DBLEND`, e.g. `5` = `SRCALPHA`) at `0x4C` `[CONFIRMED]`.
+    pub src_blend: u32,
+    /// D3D9 destination blend mode (`D3DBLEND`, e.g. `2` = `ONE`) at `0x50` `[CONFIRMED]`.
+    pub dst_blend: u32,
+    /// Particle emission rate / scale (`f32` at `0x54`) `[HYPOTHESIS]`.
+    pub emit_rate: f32,
+    /// Minimum particle lifetime in milliseconds (`0x58`) `[CONFIRMED]`.
+    pub life_min_ms: u32,
+    /// Maximum particle lifetime in milliseconds (`0x5C`) `[CONFIRMED]`.
+    pub life_max_ms: u32,
+    /// Emitter duration in milliseconds (`0x60`) `[CONFIRMED]`.
+    pub duration_ms: u32,
+    /// Active keyframe tracks decoded from the `14 x 480 B` curve blocks (`0x0064..0x1AA4`).
+    pub tracks: Vec<ParticleTrack>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -235,13 +287,74 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
         if !rec.iter().any(|&b| b != 0) {
             continue;
         }
+        let mut emitter_params = [0.0f32; 8];
+        for (i, slot) in emitter_params.iter_mut().enumerate() {
+            *slot = read_f32_le(rec, 0x20 + i * 4);
+        }
+
+        // Decode 14 x 480 B curve blocks (0x0064..0x1AA4): each block is [15 tracks][8 keys] x 4 B.
+        let mut tracks = Vec::new();
+        for t in 0..PART_EFFECT_TRACKS {
+            let mut keyframes = Vec::new();
+            for k in 0..PART_EFFECT_KEYS {
+                let cell = t * (PART_EFFECT_KEYS * 4) + k * 4;
+                let b = |blk: usize| PART_EFFECT_HEADER_BYTES + blk * 480 + cell;
+                let time = read_f32_le(rec, b(0));
+                let color_argb = read_u32_le(rec, b(1));
+                let pos_xyz = [
+                    read_f32_le(rec, b(2)),
+                    read_f32_le(rec, b(3)),
+                    read_f32_le(rec, b(4)),
+                ];
+                let size_xy = [read_f32_le(rec, b(5)), read_f32_le(rec, b(6))];
+                let size_z_or_rot = read_f32_le(rec, b(7));
+                let rot_xy = [read_f32_le(rec, b(8)), read_f32_le(rec, b(9))];
+                let uv_or_param_xyz = [
+                    read_f32_le(rec, b(10)),
+                    read_f32_le(rec, b(11)),
+                    read_f32_le(rec, b(12)),
+                ];
+                let weight = read_f32_le(rec, b(13));
+                let active = time != 0.0
+                    || color_argb != 0
+                    || size_xy[0] != 0.0
+                    || size_xy[1] != 0.0
+                    || pos_xyz.iter().any(|&v| v != 0.0);
+                if active {
+                    keyframes.push(ParticleKeyframe {
+                        time,
+                        color_argb,
+                        pos_xyz,
+                        size_xy,
+                        size_z_or_rot,
+                        rot_xy,
+                        uv_or_param_xyz,
+                        weight,
+                    });
+                }
+            }
+            if !keyframes.is_empty() {
+                tracks.push(ParticleTrack {
+                    track_index: t as u8,
+                    keyframes,
+                });
+            }
+        }
+
         out.push(ParticleEffectRecord {
             id,
-            texture_id: read_u32_le(rec, 0x00),
-            mesh_id: read_u32_le(rec, 0x04),
-            blend_mode: read_u32_le(rec, 0x08),
-            emit_rate_or_count: read_u32_le(rec, 0x0C),
-            lifetime_or_fps: read_f32_le(rec, 0x10),
+            mesh_id: read_i32_le(rec, 0x00),
+            texture_id: read_u32_le(rec, 0x04),
+            sub_tex_or_shape: read_u32_le(rec, 0x08),
+            blend_flags_0x14: read_u32_le(rec, 0x14),
+            emitter_params,
+            src_blend: read_u32_le(rec, 0x4C),
+            dst_blend: read_u32_le(rec, 0x50),
+            emit_rate: read_f32_le(rec, 0x54),
+            life_min_ms: read_u32_le(rec, 0x58),
+            life_max_ms: read_u32_le(rec, 0x5C),
+            duration_ms: read_u32_le(rec, 0x60),
+            tracks,
         });
     }
     Ok(out)
@@ -329,5 +442,31 @@ mod tests {
         let parsed_be = parse_bill_effects(&be).expect("be");
         assert_eq!(parsed_be.len(), 1);
         assert_eq!(parsed_be[0].texture_id, 9);
+
+        // Synthetic 6,820-byte PartEffect record: 100 B header + 14 x 480 B curve blocks.
+        let mut pe = vec![0u8; PART_EFFECT_RECORD];
+        pe[0x00..0x04].copy_from_slice(&(-1i32).to_le_bytes());
+        pe[0x04..0x08].copy_from_slice(&40u32.to_le_bytes());
+        pe[0x4C..0x50].copy_from_slice(&5u32.to_le_bytes());
+        pe[0x50..0x54].copy_from_slice(&2u32.to_le_bytes());
+        pe[0x54..0x58].copy_from_slice(&50.0f32.to_le_bytes());
+        pe[0x58..0x5C].copy_from_slice(&800u32.to_le_bytes());
+        pe[0x5C..0x60].copy_from_slice(&1200u32.to_le_bytes());
+        pe[0x60..0x64].copy_from_slice(&1000u32.to_le_bytes());
+        // Track 0, key 1: time=0.25 (block 0), color=0xFFFFFFFF (block 1), size_x=1.5 (block 5)
+        pe[100 + 4..100 + 8].copy_from_slice(&0.25f32.to_le_bytes());
+        pe[100 + 480 + 4..100 + 480 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        pe[100 + 5 * 480 + 4..100 + 5 * 480 + 8].copy_from_slice(&1.5f32.to_le_bytes());
+        let parsed_pe = parse_part_effects(&pe).expect("pe");
+        assert_eq!(parsed_pe.len(), 1);
+        assert_eq!(parsed_pe[0].mesh_id, -1);
+        assert_eq!(parsed_pe[0].texture_id, 40);
+        assert_eq!((parsed_pe[0].src_blend, parsed_pe[0].dst_blend), (5, 2));
+        assert_eq!(parsed_pe[0].duration_ms, 1000);
+        assert_eq!(parsed_pe[0].tracks.len(), 1);
+        assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 1);
+        assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);
+        assert_eq!(parsed_pe[0].tracks[0].keyframes[0].color_argb, 0xFFFF_FFFF);
+        assert!((parsed_pe[0].tracks[0].keyframes[0].size_xy[0] - 1.5).abs() < 1e-6);
     }
 }

@@ -3,9 +3,9 @@
 This document lists intentional export approximations, client data quirks, and remaining `[UNKNOWN]` / `[HYPOTHESIS]` items at the end of Phase 1 (`M0–M6`).
 
 ## Export Approximations
-- **Terrain tile splatting (`.akm`)**: glTF 2.0 has no native two-layer per-cell tile splat material; `aika-convert map` bakes the `128 × 128` `.akm` tile grid into a per-sector `1024 × 1024` RGB PNG (`tile_px = 8`), with `.clr` RGB565 lightmaps exported as `COLOR_0` vertex colors (`2×` clamped).
-- **Procedural ground grass (`Objects\GR*.MS3`)**: `~82k` placed instances in `z*.dat` reference `GR*` entries in `MeshList.bin` that have no `.MS3` mesh on disk (only `Texture/GR*.jit` billboard sprites synthesized by the engine at runtime). They are reported in `<sector>_objects.json` rather than hidden.
-- **Visual effects (`Effect/*.bin`)**: `MeshEffects` and `BillEffect` export `.glb` geometry/quads with textures and alpha modes; runtime UV scrolling, camera-facing billboarding, additive shader blending, and `PartEffect`/`TailEffect` emitters cannot be represented natively in core glTF 2.0 and are preserved in JSON sidecars.
+- **Terrain tile splatting (`.akm`)**: glTF 2.0 has no native two-layer per-cell tile splat material; `aika-convert map` bakes the `128 × 128` `.akm` tile grid into a per-sector RGB PNG (`--tile-px <N>`, default `8` -> `1024 × 1024`, up to `32` -> `4096 × 4096`), compositing layer 1 via its `JT33`/`JT35` alpha channel, with `.clr` RGB565 lightmaps exported as `COLOR_0` vertex colors (`2×` clamped).
+- **Procedural ground grass (`Objects\GR*.MS3`)**: `72,402 / 72,402` (`100.0%`) placed `GR*` instances in `z*.dat` resolve to `Texture/<stem>.jit` and are synthesized as shared double-sided crossed-quad (X-card) `MASK` meshes (`--no-grass` to omit); `9,925` remaining non-`GR*` meshless placeholders (`164` unique IDs) are reported in `<sector>_objects.json`.
+- **Visual effects (`Effect/*.bin`)**: `MeshEffects` and `BillEffect` export `.glb` geometry/quads with textures and alpha modes; `PartEffect.bin` (`100` B header + `14 × 480` B keyframe curve blocks across `15` tracks × `8` keys) is decoded into structured JSON, while runtime UV scrolling, camera-facing billboarding, additive shader blending, and particle simulation cannot be represented natively in core glTF 2.0.
 
 ## Source Client Data Quirks
 - **`Effect/STextures/S_AutoFishingBuff01.jit`**: `4,096`-byte file with corrupt `"JT3\0__CO1\0\0\0ting"` header; rejected via `JitError::CorruptHeader`.
@@ -20,5 +20,5 @@ This document lists intentional export approximations, client data quirks, and r
 - `.akm` footer color slots (`fog_color`, `sun_diffuse`, `sun_ambient`, `extra_colors`) and `tail_floats` (`0x30248`) remain `[HYPOTHESIS]` (while tile cell bytes `0x03/0x07/0x08/0x09` are `[CONFIRMED]` uninitialized padding and `fog_start`/`fog_end`/`ambient_rgb_scale` are `[CONFIRMED]`).
 - `z*.dat` `rot_rad[1..3]` pitch/roll Euler order remains `[HYPOTHESIS]` (while `rot_rad[0]` = `+Y` yaw and `0x1C` = `WATER*`-exclusive `[u16; 2]` params are `[CONFIRMED]`).
 - `.msh` `trailing_flags` (`[t0, t1]` shader/blend mapping) remains `[HYPOTHESIS]` (while `unk_0x04` invariant `0 | 0xFFFFFFFF | skeleton_bone_count` is `[CONFIRMED]`).
-- `Effect/*.bin` extended curve/parameter tails beyond the documented header fields `[UNKNOWN]`.
+- `MeshEffects.bin`, `BillEffect.bin`, `DecalEffect.bin`, and `TailEffect.bin` extended tails beyond their decoded headers remain `[UNKNOWN]` (while `PartEffect.bin`'s full `6,820`-byte layout — `100` B header + `14 × 480` B curve blocks — is `[CONFIRMED]`).
 - `UI/*Scene*.bin` secondary widget types beyond Panel (`1`), Button (`4`), and EditBox (`15`) `[HYPOTHESIS]`.
