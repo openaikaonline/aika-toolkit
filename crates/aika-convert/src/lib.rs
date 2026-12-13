@@ -1,12 +1,17 @@
 //! Conversion pipelines from `aika-formats` / `aika-ir` into open formats
 //! (PNG, glTF 2.0, JSON) written under `out/`.
 
+pub mod animations;
 pub mod character;
 pub mod glb;
 pub mod meshes;
 pub mod render;
 pub mod tables;
 
+pub use aika_formats::an2::{
+    parse_an2, parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2Error, An2File,
+    An2Header, An2Key, AN2_DEFAULT_FPS,
+};
 pub use aika_formats::bon::{parse_bon, BonEntry, BonError, BonFile};
 pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
 pub use aika_formats::ms3::{
@@ -16,11 +21,19 @@ pub use aika_formats::msh::{parse_msh, parse_msh_with_profile, MshError, MshFile
 pub use aika_formats::table::TableError;
 pub use aika_formats::AssetProbe;
 pub use aika_ir::{
-    AlphaModeIr, AnimationIr, BoneIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr,
-    SkinnedCharacterIr, SkinnedPrimitiveIr, StaticMeshIr, TextureIr,
+    AlphaModeIr, AnimationClipIr, AnimationEventIr, AnimationIr, BoneChannelIr, BoneIr, MaterialIr,
+    MeshIr, MeshPrimitiveIr, SkeletonIr, SkinnedCharacterIr, SkinnedPrimitiveIr, StaticMeshIr,
+    TextureIr,
 };
 pub use aika_profile::{
     ClientConfig, DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile,
+};
+pub use animations::{
+    an2_to_clip_ir, audit_client_an2, build_events_sidecar, d3d9_quat_to_gltf,
+    evaluate_animation_frame, evaluate_clip_motion_sanity, find_skeleton_an2_files,
+    infer_clip_name, load_animations_for_character, lock_root_clip, lock_root_clips,
+    measure_filtered_edge_elongation, mesh_bbox_diagonal, ClientAn2AuditReport, ClipEventsSidecar,
+    ClipMotionSanity,
 };
 pub use character::{
     assemble_skinned_character, audit_client_bon_and_msh, default_test_pose_rotations,
@@ -35,7 +48,9 @@ pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
     resolve_mesh_target, MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
-pub use render::{build_character_contact_sheet, build_mesh_contact_sheet};
+pub use render::{
+    build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,
+};
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
 
 use aika_profile::is_skipped_dir_name;
@@ -110,6 +125,13 @@ pub enum ConvertError {
         path: PathBuf,
         #[source]
         source: MshError,
+    },
+
+    #[error("failed to parse .an2 animation {path}: {source}")]
+    An2 {
+        path: PathBuf,
+        #[source]
+        source: An2Error,
     },
 
     #[error("{0}")]

@@ -1,0 +1,98 @@
+# Skeletal Animation Format (`.an2` & `Ani/An2Chunk.bin`)
+
+This document specifies the binary layout of Aika Online skeletal animation clips (`<client>/Ani/*.an2`, versions 2 and 3) and the consolidated animation cache (`<client>/Ani/An2Chunk.bin`), implemented in `aika-formats::an2`.
+
+Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` in both official clients:
+- `header12-suffix6-sl304`: `3,247 / 3,247` loose `.an2` (`2,669` v2, `578` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `152` active [`122` v2, `30` v3], `3,240` clips, `175,717,972 / 175,717,972` B exact EOF).
+- `header12-suffix11-sl72`: `3,259 / 3,259` loose `.an2` (`2,675` v2, `584` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `151` active [`121` v2, `30` v3], `3,228` clips, `175,182,892 / 175,182,892` B exact EOF).
+
+---
+
+## 1. Loose `.an2` Header (`0x00..0x4C`, 76 bytes = `19 x u32`) `[CONFIRMED]`
+
+| Offset | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `u32` | `version` | `[CONFIRMED]` | `2` (`28 B/key`, no scale) or `3` (`40 B/key`, with scale), checked against `profile.formats.an2.versions`. |
+| `0x04` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Total bone/helper count of the authored rig (may exceed `.bon` count, e.g. `76` vs `68` on `CH01`). |
+| `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default `[HYPOTHESIS]`). |
+| `0x0C` | `u32` | `animated_bone_count` | `[CONFIRMED]` | Number of keyframed bones (`0..animated_bone_count - 1`), matching the owning `.bon` bone count (`68` on `CH01`). |
+| `0x10` | `u32` | `event_count` | `[CONFIRMED]` | Number of active animation events (`0` in most clips; `644` clips in Client A and `674` in Client B have `>= 1`). |
+| `0x14..0x4C` | `[u32; 14]` | `event_words` (`unk_0x14..0x48`) | `[HYPOTHESIS]` | Leading `event_count` words store trigger frame indices (`< num_frames`, e.g. hit/sound frames); trailing non-zero words (e.g. `16`) store event type/flag codes `[UNKNOWN]`. |
+
+Exact file size invariant (`100%` of all `6,506` loose `.an2` files):
+```text
+file_size == 76 + num_frames * animated_bone_count * key_size
+```
+where `key_size = 28` for `version == 2` and `40` for `version == 3`.
+
+---
+
+## 2. Keyframe Array (`0x4C..EOF`) `[CONFIRMED]`
+
+Keyframes are stored in **frame-major** order (`index = frame * animated_bone_count + bone`) and represent **local-to-parent** bone transforms in Direct3D 9 left-handed space:
+
+### Version 2 (`28` bytes / key) `[CONFIRMED]`
+| Offset | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `[f32; 3]` | `translation` | `[CONFIRMED]` | Local `[tx, ty, tz]` relative to parent bone. |
+| `0x0C` | `[f32; 4]` | `rotation_xyzw` | `[CONFIRMED]` | Unit quaternion `[qx, qy, qz, qw]` (`w` last, active rotation). |
+
+### Version 3 (`40` bytes / key) `[CONFIRMED]`
+| Offset | Type | Field | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x00` | `[f32; 3]` | `scale` | `[CONFIRMED]` | Local `[sx, sy, sz]` bone scale. |
+| `0x0C` | `[f32; 3]` | `translation` | `[CONFIRMED]` | Local `[tx, ty, tz]` relative to parent bone. |
+| `0x18` | `[f32; 4]` | `rotation_xyzw` | `[CONFIRMED]` | Unit quaternion `[qx, qy, qz, qw]`. |
+
+### D3D9 LH -> glTF 2.0 RH Conversion `[CONFIRMED]`
+Under the Z-reflection `S = diag(1, 1, -1)`:
+- `translation_gltf = [tx, ty, -tz]`
+- `rotation_gltf = normalize([-qx, -qy, qz, qw])` (with hemisphere sign continuity `dot(q_prev, q_cur) < 0 => negate q_cur` for glTF `LINEAR` interpolation)
+- `scale_gltf = [sx, sy, sz]` (unchanged; omitted for v2 clips)
+
+Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose consistency (`MT14` idle mean dev = `0.000`, `MT05` v3 idle = `0.010`, `CH01..CH06` idle = `0.061..0.171`), and visually across 20 animated characters/mobs in `out/animations/filmstrip_m4.png`.
+
+---
+
+## 3. Consolidated Cache (`Ani/An2Chunk.bin`) `[CONFIRMED]`
+
+`Ani/An2Chunk.bin` packs all active skeleton clips sequentially across `skeleton_capacity` (`260`) slots for fast client loading. Each slot consists of:
+
+| Offset (slot) | Size | Field | Status | Notes |
+| :--- | ---: | :--- | :--- | :--- |
+| `0x0000` | `4` B | `bone_count` | `[CONFIRMED]` | Animated bone count (`0` for empty slots). |
+| `0x0004` | `1,024` B | `frames[256]` | `[CONFIRMED]` | Per-clip frame count (`0` for unused clip slots). |
+| `0x0404` | `21,504` B | `unk_0x0404` | `[UNKNOWN]` | Per-clip event counts, trigger frames, and metadata arrays. |
+| `0x5804` (`22,532`) | `4` B | `trans_bytes` | `[CONFIRMED]` | Byte size of split-stream translations (`bone_count * sum(frames) * 12`). |
+| `0x5808` (`22,536`) | `4` B | `scale_bytes` | `[CONFIRMED]` | Byte size of split-stream scales (`0` for v2 skeletons; equals `trans_bytes` for v3 skeletons). |
+| `0x580C` (`22,540`) | `4` B | `unk_0x580C` | `[UNKNOWN]` | `0` for v2 slots; `0x3F800000` (`1.0f`) observed in v3 slots. |
+| `0x5810` (`22,544`) | `payload` | `keyframe_streams` | `[CONFIRMED]` | `trans_bytes + (trans_bytes / 12) * 16 + scale_bytes` bytes (split-stream translations, quaternions, and optional scales). |
+
+---
+
+## 4. `Ani/AniTable.bin` Resolution Breakdown `[CONFIRMED]`
+
+This resolves the MT observation of ~22,500 unresolved `AniTable.bin` entries:
+
+| Metric | Client A (`header12-suffix6-sl304`) | Client B (`header12-suffix11-sl72`) |
+| :--- | ---: | ---: |
+| Active `AniTable.bin` records | 139,260 | 137,660 |
+| `"0"` placeholder records | 11,050 | 11,050 |
+| Unique non-`"0"` clip names | 25,643 | 25,557 |
+| Resolved to loose `Ani/*.an2` (and packed in `An2Chunk.bin`) | **3,144** | **3,104** |
+| Unresolved synthetic matrix slots (not on disk and not in `An2Chunk.bin`) | **22,499** | **22,453** |
+
+`An2Chunk.bin` (`3,240` clips in Client A, `3,228` in Client B) matches `Ani/ValidIndex.bin` (`3,240` valid clip indices) and is a packed mirror of loose `Ani/*.an2` files. The `22,499` unresolved names in `AniTable.bin` are auto-generated `<SKEL><STANCE><ACTION>` matrix defaults (e.g. weapon stances `02..08` for non-combat props like `BX01`) with no authored animation data.
+
+## 5. Multi-Part `.msh` Inverse Bind Matrices `[CONFIRMED]`
+
+Some multi-part characters have individual `.msh` pieces exported from 3ds Max in slightly different bind poses (for example, `CH03` hair vs. torso differs by ~0.33 m on `bone 7` and `bone 32`, and `MT41` parts differ by ~0.30 m on `bones 34/44/45/46`). Because the game engine skins each `.msh` part using that part's own `inverse_bind_matrices`, `aika-convert` preserves per-part IBMs whenever a part diverges from the unified skeleton (`> 1e-3`): glTF 2.0 emits an additional `skin` referencing the exact same `joints` node array so Blender still imports a single armature while evaluating every part accurately.
+
+## 6. Root Translation & `--lock-root` `[CONFIRMED]`
+
+In 3ds Max Biped exports, `bone 1` (`Bip01`, direct child of `bone 0`) carries root translation:
+- Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y ∈ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y ≈ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
+- Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20–0.62 m` in Z).
+
+Passing `--lock-root` to `aika-convert animation` or `aika-convert character --animations` locks root-bone (`bone 0` / `bone 1`) `X/Y/Z` translation to frame 0 across all frames so clips play in-place without drifting while preserving frame-0 standing height.
+

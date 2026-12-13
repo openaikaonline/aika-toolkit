@@ -528,6 +528,39 @@ pub fn assemble_skinned_character(
             indices.push(tri[1] as u32);
         }
 
+        // Check whether this part's authored IBMs diverge from the unified skeleton's IBMs
+        // (some multi-part characters have parts exported in different 3ds Max bind poses).
+        let mut part_diverges = false;
+        for (local_i, &bid) in part.msh.bone_ids.iter().enumerate() {
+            if let Some(&b_idx) = id_to_bone_idx.get(&bid) {
+                let p_ibm =
+                    d3d9_row_major_to_gltf_col_major(&part.msh.inverse_bind_matrices[local_i]);
+                let base_ibm = &bones[b_idx].inverse_bind_matrix;
+                let max_diff = p_ibm
+                    .iter()
+                    .zip(base_ibm.iter())
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0f32, f32::max);
+                if max_diff > 1e-3 {
+                    part_diverges = true;
+                    break;
+                }
+            }
+        }
+        let inverse_bind_matrices = if part_diverges {
+            let mut part_ibms: Vec<[f32; 16]> =
+                bones.iter().map(|b| b.inverse_bind_matrix).collect();
+            for (local_i, &bid) in part.msh.bone_ids.iter().enumerate() {
+                if let Some(&b_idx) = id_to_bone_idx.get(&bid) {
+                    part_ibms[b_idx] =
+                        d3d9_row_major_to_gltf_col_major(&part.msh.inverse_bind_matrices[local_i]);
+                }
+            }
+            Some(part_ibms)
+        } else {
+            None
+        };
+
         primitives.push(SkinnedPrimitiveIr {
             name: part.name.clone(),
             positions,
@@ -537,6 +570,7 @@ pub fn assemble_skinned_character(
             weights,
             indices,
             material_index: mat_idx,
+            inverse_bind_matrices,
         });
     }
 
@@ -546,6 +580,7 @@ pub fn assemble_skinned_character(
         primitives,
         materials,
         textures,
+        animations: Vec::new(),
     }
 }
 

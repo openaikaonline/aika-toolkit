@@ -80,6 +80,10 @@ pub struct SkinnedPrimitiveIr {
     pub weights: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub material_index: usize,
+    /// Optional per-part inverse bind matrices (one per bone in `SkinnedCharacterIr::bones`),
+    /// populated only when a multi-part `.msh` was authored in a bind pose that diverges
+    /// from the unified skeleton's bind matrices.
+    pub inverse_bind_matrices: Option<Vec<[f32; 16]>>,
 }
 
 /// Assembled skinned character/mob/equipment ready for glTF 2.0 `.glb` export.
@@ -90,6 +94,35 @@ pub struct SkinnedCharacterIr {
     pub primitives: Vec<SkinnedPrimitiveIr>,
     pub materials: Vec<MaterialIr>,
     pub textures: Vec<TextureIr>,
+    pub animations: Vec<AnimationClipIr>,
+}
+
+/// Animation event marker extracted from `.an2` headers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimationEventIr {
+    pub frame: u32,
+    pub time_sec: f32,
+}
+
+/// Per-bone animation track in right-handed glTF local-to-parent space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoneChannelIr {
+    pub bone_index: usize,
+    pub translations: Vec<[f32; 3]>,
+    pub rotations_xyzw: Vec<[f32; 4]>,
+    pub scales: Option<Vec<[f32; 3]>>,
+}
+
+/// Ready-to-export glTF 2.0 animation clip (converted to RH local-to-parent space).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnimationClipIr {
+    pub name: String,
+    pub source_stem: String,
+    pub source_version: u32,
+    pub fps: f32,
+    pub timestamps: Vec<f32>,
+    pub channels: Vec<BoneChannelIr>,
+    pub events: Vec<AnimationEventIr>,
 }
 
 /// Canonical 3D vertex for skinned meshes (`.msh`).

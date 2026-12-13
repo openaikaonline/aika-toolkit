@@ -359,3 +359,56 @@ pub fn build_character_contact_sheet(
 
     write_png_rgba(output, sheet_w as u32, sheet_h as u32, &canvas)
 }
+
+/// Renders an animation filmstrip PNG where each row is a clip showing `N` sampled frames
+/// side-by-side (front view) using shared bounds across all frames in the row.
+pub fn build_animation_filmstrip(
+    rows: &[Vec<StaticMeshIr>],
+    output: &Path,
+    frame_size: usize,
+) -> Result<(), ConvertError> {
+    let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+    let num_rows = rows.len().max(1);
+    let gap = 4usize;
+    let sheet_w = max_cols * frame_size + (max_cols + 1) * gap;
+    let sheet_h = num_rows * frame_size + (num_rows + 1) * gap;
+    let mut canvas = vec![0u8; sheet_w * sheet_h * 4];
+
+    for px in canvas.as_chunks_mut::<4>().0 {
+        *px = [14, 17, 24, 255];
+    }
+
+    for (r_idx, frames) in rows.iter().enumerate() {
+        if frames.is_empty() {
+            continue;
+        }
+        let mut min_all = [f32::INFINITY; 3];
+        let mut max_all = [f32::NEG_INFINITY; 3];
+        for m in frames {
+            let (mn, mx) = mesh_bounds(m);
+            for k in 0..3 {
+                min_all[k] = min_all[k].min(mn[k]);
+                max_all[k] = max_all[k].max(mx[k]);
+            }
+        }
+        let y0 = gap + r_idx * (frame_size + gap);
+        for (c_idx, mesh) in frames.iter().enumerate() {
+            let img = render_view(
+                mesh,
+                ViewAxis::Front,
+                frame_size,
+                frame_size,
+                min_all,
+                max_all,
+            );
+            let x0 = gap + c_idx * (frame_size + gap);
+            for y in 0..frame_size {
+                let src_row = &img[y * frame_size * 4..(y + 1) * frame_size * 4];
+                let dst_off = ((y0 + y) * sheet_w + x0) * 4;
+                canvas[dst_off..dst_off + frame_size * 4].copy_from_slice(src_row);
+            }
+        }
+    }
+
+    write_png_rgba(output, sheet_w as u32, sheet_h as u32, &canvas)
+}

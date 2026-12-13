@@ -1,6 +1,7 @@
 //! Binary asset header probing, magic-byte classification, Shannon entropy analysis,
 //! and format decoders for Aika Online file formats.
 
+pub mod an2;
 pub mod bon;
 pub mod jit;
 pub mod ms3;

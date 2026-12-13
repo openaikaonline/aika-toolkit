@@ -1,13 +1,15 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
-    assemble_skinned_character, audit_client_bon_and_msh, build_character_contact_sheet,
-    build_contact_sheet, build_mesh_contact_sheet, convert_jit_to_png, convert_ms3_batch,
-    convert_texture_dir, default_test_pose_rotations, evaluate_skinned_pose, export_table_json,
-    load_character_from_target, measure_bind_pose_error, measure_edge_stretch_ratio,
-    ms3_to_static_ir, parse_bon, parse_ms3_with_profile, resolve_bon_path, resolve_mesh_target,
-    validate_cross_references, write_skinned_character_glb, ConvertError, TableKind,
-    TextureResolver,
+    assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
+    build_animation_filmstrip, build_character_contact_sheet, build_contact_sheet,
+    build_events_sidecar, build_mesh_contact_sheet, convert_jit_to_png, convert_ms3_batch,
+    convert_texture_dir, default_test_pose_rotations, evaluate_animation_frame,
+    evaluate_clip_motion_sanity, evaluate_skinned_pose, export_table_json,
+    load_animations_for_character, load_character_from_target, lock_root_clips,
+    measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
+    parse_ms3_with_profile, resolve_bon_path, resolve_mesh_target, validate_cross_references,
+    write_skinned_character_glb, ConvertError, TableKind, TextureResolver,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -154,7 +156,7 @@ enum Commands {
 
     /// Assemble a skinned character, mob, NPC, item, or `.msh` part into a single `.glb` with armature.
     Character {
-        /// Skeleton name (`CH01`, `MT01`, `NP01`, `PR01`), `ItemList` ID, or `.msh` path.
+        /// Skeleton name (`CH01`, `MT01`, `PR01`), `ItemList` ID, or `.msh` path.
         target: String,
 
         /// Output `.glb` file or directory (default: `out/characters/`).
@@ -164,6 +166,74 @@ enum Commands {
         /// Also run the ±30° joint-rotation deformation test and print max edge stretch ratio.
         #[arg(long)]
         test_deform: bool,
+
+        /// Embed matching `.an2` animations into the exported `.glb` (and write `.events.json`).
+        #[arg(long)]
+        animations: bool,
+
+        /// Specific clip stem(s) or category filters (e.g. `idle`, `walk`, `CH010101`).
+        #[arg(long)]
+        clip: Vec<String>,
+
+        /// Include all `.an2` clips for this skeleton instead of the default 6-clip core set.
+        #[arg(long)]
+        all_clips: bool,
+
+        /// Lock root-bone translation to frame 0 so clips play in-place without drifting.
+        #[arg(long)]
+        lock_root: bool,
+    },
+
+    /// Export a skinned character/skeleton `.glb` with `.an2` animations and event sidecar.
+    Animation {
+        /// Skeleton/character name (`CH01`, `MT01`, `PR01`, etc.).
+        target: String,
+
+        /// Filter to specific clip stem(s) or category names (e.g. `idle`, `walk`, `attack`).
+        #[arg(long)]
+        clip: Vec<String>,
+
+        /// Include all `.an2` clips for this skeleton (default: up to 6 core clips).
+        #[arg(long)]
+        all: bool,
+
+        /// Lock root-bone translation to frame 0 so clips play in-place without drifting.
+        #[arg(long)]
+        lock_root: bool,
+
+        /// Output `.glb` file or directory (default: `out/animations/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+
+    /// Audit 100% of `.an2` files, `Ani/An2Chunk.bin`, and `Ani/AniTable.bin` in the client.
+    An2Audit {
+        /// Write full JSON audit report to this path.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
+    },
+
+    /// Render an animation filmstrip PNG and run rest-pose + motion-sanity checks across characters.
+    AnimationFilmstrip {
+        /// List of character/skeleton names (`CH01`, `MT01`, ...).
+        #[arg(required = true)]
+        inputs: Vec<String>,
+
+        /// Output PNG path (default: `out/animations/filmstrip_m4.png`).
+        #[arg(short, long, default_value = "out/animations/filmstrip_m4.png")]
+        out: PathBuf,
+
+        /// Number of evenly sampled frames per clip row.
+        #[arg(long, default_value_t = 6)]
+        frames: usize,
+
+        /// Square size in pixels per frame tile.
+        #[arg(long, default_value_t = 128)]
+        frame_size: usize,
+
+        /// Write per-clip motion sanity metrics to JSON.
+        #[arg(long)]
+        report_json: Option<PathBuf>,
     },
 
     /// Audit 100% of `.bon` and `.msh` files in the configured client (structural + bind-pose identity).
@@ -744,6 +814,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             target,
             out,
             test_deform,
+            animations,
+            clip,
+            all_clips,
+            lock_root,
         } => {
             let resolved = resolve_client(
                 cli.client_dir.as_deref(),
@@ -758,7 +832,26 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let resolver = TextureResolver::from_client_dir(&resolved.path);
             let (name, bon, parts) =
                 load_character_from_target(&target, &resolved.path, &profile, &resolver)?;
-            let ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+            let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+            if animations {
+                let prefix = if name.len() >= 4 { &name[..4] } else { &name };
+                let filter = if clip.is_empty() {
+                    None
+                } else {
+                    Some(clip.as_slice())
+                };
+                ch.animations = load_animations_for_character(
+                    &resolved.path,
+                    prefix,
+                    &profile,
+                    ch.bones.len(),
+                    filter,
+                    all_clips,
+                )?;
+                if lock_root {
+                    lock_root_clips(&mut ch.animations, &ch.bones);
+                }
+            }
             let (bind_max_err, bind_mean_err) = measure_bind_pose_error(&ch);
 
             let out_path = match out {
@@ -774,6 +867,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 source,
             })?;
             write_raw(&out_path, &glb)?;
+            if !ch.animations.is_empty() {
+                let sidecar = build_events_sidecar(&ch.animations);
+                let ev_path = out_path.with_extension("events.json");
+                write_json(&ev_path, &sidecar)?;
+            }
 
             let total_verts: usize = ch.primitives.iter().map(|p| p.positions.len()).sum();
             let total_tris: usize = ch.primitives.iter().map(|p| p.indices.len() / 3).sum();
@@ -784,12 +882,13 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .collect();
 
             println!(
-                "Exported character {} -> {} ({} B, {} bones, {} parts, {} verts, {} tris, bind_err max={:.5} mean={:.5})",
+                "Exported character {} -> {} ({} B, {} bones, {} parts, {} clips, {} verts, {} tris, bind_err max={:.5} mean={:.5})",
                 name,
                 out_path.display(),
                 glb.len(),
                 ch.bones.len(),
                 ch.primitives.len(),
+                ch.animations.len(),
                 total_verts,
                 total_tris,
                 bind_max_err,
@@ -908,6 +1007,217 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 pairs.len(),
                 out.display()
             );
+            Ok(())
+        }
+        Commands::Animation {
+            target,
+            clip,
+            all,
+            lock_root,
+            out,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let resolver = TextureResolver::from_client_dir(&resolved.path);
+            let (name, bon, parts) =
+                load_character_from_target(&target, &resolved.path, &profile, &resolver)?;
+            let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+            let prefix = if name.len() >= 4 { &name[..4] } else { &name };
+            let filter = if clip.is_empty() {
+                None
+            } else {
+                Some(clip.as_slice())
+            };
+            ch.animations = load_animations_for_character(
+                &resolved.path,
+                prefix,
+                &profile,
+                ch.bones.len(),
+                filter,
+                all,
+            )?;
+            if lock_root {
+                lock_root_clips(&mut ch.animations, &ch.bones);
+            }
+
+            let out_path = match out {
+                Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
+                Some(dir) => dir.join(format!("{name}.glb")),
+                None => PathBuf::from("out")
+                    .join("animations")
+                    .join(format!("{name}.glb")),
+            };
+
+            let glb = write_skinned_character_glb(&ch).map_err(|source| ConvertError::Glb {
+                path: out_path.clone(),
+                source,
+            })?;
+            write_raw(&out_path, &glb)?;
+
+            let sidecar = build_events_sidecar(&ch.animations);
+            let ev_path = out_path.with_extension("events.json");
+            write_json(&ev_path, &sidecar)?;
+
+            println!(
+                "Exported animated {} -> {} ({} B, {} bones, {} parts, {} clips, events -> {})",
+                name,
+                out_path.display(),
+                glb.len(),
+                ch.bones.len(),
+                ch.primitives.len(),
+                ch.animations.len(),
+                ev_path.display()
+            );
+            Ok(())
+        }
+        Commands::An2Audit { report_json } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let rep = audit_client_an2(&resolved.path, &profile);
+            println!("AN2 audit (profile {} [{}]):", profile.id, profile.status);
+            println!(
+                "  loose .an2: total={} ok={} failed={} with_events={} norm_quats={}",
+                rep.loose_total,
+                rep.loose_ok,
+                rep.loose_failed,
+                rep.loose_with_events,
+                rep.loose_normalized_quats
+            );
+            for (v, c) in &rep.loose_by_version {
+                println!("    v{v}: {c}");
+            }
+            if let Some(ref cs) = rep.chunk_summary {
+                println!(
+                    "  An2Chunk.bin: slots={} active={} (v2={}, v3={}) clips={} frames={} bytes={}",
+                    cs.total_slots,
+                    cs.active_skeletons,
+                    cs.v2_skeletons,
+                    cs.v3_skeletons,
+                    cs.total_clips,
+                    cs.total_frames,
+                    cs.bytes_consumed
+                );
+            } else if let Some(ref e) = rep.chunk_error {
+                println!("  An2Chunk.bin ERROR: {e}");
+            }
+            println!(
+                "  AniTable.bin: total={} zero_placeholders={} unique_non_zero={} resolved_loose={} unresolved_matrix={}",
+                rep.anitable_total_records,
+                rep.anitable_zero_placeholders,
+                rep.anitable_unique_non_zero,
+                rep.anitable_resolved_loose,
+                rep.anitable_unresolved_matrix_slots
+            );
+            if let Some(rpath) = report_json {
+                write_json(&rpath, &rep)?;
+                println!("  report written to {}", rpath.display());
+            }
+            if rep.loose_failed > 0 || rep.chunk_error.is_some() {
+                return Err(ConvertError::InvalidArgument(
+                    "an2 audit reported failures".into(),
+                ));
+            }
+            Ok(())
+        }
+        Commands::AnimationFilmstrip {
+            inputs,
+            out,
+            frames,
+            frame_size,
+            report_json,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let resolver = TextureResolver::from_client_dir(&resolved.path);
+            let mut rows = Vec::new();
+            let mut sanity_list = Vec::new();
+
+            for item in &inputs {
+                let (name, bon, parts) =
+                    load_character_from_target(item, &resolved.path, &profile, &resolver)?;
+                if parts.is_empty() {
+                    continue;
+                }
+                let ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+                let prefix = if name.len() >= 4 { &name[..4] } else { &name };
+                let clips = load_animations_for_character(
+                    &resolved.path,
+                    prefix,
+                    &profile,
+                    ch.bones.len(),
+                    None,
+                    false,
+                )?;
+                // Evaluate motion sanity on up to 3 core clips (idle/walk/attack) per character.
+                for clip in clips.iter().take(3) {
+                    let s = evaluate_clip_motion_sanity(&ch, clip);
+                    println!(
+                        "  {:<8} {:<26} f={:>3} rest_mean={:.3} stretch={:.2} root_disp={:.2} jump={:.2}",
+                        s.character,
+                        s.clip_name,
+                        s.frames,
+                        s.rest_pose_mean_dev,
+                        s.max_stretch_ratio,
+                        s.max_root_displacement,
+                        s.max_frame_jump
+                    );
+                    sanity_list.push(s);
+                }
+                // Pick the most dynamic clip (prefer walk/run/attack, else first) for the filmstrip row.
+                if let Some(clip) = clips
+                    .iter()
+                    .find(|c| c.name.starts_with("walk") || c.name.starts_with("attack"))
+                    .or_else(|| clips.first())
+                {
+                    let n = clip.timestamps.len().max(1);
+                    let mut row_frames = Vec::with_capacity(frames);
+                    for k in 0..frames {
+                        let fi = if frames <= 1 {
+                            0
+                        } else {
+                            (k * (n - 1)) / (frames - 1)
+                        };
+                        row_frames.push(evaluate_animation_frame(&ch, clip, fi));
+                    }
+                    rows.push(row_frames);
+                }
+            }
+
+            build_animation_filmstrip(&rows, &out, frame_size)?;
+            println!(
+                "Wrote animation filmstrip ({} rows x {} frames) -> {}",
+                rows.len(),
+                frames,
+                out.display()
+            );
+            if let Some(rpath) = report_json {
+                write_json(&rpath, &sanity_list)?;
+                println!("  motion sanity report written to {}", rpath.display());
+            }
             Ok(())
         }
     }

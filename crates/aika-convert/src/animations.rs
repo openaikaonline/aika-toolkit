@@ -1,0 +1,683 @@
+//! Animation (`.an2` v2 & v3, `Ani/An2Chunk.bin`, `Ani/AniTable.bin`) conversion,
+//! LBS frame evaluation, rest-pose & motion-sanity checks, and full-client audit (`M4`).
+//!
+//! Coordinate & Rotation Convention (`[CONFIRMED]`):
+//! - `.an2` stores local-to-parent bone keyframes in D3D9 LH space:
+//!   - v2: `translation[3]`, `rotation_xyzw[4]`
+//!   - v3: `scale[3]`, `translation[3]`, `rotation_xyzw[4]`
+//! - Converting to glTF 2.0 RH (`S = diag(1, 1, -1)`):
+//!   - `translation_gltf = [tx, ty, -tz]`
+//!   - `rotation_gltf = normalize([-qx, -qy, qz, qw])` (with hemisphere sign continuity)
+//!   - `scale_gltf = [sx, sy, sz]` (unchanged)
+
+use crate::character::{
+    compose_trs, mat4_mul, mat4_transform_point, mat4_transform_vec, measure_edge_stretch_ratio,
+    MAT4_IDENTITY,
+};
+use crate::ConvertError;
+use aika_formats::an2::{
+    parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2File, AN2_DEFAULT_FPS,
+};
+use aika_formats::table::parse_ani_table;
+use aika_ir::{
+    AnimationClipIr, AnimationEventIr, BoneChannelIr, MeshPrimitiveIr, SkinnedCharacterIr,
+    StaticMeshIr,
+};
+use aika_profile::VersionProfile;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Converts a D3D9 LH quaternion `[qx, qy, qz, qw]` into glTF RH `[-qx, -qy, qz, qw]`.
+pub fn d3d9_quat_to_gltf(q: [f32; 4]) -> [f32; 4] {
+    let mut r = [-q[0], -q[1], q[2], q[3]];
+    let len = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]).sqrt();
+    if len > 1e-6 {
+        for c in &mut r {
+            *c /= len;
+        }
+        r
+    } else {
+        [0.0, 0.0, 0.0, 1.0]
+    }
+}
+
+/// Maps standard `<SKEL4><STANCE2><ACTION2>` stems to human-readable glTF clip names.
+pub fn infer_clip_name(stem: &str) -> String {
+    let upper = stem.to_ascii_uppercase();
+    if upper.len() >= 8 {
+        let stance = &upper[4..6];
+        let action = &upper[6..8];
+        let label = match action {
+            "01" => Some("idle"),
+            "02" => Some("idle_alt"),
+            "03" => Some("walk"),
+            "04" => Some("run"),
+            "05" => Some("combat_idle"),
+            "06" => Some("attack_1"),
+            "07" => Some("attack_2"),
+            "08" => Some("attack_3"),
+            "09" => Some("hit"),
+            "10" => Some("death"),
+            "11" => Some("skill_1"),
+            "12" => Some("skill_2"),
+            _ => None,
+        };
+        if let Some(cat) = label {
+            return format!("{cat}_{stance}_{upper}");
+        }
+    }
+    upper
+}
+
+/// Converts a parsed [`An2File`] into a right-handed glTF [`AnimationClipIr`].
+pub fn an2_to_clip_ir(
+    an2: &An2File,
+    clip_name: &str,
+    source_stem: &str,
+    skeleton_bone_limit: usize,
+) -> AnimationClipIr {
+    let nframes = an2.header.num_frames as usize;
+    let anim_bones = (an2.header.animated_bone_count as usize).min(skeleton_bone_limit);
+    let has_scale = an2.header.version == 3;
+    let fps = AN2_DEFAULT_FPS;
+
+    let timestamps: Vec<f32> = (0..nframes).map(|f| f as f32 / fps).collect();
+    let mut channels = Vec::with_capacity(anim_bones);
+
+    for b in 0..anim_bones {
+        let mut translations = Vec::with_capacity(nframes);
+        let mut rotations_xyzw = Vec::with_capacity(nframes);
+        let mut scales = has_scale.then(|| Vec::with_capacity(nframes));
+        let mut prev_q: Option<[f32; 4]> = None;
+
+        for f in 0..nframes {
+            if let Some(k) = an2.key(f, b) {
+                translations.push([k.translation[0], k.translation[1], -k.translation[2]]);
+                let mut q = d3d9_quat_to_gltf(k.rotation_xyzw);
+                // Enforce quaternion hemisphere continuity for smooth glTF LINEAR interpolation.
+                if let Some(pq) = prev_q {
+                    let dot = pq[0] * q[0] + pq[1] * q[1] + pq[2] * q[2] + pq[3] * q[3];
+                    if dot < 0.0 {
+                        q = [-q[0], -q[1], -q[2], -q[3]];
+                    }
+                }
+                prev_q = Some(q);
+                rotations_xyzw.push(q);
+                if let Some(ref mut sc) = scales {
+                    sc.push(k.scale);
+                }
+            }
+        }
+
+        channels.push(BoneChannelIr {
+            bone_index: b,
+            translations,
+            rotations_xyzw,
+            scales,
+        });
+    }
+
+    let events = an2
+        .event_frames()
+        .into_iter()
+        .map(|frame| AnimationEventIr {
+            frame,
+            time_sec: frame as f32 / fps,
+        })
+        .collect();
+
+    AnimationClipIr {
+        name: clip_name.to_string(),
+        source_stem: source_stem.to_string(),
+        source_version: an2.header.version,
+        fps,
+        timestamps,
+        channels,
+        events,
+    }
+}
+
+/// Finds loose `.an2` clips belonging to `skel_prefix` (e.g. `CH01`, `MT01`) in `<client>/Ani/`.
+pub fn find_skeleton_an2_files(
+    client_dir: &Path,
+    skel_prefix: &str,
+    clip_filter: Option<&[String]>,
+    include_all: bool,
+) -> Result<Vec<PathBuf>, ConvertError> {
+    let ani_dir = client_dir.join("Ani");
+    let prefix_up = skel_prefix.to_ascii_uppercase();
+    let mut paths: Vec<PathBuf> = fs::read_dir(&ani_dir)
+        .map_err(|source| ConvertError::Io {
+            path: ani_dir.clone(),
+            source,
+        })?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("an2"))
+                && p.file_stem().is_some_and(|s| {
+                    s.to_string_lossy()
+                        .to_ascii_uppercase()
+                        .starts_with(&prefix_up)
+                })
+        })
+        .collect();
+    paths.sort();
+
+    if let Some(filters) = clip_filter {
+        if !filters.is_empty() {
+            let wanted: Vec<String> = filters.iter().map(|s| s.to_ascii_uppercase()).collect();
+            paths.retain(|p| {
+                let stem = p
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_ascii_uppercase())
+                    .unwrap_or_default();
+                let named = infer_clip_name(&stem).to_ascii_uppercase();
+                wanted
+                    .iter()
+                    .any(|w| stem == *w || stem.contains(w) || named.contains(w))
+            });
+            return Ok(paths);
+        }
+    }
+
+    if !include_all && paths.len() > 6 {
+        // Default compact set: pick up to 6 key clips (idle, walk, run, attack_1, hit, death)
+        // or the first 6 clips if standard action codes are not present.
+        let priority_suffixes = ["0101", "0103", "0104", "0106", "0109", "0110"];
+        let mut chosen = Vec::new();
+        for suf in priority_suffixes {
+            if let Some(p) = paths.iter().find(|p| {
+                p.file_stem()
+                    .is_some_and(|s| s.to_string_lossy().to_ascii_uppercase().ends_with(suf))
+            }) {
+                chosen.push(p.clone());
+            }
+        }
+        if chosen.is_empty() {
+            paths.truncate(6);
+            return Ok(paths);
+        }
+        return Ok(chosen);
+    }
+
+    Ok(paths)
+}
+
+/// Loads and converts `.an2` clips for a character into [`AnimationClipIr`]s.
+pub fn load_animations_for_character(
+    client_dir: &Path,
+    skel_prefix: &str,
+    profile: &VersionProfile,
+    bone_count: usize,
+    clip_filter: Option<&[String]>,
+    include_all: bool,
+) -> Result<Vec<AnimationClipIr>, ConvertError> {
+    let paths = find_skeleton_an2_files(client_dir, skel_prefix, clip_filter, include_all)?;
+    let mut clips = Vec::with_capacity(paths.len());
+    for p in paths {
+        let raw = fs::read(&p).map_err(|source| ConvertError::Io {
+            path: p.clone(),
+            source,
+        })?;
+        let an2 = parse_an2_with_profile(&raw, profile).map_err(|source| ConvertError::An2 {
+            path: p.clone(),
+            source,
+        })?;
+        let stem = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "clip".into());
+        let name = infer_clip_name(&stem);
+        clips.push(an2_to_clip_ir(&an2, &name, &stem, bone_count));
+    }
+    Ok(clips)
+}
+
+fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if len > 1e-8 {
+        [v[0] / len, v[1] / len, v[2] / len]
+    } else {
+        [0.0, 1.0, 0.0]
+    }
+}
+
+fn topo_order(ch: &SkinnedCharacterIr) -> Vec<usize> {
+    let n = ch.bones.len();
+    let mut visited = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    fn visit(i: usize, ch: &SkinnedCharacterIr, visited: &mut [bool], order: &mut Vec<usize>) {
+        if visited[i] {
+            return;
+        }
+        if let Some(p) = ch.bones[i].parent_index {
+            if !visited[p] {
+                visit(p, ch, visited, order);
+            }
+        }
+        visited[i] = true;
+        order.push(i);
+    }
+    for i in 0..n {
+        visit(i, ch, &mut visited, &mut order);
+    }
+    order
+}
+
+/// Evaluates `ch` at a specific `frame` of `clip` using linear blend skinning (LBS).
+pub fn evaluate_animation_frame(
+    ch: &SkinnedCharacterIr,
+    clip: &AnimationClipIr,
+    frame: usize,
+) -> StaticMeshIr {
+    let n = ch.bones.len();
+    let order = topo_order(ch);
+    let f = frame.min(clip.timestamps.len().saturating_sub(1));
+
+    let mut ch_by_bone: Vec<Option<&BoneChannelIr>> = vec![None; n];
+    for c in &clip.channels {
+        if c.bone_index < n {
+            ch_by_bone[c.bone_index] = Some(c);
+        }
+    }
+
+    let mut globals = vec![MAT4_IDENTITY; n];
+    for &i in &order {
+        let b = &ch.bones[i];
+        let (t, r, s) = if let Some(track) = ch_by_bone[i] {
+            let tr = track
+                .translations
+                .get(f)
+                .copied()
+                .unwrap_or(b.local_translation);
+            let rot = track
+                .rotations_xyzw
+                .get(f)
+                .copied()
+                .unwrap_or(b.local_rotation_xyzw);
+            let sc = track
+                .scales
+                .as_ref()
+                .and_then(|v| v.get(f).copied())
+                .unwrap_or(b.local_scale);
+            (tr, rot, sc)
+        } else {
+            (b.local_translation, b.local_rotation_xyzw, b.local_scale)
+        };
+        let local = compose_trs(t, r, s);
+        globals[i] = if let Some(p) = b.parent_index {
+            mat4_mul(&globals[p], &local)
+        } else {
+            local
+        };
+    }
+
+    let base_skin_mats: Vec<[f32; 16]> = (0..n)
+        .map(|i| mat4_mul(&globals[i], &ch.bones[i].inverse_bind_matrix))
+        .collect();
+
+    let mut primitives = Vec::with_capacity(ch.primitives.len());
+    for prim in &ch.primitives {
+        let part_skin_mats: Option<Vec<[f32; 16]>> = prim
+            .inverse_bind_matrices
+            .as_ref()
+            .map(|ibms| (0..n).map(|i| mat4_mul(&globals[i], &ibms[i])).collect());
+        let skin_mats = part_skin_mats.as_deref().unwrap_or(&base_skin_mats);
+        let vcount = prim.positions.len();
+        let mut positions = Vec::with_capacity(vcount);
+        let mut normals = Vec::with_capacity(vcount);
+        for i in 0..vcount {
+            let p = prim.positions[i];
+            let nrm = prim.normals[i];
+            let j = prim.joints[i];
+            let w = prim.weights[i];
+            let mut op = [0.0f32; 3];
+            let mut on = [0.0f32; 3];
+            for k in 0..4 {
+                if w[k] > 0.0 {
+                    let sm = &skin_mats[j[k] as usize];
+                    let tp = mat4_transform_point(sm, p);
+                    let tn = mat4_transform_vec(sm, nrm);
+                    for c in 0..3 {
+                        op[c] += w[k] * tp[c];
+                        on[c] += w[k] * tn[c];
+                    }
+                }
+            }
+            positions.push(op);
+            normals.push(normalize3(on));
+        }
+        primitives.push(MeshPrimitiveIr {
+            positions,
+            normals,
+            uvs: prim.uvs.clone(),
+            uvs1: None,
+            colors_rgba8: None,
+            indices: prim.indices.clone(),
+            material_index: prim.material_index,
+        });
+    }
+
+    StaticMeshIr {
+        name: format!("{}_{}_f{}", ch.name, clip.name, f),
+        primitives,
+        materials: ch.materials.clone(),
+        textures: ch.textures.clone(),
+    }
+}
+
+/// Locks root-bone translation (`X`/`Y`/`Z`) to frame 0 across all frames so clips play
+/// in-place while preserving frame-0 standing height.
+///
+/// Targets root bones (`parent_index == None`) and direct children of bone 0 (`Bip01` root).
+pub fn lock_root_clip(clip: &mut AnimationClipIr, bones: &[aika_ir::BoneIr]) {
+    for ch in &mut clip.channels {
+        let is_root = bones
+            .get(ch.bone_index)
+            .is_some_and(|b| b.parent_index.is_none() || b.parent_index == Some(0));
+        if is_root {
+            if let Some(&t0) = ch.translations.first() {
+                ch.translations.fill(t0);
+            }
+        }
+    }
+}
+
+/// Applies [`lock_root_clip`] to every clip in `clips`.
+pub fn lock_root_clips(clips: &mut [AnimationClipIr], bones: &[aika_ir::BoneIr]) {
+    for clip in clips {
+        lock_root_clip(clip, bones);
+    }
+}
+
+/// Computes the mesh bounding-box diagonal length.
+pub fn mesh_bbox_diagonal(mesh: &StaticMeshIr) -> f32 {
+    let mut min_p = [f32::INFINITY; 3];
+    let mut max_p = [f32::NEG_INFINITY; 3];
+    let mut any = false;
+    for prim in &mesh.primitives {
+        for p in &prim.positions {
+            any = true;
+            for c in 0..3 {
+                min_p[c] = min_p[c].min(p[c]);
+                max_p[c] = max_p[c].max(p[c]);
+            }
+        }
+    }
+    if !any {
+        return 0.0;
+    }
+    ((max_p[0] - min_p[0]).powi(2) + (max_p[1] - min_p[1]).powi(2) + (max_p[2] - min_p[2]).powi(2))
+        .sqrt()
+}
+
+/// Measures max edge elongation (`l1 / l0`) ignoring edges shorter than `min_rest_len`.
+pub fn measure_filtered_edge_elongation(
+    rest: &StaticMeshIr,
+    posed: &StaticMeshIr,
+    min_rest_len: f32,
+) -> f32 {
+    let mut max_ratio = 1.0f32;
+    let edge_len = |a: [f32; 3], b: [f32; 3]| -> f32 {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    for (rp, pp) in rest.primitives.iter().zip(posed.primitives.iter()) {
+        for tri in rp.indices.as_chunks::<3>().0 {
+            let [i0, i1, i2] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+            for (a, b) in [(i0, i1), (i1, i2), (i2, i0)] {
+                let l0 = edge_len(rp.positions[a], rp.positions[b]);
+                if l0 < min_rest_len {
+                    continue;
+                }
+                let l1 = edge_len(pp.positions[a], pp.positions[b]);
+                let ratio = l1 / l0;
+                if ratio > max_ratio {
+                    max_ratio = ratio;
+                }
+            }
+        }
+    }
+    max_ratio
+}
+
+/// Motion sanity summary for one animated clip.
+#[derive(Debug, Clone, Serialize)]
+pub struct ClipMotionSanity {
+    pub character: String,
+    pub clip_name: String,
+    pub frames: usize,
+    pub rest_pose_mean_dev: f32,
+    pub rest_pose_max_dev: f32,
+    pub max_stretch_ratio: f32,
+    pub max_stretch_filtered: f32,
+    pub max_root_displacement: f32,
+    pub max_frame_jump: f32,
+}
+
+/// Evaluates rest-pose consistency (frame 0 vs bind pose) and per-frame motion sanity.
+pub fn evaluate_clip_motion_sanity(
+    ch: &SkinnedCharacterIr,
+    clip: &AnimationClipIr,
+) -> ClipMotionSanity {
+    let rest = crate::character::evaluate_skinned_pose(ch, &[]);
+    let min_edge_len = (0.01 * mesh_bbox_diagonal(&rest)).max(1e-4);
+    let nframes = clip.timestamps.len();
+    let f0 = evaluate_animation_frame(ch, clip, 0);
+
+    // Frame 0 deviation vs bind pose
+    let mut max_dev = 0.0f32;
+    let mut sum_dev = 0.0f64;
+    let mut nverts = 0usize;
+    for (rp, fp) in rest.primitives.iter().zip(f0.primitives.iter()) {
+        for (a, b) in rp.positions.iter().zip(fp.positions.iter()) {
+            let d = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+            if d > max_dev {
+                max_dev = d;
+            }
+            sum_dev += d as f64;
+            nverts += 1;
+        }
+    }
+    let mean_dev = if nverts > 0 {
+        (sum_dev / nverts as f64) as f32
+    } else {
+        0.0
+    };
+
+    // Root displacement across frames (bone 0 or bone 1)
+    let root_ch = clip
+        .channels
+        .iter()
+        .find(|c| c.bone_index == 1)
+        .or_else(|| clip.channels.first());
+    let mut max_root_disp = 0.0f32;
+    if let Some(rc) = root_ch {
+        if let Some(&t0) = rc.translations.first() {
+            for &t in &rc.translations {
+                let d = ((t[0] - t0[0]).powi(2) + (t[1] - t0[1]).powi(2) + (t[2] - t0[2]).powi(2))
+                    .sqrt();
+                if d > max_root_disp {
+                    max_root_disp = d;
+                }
+            }
+        }
+    }
+
+    // Per-frame stretch ratio & frame-to-frame discontinuity
+    let mut max_stretch = 1.0f32;
+    let mut max_stretch_filtered = measure_filtered_edge_elongation(&rest, &f0, min_edge_len);
+    let mut max_jump = 0.0f32;
+    let step = (nframes / 12).max(1);
+    let mut prev_mesh = f0;
+    let mut f = step;
+    while f < nframes {
+        let cur = evaluate_animation_frame(ch, clip, f);
+        let st = measure_edge_stretch_ratio(&rest, &cur);
+        if st > max_stretch {
+            max_stretch = st;
+        }
+        let st_flt = measure_filtered_edge_elongation(&rest, &cur, min_edge_len);
+        if st_flt > max_stretch_filtered {
+            max_stretch_filtered = st_flt;
+        }
+        for (pp, cp) in prev_mesh.primitives.iter().zip(cur.primitives.iter()) {
+            for (a, b) in pp.positions.iter().zip(cp.positions.iter()) {
+                let d =
+                    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+                if d > max_jump {
+                    max_jump = d;
+                }
+            }
+        }
+        prev_mesh = cur;
+        f += step;
+    }
+
+    ClipMotionSanity {
+        character: ch.name.clone(),
+        clip_name: clip.name.clone(),
+        frames: nframes,
+        rest_pose_mean_dev: mean_dev,
+        rest_pose_max_dev: max_dev,
+        max_stretch_ratio: max_stretch,
+        max_stretch_filtered,
+        max_root_displacement: max_root_disp,
+        max_frame_jump: max_jump,
+    }
+}
+
+/// Full-client structural audit of `.an2`, `An2Chunk.bin`, and `AniTable.bin`.
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct ClientAn2AuditReport {
+    pub loose_total: usize,
+    pub loose_ok: usize,
+    pub loose_failed: usize,
+    pub loose_by_version: BTreeMap<u32, usize>,
+    pub loose_with_events: usize,
+    pub loose_normalized_quats: usize,
+    pub chunk_summary: Option<An2ChunkSummary>,
+    pub chunk_error: Option<String>,
+    pub anitable_total_records: usize,
+    pub anitable_zero_placeholders: usize,
+    pub anitable_unique_non_zero: usize,
+    pub anitable_resolved_loose: usize,
+    pub anitable_unresolved_matrix_slots: usize,
+    pub failures: Vec<String>,
+}
+
+/// Audits 100% of `.an2` files, `Ani/An2Chunk.bin`, and `Ani/AniTable.bin` in `client_dir`.
+pub fn audit_client_an2(client_dir: &Path, profile: &VersionProfile) -> ClientAn2AuditReport {
+    let mut rep = ClientAn2AuditReport::default();
+    let ani_dir = client_dir.join("Ani");
+    let mut loose_stems = HashSet::new();
+
+    if let Ok(entries) = fs::read_dir(&ani_dir) {
+        let mut files: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension()
+                    .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("an2"))
+            })
+            .collect();
+        files.sort();
+
+        for p in files {
+            rep.loose_total += 1;
+            if let Some(st) = p.file_stem() {
+                loose_stems.insert(st.to_string_lossy().to_ascii_uppercase());
+            }
+            match fs::read(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|raw| parse_an2_with_profile(&raw, profile).map_err(|e| e.to_string()))
+            {
+                Ok(an2) => {
+                    rep.loose_ok += 1;
+                    *rep.loose_by_version.entry(an2.header.version).or_insert(0) += 1;
+                    if an2.header.event_count > 0 {
+                        rep.loose_with_events += 1;
+                    }
+                    rep.loose_normalized_quats += an2.normalized_quat_count;
+                }
+                Err(e) => {
+                    rep.loose_failed += 1;
+                    rep.failures.push(format!("{}: {e}", p.display()));
+                }
+            }
+        }
+    }
+
+    let chunk_path = ani_dir.join("An2Chunk.bin");
+    if chunk_path.is_file() {
+        match fs::read(&chunk_path)
+            .map_err(|e| e.to_string())
+            .and_then(|raw| parse_an2_chunk_summary(&raw).map_err(|e| e.to_string()))
+        {
+            Ok(sum) => rep.chunk_summary = Some(sum),
+            Err(e) => rep.chunk_error = Some(e),
+        }
+    }
+
+    let tab_path = ani_dir.join("AniTable.bin");
+    if let Ok(raw) = fs::read(&tab_path) {
+        if let Ok(tab) = parse_ani_table(&raw, profile) {
+            rep.anitable_total_records = tab.records.len();
+            let mut uniq = HashSet::new();
+            for r in &tab.records {
+                if r.an2_name == "0" {
+                    rep.anitable_zero_placeholders += 1;
+                } else {
+                    uniq.insert(r.an2_name.to_ascii_uppercase());
+                }
+            }
+            rep.anitable_unique_non_zero = uniq.len();
+            rep.anitable_resolved_loose = uniq.iter().filter(|u| loose_stems.contains(*u)).count();
+            rep.anitable_unresolved_matrix_slots =
+                rep.anitable_unique_non_zero - rep.anitable_resolved_loose;
+        }
+    }
+
+    rep
+}
+
+/// JSON sidecar format for animation events.
+#[derive(Debug, Clone, Serialize)]
+pub struct ClipEventsSidecar {
+    pub clip_name: String,
+    pub source_stem: String,
+    pub source_version: u32,
+    pub fps: f32,
+    pub num_frames: usize,
+    pub events: Vec<SidecarEvent>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SidecarEvent {
+    pub frame: u32,
+    pub time_sec: f32,
+}
+
+pub fn build_events_sidecar(clips: &[AnimationClipIr]) -> Vec<ClipEventsSidecar> {
+    clips
+        .iter()
+        .map(|c| ClipEventsSidecar {
+            clip_name: c.name.clone(),
+            source_stem: c.source_stem.clone(),
+            source_version: c.source_version,
+            fps: c.fps,
+            num_frames: c.timestamps.len(),
+            events: c
+                .events
+                .iter()
+                .map(|e| SidecarEvent {
+                    frame: e.frame,
+                    time_sec: e.time_sec,
+                })
+                .collect(),
+        })
+        .collect()
+}

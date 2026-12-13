@@ -14,6 +14,8 @@ All four conventions below (`+Y` up, `(x, y, -z)` handedness conversion with `(i
 | **Handedness** | Left-handed (`+X` right, `+Y` up, `+Z` forward) | Right-handed (`+X` right, `+Y` up, `+Z` toward viewer) | `(x, y, z) -> (x, y, -z)` and `(nx, ny, nz) -> (nx, ny, -nz)` | `[CONFIRMED]` |
 | **Triangle Winding** | `((p1 - p0) x (p2 - p0)) . n > 0` | CCW front-facing (`((p'2 - p'0) x (p'1 - p'0)) . n' > 0`) | `(i0, i1, i2) -> (i0, i2, i1)` | `[CONFIRMED]` |
 | **UV Origin** | Top-left `(0, 0)`, `+V` downward | Top-left `(0, 0)`, `+V` downward (glTF 2.0 §3.7.2.1) | `(u, v) -> (u, v)` (**no V-flip**) | `[CONFIRMED]` |
+| **Bone Matrices (`.msh`)** | Row-major D3D9 IBM (`v_bone = v_mesh * IBM_d3d`) | Column-major glTF IBM (`v_bone = IBM_gltf * v_mesh`) | `IBM_gltf = S * IBM_d3d^T * S` (negate indices `{2,6,8,9,11,14}`) | `[CONFIRMED]` |
+| **Animation Keys (`.an2`)** | Local-to-parent D3D9 LH (`t`, `q_xyzw`, optional `s`) | Local-to-parent glTF RH (`30` FPS, `LINEAR`) | `t' = [tx, ty, -tz]`, `q' = normalize([-qx, -qy, qz, qw])`, `s' = s` | `[CONFIRMED]` |
 
 For `.MS3` variants without stored normals (`pos_uv`, `pos_uv_lightmap`, `pos_color_uv`, `pos_color_uv_lightmap`), smooth area-weighted vertex normals are computed directly in right-handed glTF space from the flipped triangles `(i0, i2, i1)`.
 

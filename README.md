@@ -72,7 +72,14 @@ cargo run --release --bin aika-convert -- --client-dir /path/to/client mesh --dr
 # Export a skeleton (.bon) or assembled skinned character/mob/item (.bon + .msh) to glTF 2.0 (.glb)
 cargo run --release --bin aika-convert -- --client-dir /path/to/client skeleton CH01
 cargo run --release --bin aika-convert -- --client-dir /path/to/client character CH01 --test-deform
+cargo run --release --bin aika-convert -- --client-dir /path/to/client character CH01 --animations
+cargo run --release --bin aika-convert -- --client-dir /path/to/client animation MT05 --all --lock-root
 cargo run --release --bin aika-convert -- --client-dir /path/to/client skin-audit
+cargo run --release --bin aika-convert -- --client-dir /path/to/client an2-audit
+
+# Optional: render animated .glb clips in headless Blender (requires BLENDER_PATH env var)
+"$BLENDER_PATH" --background --python tools/blender/render_m4_filmstrip.py -- \
+  --inputs out/animations/samples/<profile>/CH01.glb --out out/animations/filmstrip_blender_m4.png
 
 # Run optional golden SHA-256 verification against your own client
 AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
@@ -89,6 +96,7 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace --features real-assets
 - [Static Mesh (`.MS3`) Format](docs/formats/ms3.md)
 - [Skeleton Hierarchy (`.bon`) Format](docs/formats/bon.md)
 - [Skinned Mesh (`.msh`) Format](docs/formats/msh.md)
+- [Skeletal Animation (`.an2`) Format](docs/formats/an2.md)
 - [Character Assembly & Linking](docs/formats/character.md)
 - [Research Credits](docs/credits.md)
 
