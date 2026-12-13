@@ -4,6 +4,7 @@
 //! binary buffer views, valid `POSITION` min/max bounds, and deterministic JSON output.
 
 use aika_ir::{AlphaModeIr, BoneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use thiserror::Error;
 
@@ -34,24 +35,113 @@ pub enum GlbError {
     Json(#[from] serde_json::Error),
 }
 
-fn encode_rgba8_png(tex: &TextureIr) -> Result<Vec<u8>, GlbError> {
+/// Result of analyzing a decoded RGBA8 texture's alpha histogram.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AlphaClassification {
+    #[serde(skip)]
+    pub mode: AlphaModeIr,
+    pub mode_name: &'static str,
+    pub reason: String,
+    pub drop_alpha_channel: bool,
+}
+
+/// Classifies a decoded RGBA8 texture's alpha channel into `OPAQUE`, `MASK`, or `BLEND`:
+/// - All pixels have `alpha >= 250` -> `OPAQUE` (drop alpha channel when embedding PNG).
+/// - `> 95%` of pixels have `alpha <= 8` or `alpha >= 247` -> `MASK` (`alphaCutoff = 0.5`).
+/// - Otherwise -> `BLEND`.
+pub fn classify_texture_alpha(rgba: &[u8]) -> AlphaClassification {
+    let pixels = rgba.as_chunks::<4>().0;
+    let total = pixels.len();
+    if total == 0 {
+        return AlphaClassification {
+            mode: AlphaModeIr::Opaque,
+            mode_name: "OPAQUE",
+            reason: "empty texture".into(),
+            drop_alpha_channel: true,
+        };
+    }
+
+    let mut min_alpha = 255u8;
+    let mut binary_count = 0usize;
+    for px in pixels {
+        let a = px[3];
+        if a < min_alpha {
+            min_alpha = a;
+        }
+        if a <= 8 || a >= 247 {
+            binary_count += 1;
+        }
+    }
+
+    if min_alpha >= 250 {
+        return AlphaClassification {
+            mode: AlphaModeIr::Opaque,
+            mode_name: "OPAQUE",
+            reason: format!("all alpha >= 250 (min_alpha={min_alpha})"),
+            drop_alpha_channel: true,
+        };
+    }
+
+    let binary_pct = (binary_count as f64 * 100.0) / (total as f64);
+    if binary_pct > 95.0 {
+        AlphaClassification {
+            mode: AlphaModeIr::Mask { cutoff: 0.5 },
+            mode_name: "MASK",
+            reason: format!(
+                "binary alpha: {binary_pct:.1}% of pixels near 0 or 255 (>95%, min_alpha={min_alpha})"
+            ),
+            drop_alpha_channel: false,
+        }
+    } else {
+        AlphaClassification {
+            mode: AlphaModeIr::Blend,
+            mode_name: "BLEND",
+            reason: format!(
+                "smooth alpha: {binary_pct:.1}% of pixels near 0 or 255 (<=95%, min_alpha={min_alpha})"
+            ),
+            drop_alpha_channel: false,
+        }
+    }
+}
+
+fn encode_texture_png(tex: &TextureIr, drop_alpha: bool) -> Result<Vec<u8>, GlbError> {
     let mut buf = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut buf, tex.width, tex.height);
-        encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder
-            .write_header()
-            .map_err(|source| GlbError::PngEncode {
-                name: tex.name.clone(),
-                source,
-            })?;
-        writer
-            .write_image_data(&tex.rgba8)
-            .map_err(|source| GlbError::PngEncode {
-                name: tex.name.clone(),
-                source,
-            })?;
+        if drop_alpha {
+            encoder.set_color(png::ColorType::Rgb);
+            let mut rgb = Vec::with_capacity((tex.width * tex.height * 3) as usize);
+            for px in tex.rgba8.as_chunks::<4>().0 {
+                rgb.extend_from_slice(&px[0..3]);
+            }
+            let mut writer = encoder
+                .write_header()
+                .map_err(|source| GlbError::PngEncode {
+                    name: tex.name.clone(),
+                    source,
+                })?;
+            writer
+                .write_image_data(&rgb)
+                .map_err(|source| GlbError::PngEncode {
+                    name: tex.name.clone(),
+                    source,
+                })?;
+        } else {
+            encoder.set_color(png::ColorType::Rgba);
+            let mut writer = encoder
+                .write_header()
+                .map_err(|source| GlbError::PngEncode {
+                    name: tex.name.clone(),
+                    source,
+                })?;
+            writer
+                .write_image_data(&tex.rgba8)
+                .map_err(|source| GlbError::PngEncode {
+                    name: tex.name.clone(),
+                    source,
+                })?;
+        }
     }
     Ok(buf)
 }
@@ -97,9 +187,15 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
     let mut materials: Vec<Value> = Vec::new();
     let mut primitives: Vec<Value> = Vec::new();
 
-    // 1. Embed PNG images & textures.
-    for tex in &mesh.textures {
-        let png_bytes = encode_rgba8_png(tex)?;
+    // 1. Embed PNG images & textures (dropping alpha channel for OPAQUE textures).
+    for (tidx, tex) in mesh.textures.iter().enumerate() {
+        let all_opaque = mesh
+            .materials
+            .iter()
+            .filter(|m| m.base_color_texture == Some(tidx))
+            .all(|m| matches!(m.alpha_mode, AlphaModeIr::Opaque));
+        let drop_alpha = all_opaque && classify_texture_alpha(&tex.rgba8).drop_alpha_channel;
+        let png_bytes = encode_texture_png(tex, drop_alpha)?;
         let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
         let img_idx = images.len();
         images.push(json!({
@@ -381,9 +477,15 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
     let mut materials: Vec<Value> = Vec::new();
     let mut primitives: Vec<Value> = Vec::new();
 
-    // 1. Embed PNG textures.
-    for tex in &ch.textures {
-        let png_bytes = encode_rgba8_png(tex)?;
+    // 1. Embed PNG textures (dropping alpha channel for OPAQUE textures).
+    for (tidx, tex) in ch.textures.iter().enumerate() {
+        let all_opaque = ch
+            .materials
+            .iter()
+            .filter(|m| m.base_color_texture == Some(tidx))
+            .all(|m| matches!(m.alpha_mode, AlphaModeIr::Opaque));
+        let drop_alpha = all_opaque && classify_texture_alpha(&tex.rgba8).drop_alpha_channel;
+        let png_bytes = encode_texture_png(tex, drop_alpha)?;
         let bv_idx = append_buffer_view(&mut bin, &mut buffer_views, &png_bytes, None);
         let img_idx = images.len();
         images.push(json!({
@@ -779,5 +881,100 @@ mod tests {
             parsed["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"],
             3
         );
+    }
+
+    #[test]
+    fn classifies_alpha_histogram_and_drops_alpha_channel_for_opaque() {
+        // 1. OPAQUE: all pixels alpha >= 250 -> OPAQUE and embedded PNG uses RGB (color_type=2).
+        let mut opaque_rgba = Vec::new();
+        for i in 0..100u8 {
+            opaque_rgba.extend_from_slice(&[120, 140, 160, 250 + (i % 6)]);
+        }
+        let c_op = classify_texture_alpha(&opaque_rgba);
+        assert_eq!(c_op.mode, AlphaModeIr::Opaque);
+        assert_eq!(c_op.mode_name, "OPAQUE");
+        assert!(c_op.drop_alpha_channel);
+
+        // 2. MASK: 98% of pixels at 0 or 255, 2% soft fringe -> MASK(0.5), RGBA PNG (color_type=6).
+        let mut mask_rgba = Vec::new();
+        for i in 0..100 {
+            let a = if i < 49 {
+                0
+            } else if i < 98 {
+                255
+            } else {
+                128
+            };
+            mask_rgba.extend_from_slice(&[200, 180, 100, a]);
+        }
+        let c_mask = classify_texture_alpha(&mask_rgba);
+        assert_eq!(c_mask.mode, AlphaModeIr::Mask { cutoff: 0.5 });
+        assert_eq!(c_mask.mode_name, "MASK");
+        assert!(!c_mask.drop_alpha_channel);
+
+        // 3. BLEND: 30% semi-transparent pixels (<=95% binary) -> BLEND, RGBA PNG (color_type=6).
+        let mut blend_rgba = Vec::new();
+        for i in 0..100 {
+            let a = if i < 70 { 255 } else { 128 };
+            blend_rgba.extend_from_slice(&[50, 200, 220, a]);
+        }
+        let c_blend = classify_texture_alpha(&blend_rgba);
+        assert_eq!(c_blend.mode, AlphaModeIr::Blend);
+        assert_eq!(c_blend.mode_name, "BLEND");
+        assert!(!c_blend.drop_alpha_channel);
+
+        // Verify GLB embedded PNG color_type (IHDR byte 25: 2 = RGB, 6 = RGBA) and material JSON.
+        let extract_png_color_type = |rgba: Vec<u8>, mode: AlphaModeIr| -> (u8, Value) {
+            let mesh = StaticMeshIr {
+                name: "alpha_test".into(),
+                primitives: vec![MeshPrimitiveIr {
+                    positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                    normals: vec![[0.0, 0.0, 1.0]; 3],
+                    uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                    uvs1: None,
+                    colors_rgba8: None,
+                    indices: vec![0, 1, 2],
+                    material_index: 0,
+                }],
+                materials: vec![MaterialIr {
+                    name: "m".into(),
+                    base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                    base_color_texture: Some(0),
+                    alpha_mode: mode,
+                    double_sided: false,
+                    unresolved_texture: None,
+                }],
+                textures: vec![TextureIr {
+                    name: "t".into(),
+                    width: 10,
+                    height: 10,
+                    rgba8: rgba,
+                }],
+            };
+            let glb = write_static_mesh_glb(&mesh).expect("write glb");
+            let jlen = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+            let json: Value = serde_json::from_slice(&glb[20..20 + jlen]).expect("json");
+            let bin_off = 20 + jlen + 8;
+            let bv = &json["bufferViews"][0];
+            let off = bv["byteOffset"].as_u64().expect("off") as usize;
+            let len = bv["byteLength"].as_u64().expect("len") as usize;
+            let png_bytes = &glb[bin_off + off..bin_off + off + len];
+            assert_eq!(&png_bytes[0..8], b"\x89PNG\r\n\x1a\n");
+            // PNG IHDR chunk starts at offset 8: 4B len, 4B "IHDR", 4B w, 4B h, 1B depth, 1B color_type (@25).
+            (png_bytes[25], json)
+        };
+
+        let (ct_op, j_op) = extract_png_color_type(opaque_rgba, c_op.mode);
+        assert_eq!(ct_op, 2, "OPAQUE PNG must drop alpha channel (RGB = 2)");
+        assert!(j_op["materials"][0].get("alphaMode").is_none());
+
+        let (ct_mask, j_mask) = extract_png_color_type(mask_rgba, c_mask.mode);
+        assert_eq!(ct_mask, 6, "MASK PNG must preserve RGBA (6)");
+        assert_eq!(j_mask["materials"][0]["alphaMode"], "MASK");
+        assert_eq!(j_mask["materials"][0]["alphaCutoff"], 0.5);
+
+        let (ct_blend, j_blend) = extract_png_color_type(blend_rgba, c_blend.mode);
+        assert_eq!(ct_blend, 6, "BLEND PNG must preserve RGBA (6)");
+        assert_eq!(j_blend["materials"][0]["alphaMode"], "BLEND");
     }
 }

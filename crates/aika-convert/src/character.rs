@@ -10,6 +10,7 @@
 //! - Local joint transform: `L[b] = IBM_gltf[parent] * W[b]` (or `W[b]` for root bones).
 //! - Vertices/normals: `(x, y, -z)`, `(nx, ny, -nz)`; triangle winding: `(i0, i2, i1)`.
 
+use crate::glb::classify_texture_alpha;
 use crate::meshes::{TextureResolver, PLACEHOLDER_GREY};
 use crate::{decode_jit_file, ConvertError};
 use aika_formats::bon::{parse_bon, BonFile};
@@ -286,24 +287,7 @@ fn normalize3(v: [f32; 3]) -> [f32; 3] {
 }
 
 fn detect_alpha_mode(rgba: &[u8]) -> AlphaModeIr {
-    let mut transparent = 0usize;
-    let mut semi = 0usize;
-    for px in rgba.as_chunks::<4>().0 {
-        let a = px[3];
-        if a < 255 {
-            transparent += 1;
-            if a > 8 && a < 247 {
-                semi += 1;
-            }
-        }
-    }
-    if transparent == 0 {
-        AlphaModeIr::Opaque
-    } else if semi * 4 > transparent {
-        AlphaModeIr::Blend
-    } else {
-        AlphaModeIr::Mask { cutoff: 0.5 }
-    }
+    classify_texture_alpha(rgba).mode
 }
 
 // ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@
 //! - Triangle winding `(i0, i1, i2)` -> `(i0, i2, i1)` (preserves outward normals)
 //! - UVs `(u, v)` passed through unchanged (both D3D9 and glTF 2.0 use top-left `(0, 0)` origin).
 
-use crate::glb::write_static_mesh_glb;
+use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
 use crate::{decode_jit_file, ConvertError};
 use aika_formats::ms3::{parse_ms3_with_profile, Ms3File};
 use aika_formats::table::{parse_mesh_list, parse_mesh_texture_list};
@@ -219,25 +219,12 @@ pub fn resolve_mesh_target(
     )))
 }
 
-fn detect_alpha_mode(rgba: &[u8]) -> AlphaModeIr {
-    let mut transparent = 0usize;
-    let mut semi = 0usize;
-    for px in rgba.as_chunks::<4>().0 {
-        let a = px[3];
-        if a < 255 {
-            transparent += 1;
-            if a > 8 && a < 247 {
-                semi += 1;
-            }
-        }
-    }
-    if transparent == 0 {
-        AlphaModeIr::Opaque
-    } else if semi * 4 > transparent {
-        AlphaModeIr::Blend
-    } else {
-        AlphaModeIr::Mask { cutoff: 0.5 }
-    }
+/// Per-material alpha classification recorded in JSON export reports.
+#[derive(Debug, Clone, Serialize)]
+pub struct MaterialAlphaInfo {
+    pub material: String,
+    pub alpha_mode: String,
+    pub reason: String,
 }
 
 fn finite_f32(v: f32) -> f32 {
@@ -291,7 +278,7 @@ pub fn ms3_to_static_ir(
 
         if let Some(jit_path) = resolver.resolve_slot(clean) {
             if let Ok((_hdr, tex_ir)) = decode_jit_file(jit_path) {
-                let alpha_mode = detect_alpha_mode(&tex_ir.rgba8);
+                let alpha = classify_texture_alpha(&tex_ir.rgba8);
                 let tex_idx = textures.len();
                 textures.push(tex_ir);
                 resolved_count += 1;
@@ -299,9 +286,9 @@ pub fn ms3_to_static_ir(
                     name: mat_name,
                     base_color_factor: [1.0, 1.0, 1.0, 1.0],
                     base_color_texture: Some(tex_idx),
-                    alpha_mode,
+                    alpha_mode: alpha.mode,
                     double_sided: matches!(
-                        alpha_mode,
+                        alpha.mode,
                         AlphaModeIr::Mask { .. } | AlphaModeIr::Blend
                     ),
                     unresolved_texture: None,
@@ -504,6 +491,7 @@ pub struct MeshExportRecord {
     pub triangles: usize,
     pub textures_resolved: usize,
     pub unresolved_textures: Vec<String>,
+    pub material_alpha: Vec<MaterialAlphaInfo>,
     pub glb_bytes: usize,
     pub error: Option<String>,
 }
@@ -548,6 +536,7 @@ pub fn convert_ms3_bytes_to_glb(
                 triangles: 0,
                 textures_resolved: 0,
                 unresolved_textures: Vec::new(),
+                material_alpha: Vec::new(),
                 glb_bytes: 0,
                 error: None,
             },
@@ -558,6 +547,27 @@ pub fn convert_ms3_bytes_to_glb(
     let vertices: usize = ir.primitives.iter().map(|p| p.positions.len()).sum();
     let triangles: usize = ir.primitives.iter().map(|p| p.indices.len() / 3).sum();
     let primitives = ir.primitives.len();
+
+    let material_alpha: Vec<MaterialAlphaInfo> = ir
+        .materials
+        .iter()
+        .map(|m| {
+            if let Some(tidx) = m.base_color_texture {
+                let c = classify_texture_alpha(&ir.textures[tidx].rgba8);
+                MaterialAlphaInfo {
+                    material: m.name.clone(),
+                    alpha_mode: c.mode_name.into(),
+                    reason: c.reason,
+                }
+            } else {
+                MaterialAlphaInfo {
+                    material: m.name.clone(),
+                    alpha_mode: "OPAQUE".into(),
+                    reason: "placeholder material (no texture)".into(),
+                }
+            }
+        })
+        .collect();
 
     let glb = write_static_mesh_glb(&ir).map_err(|source| ConvertError::Glb {
         path: PathBuf::from(path_label),
@@ -574,6 +584,7 @@ pub fn convert_ms3_bytes_to_glb(
         triangles,
         textures_resolved: resolved_count,
         unresolved_textures: unresolved,
+        material_alpha,
         glb_bytes: glb.len(),
         error: None,
     };
@@ -617,6 +628,7 @@ pub fn convert_ms3_batch(
                     triangles: 0,
                     textures_resolved: 0,
                     unresolved_textures: Vec::new(),
+                    material_alpha: Vec::new(),
                     glb_bytes: 0,
                     error: Some(e.to_string()),
                 };
@@ -689,6 +701,7 @@ pub fn convert_ms3_batch(
                     triangles: 0,
                     textures_resolved: 0,
                     unresolved_textures: Vec::new(),
+                    material_alpha: Vec::new(),
                     glb_bytes: 0,
                     error: Some(e.to_string()),
                 };

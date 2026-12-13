@@ -27,10 +27,13 @@ pub use character::{
     evaluate_skinned_pose, load_character_from_target, measure_bind_pose_error,
     measure_edge_stretch_ratio, resolve_bon_path, ClientSkinAuditReport, SkinnedPartInput,
 };
-pub use glb::{write_skinned_character_glb, write_static_mesh_glb, GlbError};
+pub use glb::{
+    classify_texture_alpha, write_skinned_character_glb, write_static_mesh_glb,
+    AlphaClassification, GlbError,
+};
 pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
-    resolve_mesh_target, MeshBatchReport, MeshExportRecord, TextureResolver,
+    resolve_mesh_target, MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
 pub use render::{build_character_contact_sheet, build_mesh_contact_sheet};
 pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
