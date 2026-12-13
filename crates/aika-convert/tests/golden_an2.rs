@@ -1,4 +1,4 @@
-//! Golden SHA-256 verification tests for animated `.an2` -> `.glb` exports (`M4`).
+//! Golden SHA-256 verification tests for animated `.an2` -> `.glb` exports.
 //!
 //! - Standard `cargo test` verifies synthetic `.an2` v2/v3 -> glTF 2.0 `.glb` export,
 //!   LH->RH quaternion conversion, hemisphere continuity, and monotonic timestamps.

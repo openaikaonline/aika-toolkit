@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes of exported map sector .glb and JSON files (M5).
+# Golden SHA-256 hashes of exported map sector .glb and JSON files.
 # Format: <sha256_hex>  <profile_id>  <sector>  <kind>
 # Kinds: glb | objects_json | att_json
 

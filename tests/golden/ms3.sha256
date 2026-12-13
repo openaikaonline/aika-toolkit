@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes of exported .glb files for representative .MS3 static meshes (M2).
+# Golden SHA-256 hashes of exported .glb files for representative .MS3 static meshes.
 # Format: <sha256_hex>  <profile_id>  <relative_client_path>
 # Covers all 6 vertex formats, multi-subset, multi-chunk, and Objects/Effect/Mesh folders.
 

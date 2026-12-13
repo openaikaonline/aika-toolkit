@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Supported static binary tables for Phase 1 (`MT`).
+/// Supported static binary tables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TableKind {
     ItemList,

@@ -88,7 +88,7 @@ Verdict categories:
 
 ---
 
-## 6. Additional Formats Verified in Phase 1 Close-Out
+## 6. Additional Verified Formats
 
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |

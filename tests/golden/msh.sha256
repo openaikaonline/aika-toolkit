@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes of exported skinned .glb files (M3).
+# Golden SHA-256 hashes of exported skinned .glb files.
 # Format: <sha256_hex>  <profile_id>  <target>
 # Covers all 6 player classes, Prans, mount, mobs, and FVF 0x1116/18/1A/1C pieces.
 

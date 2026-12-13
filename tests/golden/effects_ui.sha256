@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes for M6 (UI strdef/layout JSON + Effect .glb samples).
+# Golden SHA-256 hashes for UI strdef/layout JSON and Effect .glb samples.
 # Format: <sha256_hex>  <profile_id>  <kind>  <rel_name>
 
 3759c017eb48f8c3d467774d081eac2dbf6d626278efabfba28b3fc625cefb7b  header12_suffix6_sl304  ui  strdef.json

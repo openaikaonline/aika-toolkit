@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes of decoded RGBA8 pixel buffers for .jit textures (M1).
+# Golden SHA-256 hashes of decoded RGBA8 pixel buffers for .jit textures.
 # Format: <sha256_hex>  <profile_id>  <relative_client_path>
 # Verified with real-assets integration tests; no game assets are distributed here.
 

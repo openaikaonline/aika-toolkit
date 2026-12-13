@@ -1,4 +1,4 @@
-//! Golden SHA-256 verification tests for `.bon` + `.msh` skinned character `.glb` exports (`M3`).
+//! Golden SHA-256 verification tests for `.bon` + `.msh` skinned character `.glb` exports.
 //!
 //! - Standard `cargo test` runs synthetic bind-pose identity, deformation, and `.glb`
 //!   determinism checks without game assets.

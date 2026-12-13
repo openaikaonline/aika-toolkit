@@ -1,4 +1,4 @@
-//! Golden SHA-256 verification tests for static `.MS3` -> `.glb` conversion (`M2`).
+//! Golden SHA-256 verification tests for static `.MS3` -> `.glb` conversion.
 //!
 //! - Standard `cargo test` runs synthetic `.MS3` -> `.glb` determinism and coordinate-system
 //!   outward-normal verification without game assets.

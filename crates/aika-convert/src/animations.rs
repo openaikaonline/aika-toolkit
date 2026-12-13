@@ -1,5 +1,5 @@
 //! Animation (`.an2` v2 & v3, `Ani/An2Chunk.bin`, `Ani/AniTable.bin`) conversion,
-//! LBS frame evaluation, rest-pose & motion-sanity checks, and full-client audit (`M4`).
+//! LBS frame evaluation, rest-pose & motion-sanity checks, and full-client audit.
 //!
 //! Coordinate & Rotation Convention (`[CONFIRMED]`):
 //! - `.an2` stores local-to-parent bone keyframes in D3D9 LH space:

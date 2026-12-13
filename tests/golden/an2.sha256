@@ -1,4 +1,4 @@
-# Golden SHA-256 hashes of exported animated skinned .glb files (M4).
+# Golden SHA-256 hashes of exported animated skinned .glb files.
 # Format: <sha256_hex>  <profile_id>  <target>
 # Covers all 6 player classes, Prans, flying mount, and v2/v3 mobs.
 

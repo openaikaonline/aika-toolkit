@@ -67,7 +67,7 @@ Start at the [Documentation Index](docs/index.md):
 
 ## Status
 
-Phase 1 (client asset inspection, decoding, open-format conversion, and multi-version profile support) is complete (`v0.1.0`) with zero `[UNKNOWN]`/`[HYPOTHESIS]` format fields remaining. See [docs/status.md](docs/status.md) for full metrics.
+Version 0.1.0. Every supported asset format is decoded and verified against two client versions; see [docs/status.md](docs/status.md) for per-format coverage and test evidence.
 
 ## License
 

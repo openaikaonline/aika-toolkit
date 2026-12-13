@@ -1,5 +1,5 @@
 //! Skeleton (`.bon`) and skinned mesh (`.msh`) assembly, matrix conversion,
-//! linear blend skinning (LBS) evaluation, and character linking pipeline (`M3`).
+//! linear blend skinning (LBS) evaluation, and character linking pipeline.
 //!
 //! Coordinate & Matrix Convention (`[CONFIRMED]`):
 //! - `.msh` stores Direct3D 9 **row-major** inverse bind matrices (`v_bone = v_mesh * IBM_d3d`).
@@ -1245,9 +1245,9 @@ mod tests {
         }
 
         let (t, q, s) = decompose_trs(&m);
-        let m2 = compose_trs(t, q, s);
+        let recomposed = compose_trs(t, q, s);
         for i in 0..16 {
-            assert!((m[i] - m2[i]).abs() < 1e-4);
+            assert!((m[i] - recomposed[i]).abs() < 1e-4);
         }
     }
 

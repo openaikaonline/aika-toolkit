@@ -1,4 +1,4 @@
-//! Golden SHA-256 verification tests for map sector `.glb` and JSON exports (`M5`).
+//! Golden SHA-256 verification tests for map sector `.glb` and JSON exports.
 //!
 //! - Standard `cargo test` verifies synthetic terrain + instanced scene `.glb` generation,
 //!   upward terrain normals, `.att` rendering, and deterministic output.

@@ -1359,7 +1359,7 @@ pub fn build_world_map_sheet(
     Ok((img_dim as u32, img_dim as u32, rendered_sectors))
 }
 
-/// Full-client M5 structural + continuity + objects-on-terrain + navmesh/att audit report.
+/// Full-client map structural + continuity + objects-on-terrain + navmesh/att audit report.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ClientMapAuditReport {
     pub hgt_total: usize,

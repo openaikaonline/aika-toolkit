@@ -1,4 +1,4 @@
-//! Golden SHA-256 and synthetic unit tests for M6 (BC7 JT30, Effects, UI).
+//! Golden SHA-256 and synthetic unit tests for BC7 JT30, visual effects, and UI exports.
 
 #[cfg(feature = "real-assets")]
 fn sha256_hex(data: &[u8]) -> String {
@@ -73,7 +73,7 @@ fn sha256_hex(data: &[u8]) -> String {
 }
 
 #[test]
-fn synthetic_batch_kind_and_m6_helpers() {
+fn synthetic_batch_kind_and_effects_ui_helpers() {
     use aika_convert::BatchKind;
     for s in [
         "textures",
@@ -272,7 +272,7 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
 
 #[cfg(feature = "real-assets")]
 #[test]
-fn verify_golden_m6_hashes_against_configured_client() {
+fn verify_golden_effects_ui_hashes_against_configured_client() {
     use aika_convert::{
         audit_client_effects, export_effect_samples, export_ui_assets, DetectionOutcome,
         ProfileRegistry,
@@ -284,7 +284,9 @@ fn verify_golden_m6_hashes_against_configured_client() {
     let resolved = match resolve_client(None, None, None) {
         Ok(r) if r.path.is_dir() => r,
         _ => {
-            eprintln!("skipping golden M6 test: configure AIKA_CLIENT_DIR or aika.toml to run");
+            eprintln!(
+                "skipping golden effects/UI test: configure AIKA_CLIENT_DIR or aika.toml to run"
+            );
             return;
         }
     };
@@ -306,8 +308,8 @@ fn verify_golden_m6_hashes_against_configured_client() {
         .join("..")
         .join("tests")
         .join("golden")
-        .join("m6.sha256");
-    let content = fs::read_to_string(&golden_path).expect("read tests/golden/m6.sha256");
+        .join("effects_ui.sha256");
+    let content = fs::read_to_string(&golden_path).expect("read tests/golden/effects_ui.sha256");
     let entries: Vec<(String, String, String)> = content
         .lines()
         .filter_map(|l| {
@@ -325,13 +327,13 @@ fn verify_golden_m6_hashes_against_configured_client() {
         .collect();
     if entries.is_empty() {
         eprintln!(
-            "skipping golden M6 test: no entries for profile '{}'",
+            "skipping golden effects/UI test: no entries for profile '{}'",
             profile.id
         );
         return;
     }
 
-    let tmp_base = std::env::temp_dir().join(format!("aika_m6_golden_{}", profile.id));
+    let tmp_base = std::env::temp_dir().join(format!("aika_effects_ui_golden_{}", profile.id));
     let ui_out = tmp_base.join("ui");
     let eff_out = tmp_base.join("effects");
     let _ = fs::remove_dir_all(&tmp_base);
@@ -353,7 +355,7 @@ fn verify_golden_m6_hashes_against_configured_client() {
         } else {
             assert_eq!(
                 actual, *expected,
-                "golden M6 SHA-256 mismatch for {}/{kind}/{fname}",
+                "golden effects/UI SHA-256 mismatch for {}/{kind}/{fname}",
                 profile.id
             );
         }
