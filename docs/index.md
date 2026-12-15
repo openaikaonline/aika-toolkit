@@ -22,6 +22,7 @@ Complete reference documentation for `aika-toolkit`.
 - [Global Navigation Mesh (`NaviMeshData.nvi`)](formats/nvi.md)
 - [Visual Effects (`Effect/*.bin`, `JT30` BC7)](formats/effects.md)
 - [UI Assets, Icons, Strings & Audio (`UI/*`, `Sound/*`, `Shader/*`)](formats/ui.md)
+- [Runtime Asset Pack (`aika-pack.json`, our format)](formats/runtime-pack.md)
 
 ## Verification, Coverage & Reference
 - [Coverage & Verification Status](status.md)

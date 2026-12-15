@@ -8,6 +8,7 @@ pub mod effects;
 pub mod glb;
 pub mod maps;
 pub mod meshes;
+pub mod pack;
 pub mod render;
 pub mod tables;
 pub mod ui;
@@ -72,6 +73,10 @@ pub use maps::{
 pub use meshes::{
     collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
     resolve_mesh_target, MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver,
+};
+pub use pack::{
+    build_pack_manifest, content_hash, convert_client_to_pack, sha256_hex, write_pack_manifest,
+    PackAsset, PackFailure, PackManifest, PackReport, PACK_FORMAT_VERSION, PACK_MANIFEST_FILE,
 };
 pub use render::{
     build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,

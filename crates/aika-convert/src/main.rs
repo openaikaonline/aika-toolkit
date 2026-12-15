@@ -4,7 +4,8 @@ use aika_convert::{
     assemble_sector_scene, assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
     audit_client_effects, audit_client_maps, build_animation_filmstrip,
     build_character_contact_sheet, build_contact_sheet, build_events_sidecar,
-    build_mesh_contact_sheet, build_world_map_sheet, convert_jit_to_png, convert_ms3_batch,
+    build_mesh_contact_sheet, build_world_map_sheet, convert_client_to_pack,
+    convert_jit_to_png, convert_ms3_batch,
     convert_texture_dir, default_test_pose_rotations, discover_sectors, evaluate_animation_frame,
     evaluate_clip_motion_sanity, evaluate_skinned_pose, export_effect_samples, export_table_json,
     export_ui_assets, extract_audio_and_inventory, load_animations_for_character,
@@ -365,6 +366,26 @@ enum Commands {
         /// Inventory only without copying audio files.
         #[arg(long)]
         dry_run: bool,
+    },
+
+    /// Convert the whole client into a versioned runtime asset pack with a
+    /// per-file failure report (`aika-pack.json` + `failures.json`).
+    Convert {
+        /// Output pack directory (default: `out/pack`).
+        #[arg(short, long, default_value = "out/pack")]
+        out: PathBuf,
+
+        /// Number of parallel worker threads (defaults to available CPU count).
+        #[arg(long)]
+        jobs: Option<usize>,
+
+        /// Skip items whose output file already exists and is non-empty.
+        #[arg(long)]
+        resume: bool,
+
+        /// Content version recorded in the pack manifest.
+        #[arg(long, default_value = "dev")]
+        content_version: String,
     },
 
     /// Parallel, resumable full-client batch conversion across one or more asset kinds.
@@ -1690,6 +1711,44 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             if !dry_run {
                 write_json(&out.join("audio_inventory.json"), &rep)?;
             }
+            Ok(())
+        }
+        Commands::Convert {
+            out,
+            jobs,
+            resume,
+            content_version,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let profile = resolve_profile(
+                &resolved.path,
+                cli.profile.as_deref(),
+                resolved.extra_profiles_dir.as_deref(),
+            )?;
+            let workers = jobs.unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4)
+            });
+            let report = convert_client_to_pack(
+                &resolved.path,
+                &profile,
+                &out,
+                workers,
+                resume,
+                &content_version,
+            )?;
+            println!(
+                "Runtime pack written to {}: {} assets, {} failures, content hash {}",
+                report.manifest_path.display(),
+                report.assets,
+                report.failures,
+                report.content_hash
+            );
             Ok(())
         }
         Commands::All {
