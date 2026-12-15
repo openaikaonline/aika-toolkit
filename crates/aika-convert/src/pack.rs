@@ -8,7 +8,7 @@ use aika_profile::VersionProfile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::batch::{BatchKind, BatchKindReport, run_batch_kind};
+use crate::batch::{run_batch_kind, BatchKind, BatchKindReport};
 use crate::ConvertError;
 
 pub const PACK_FORMAT_VERSION: u32 = 1;
@@ -239,10 +239,9 @@ pub fn write_pack_manifest(
     })?;
 
     let failures_path = root.join(PACK_FAILURES_FILE);
-    let failures_text =
-        serde_json::to_string_pretty(&manifest.failures).map_err(|error| {
-            ConvertError::InvalidArgument(format!("failure serialization failed: {error}"))
-        })?;
+    let failures_text = serde_json::to_string_pretty(&manifest.failures).map_err(|error| {
+        ConvertError::InvalidArgument(format!("failure serialization failed: {error}"))
+    })?;
     fs::write(&failures_path, failures_text).map_err(|source| ConvertError::Io {
         path: failures_path,
         source,
@@ -294,8 +293,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        PACK_FORMAT_VERSION, PACK_MANIFEST_FILE, PackAsset, asset_id, build_pack_manifest,
-        content_hash, sha256_hex,
+        asset_id, build_pack_manifest, content_hash, sha256_hex, PackAsset, PACK_FORMAT_VERSION,
+        PACK_MANIFEST_FILE,
     };
     use crate::batch::BatchKindReport;
 
@@ -382,8 +381,11 @@ mod tests {
 
         let manifest = build_pack_manifest(&root, "test", "synthetic", &[]).expect("manifest");
         assert_eq!(manifest.assets.len(), 2);
-        let ids: std::collections::BTreeSet<&str> =
-            manifest.assets.iter().map(|asset| asset.id.as_str()).collect();
+        let ids: std::collections::BTreeSet<&str> = manifest
+            .assets
+            .iter()
+            .map(|asset| asset.id.as_str())
+            .collect();
         assert_eq!(ids.len(), 2);
 
         let _ = fs::remove_dir_all(&root);
@@ -410,7 +412,10 @@ mod tests {
 
     #[test]
     fn asset_ids_are_namespaced_and_sanitized() {
-        assert_eq!(asset_id("model", "characters/ch01.glb"), "model.characters.ch01");
+        assert_eq!(
+            asset_id("model", "characters/ch01.glb"),
+            "model.characters.ch01"
+        );
         assert_eq!(asset_id("ui_atlas", "ui/hud 01.png"), "ui_atlas.ui.hud.01");
     }
 }
