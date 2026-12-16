@@ -1492,7 +1492,6 @@ mod tests {
         assert_eq!(c_gloss.mode_name, "OPAQUE");
         assert!(c_gloss.drop_alpha_channel);
 
-
         // Verify GLB embedded PNG color_type (IHDR byte 25: 2 = RGB, 6 = RGBA) and material JSON.
         let extract_png_color_type = |rgba: Vec<u8>, mode: AlphaModeIr| -> (u8, Value) {
             let mesh = StaticMeshIr {
@@ -1605,4 +1604,3 @@ mod tests {
         assert_eq!(json["textures"][0]["name"], "pc_mark_selling");
     }
 }
-
