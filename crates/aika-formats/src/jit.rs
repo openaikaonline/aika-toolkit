@@ -3,7 +3,7 @@
 //! Supported variants:
 //! - `JT31`, `JT41`: 12-byte header (`magic + u32 width + u32 height`) + BC1 (DXT1) blocks.
 //! - `JT33`: 12-byte header + BC2 (DXT3) blocks.
-//! - `JT35`: 12-byte header + BC3 (DXT5) blocks.
+//! - `JT35`/`JT45`: 12-byte header + BC3 (DXT5) blocks.
 //! - `JT20`: 4-byte magic (`"JT20"`) + TGA stream without the 18-byte footer
 //!   (uncompressed true-color type 2 and RLE true-color type 10, 24/32-bit BGR/BGRA).
 //!
@@ -22,6 +22,7 @@ pub enum JitVariant {
     Jt41,
     Jt33,
     Jt35,
+    Jt45,
     Jt20,
     Jt30Dx10,
 }
@@ -33,6 +34,7 @@ impl JitVariant {
             JitVariant::Jt41 => "JT41",
             JitVariant::Jt33 => "JT33",
             JitVariant::Jt35 => "JT35",
+            JitVariant::Jt45 => "JT45",
             JitVariant::Jt20 => "JT20",
             JitVariant::Jt30Dx10 => "JT30",
         }
@@ -42,7 +44,7 @@ impl JitVariant {
         match self {
             JitVariant::Jt31 | JitVariant::Jt41 => "BC1 (DXT1)",
             JitVariant::Jt33 => "BC2 (DXT3)",
-            JitVariant::Jt35 => "BC3 (DXT5)",
+            JitVariant::Jt35 | JitVariant::Jt45 => "BC3 (DXT5)",
             JitVariant::Jt20 => "TGA (JT20)",
             JitVariant::Jt30Dx10 => "DX10 (BC7/DXGI)",
         }
@@ -121,6 +123,7 @@ pub fn decode_jit(data: &[u8]) -> Result<DecodedJit, JitError> {
         b"JT41" => decode_bcn(data, JitVariant::Jt41, BcKind::Bc1),
         b"JT33" => decode_bcn(data, JitVariant::Jt33, BcKind::Bc2),
         b"JT35" => decode_bcn(data, JitVariant::Jt35, BcKind::Bc3),
+        b"JT45" => decode_bcn(data, JitVariant::Jt45, BcKind::Bc3),
         b"JT20" => decode_jt20_tga(data),
         b"JT30" => decode_jt30_dx10(data),
         b"JT3\0" => Err(JitError::CorruptHeader(magic)),
@@ -648,6 +651,14 @@ mod tests {
         let dec3 = decode_jit(&bc3).expect("bc3");
         assert_eq!(&dec3.rgba[0..4], &[255, 255, 255, 0]);
         assert_eq!(&dec3.rgba[4..8], &[255, 255, 255, 255]);
+
+        // JT45 is a second BC3 magic (verified on UI/Logo.jit: 1024x512,
+        // 524,288 B payload = 256*128 BC3 blocks, alpha/luminance corr 0.908).
+        let mut bc45 = bc3.clone();
+        bc45[0..4].copy_from_slice(b"JT45");
+        let dec45 = decode_jit(&bc45).expect("bc45");
+        assert_eq!(dec45.header.variant.as_str(), "JT45");
+        assert_eq!(dec45.rgba, dec3.rgba);
     }
 
     #[test]
