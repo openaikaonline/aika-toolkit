@@ -5,7 +5,7 @@ use crate::maps::write_rgba_png;
 use crate::tables::TableKind;
 use crate::{write_manifest_json, ConvertError};
 use aika_formats::jit::decode_jit;
-use aika_formats::naming::NameRegistry;
+use aika_formats::naming::{to_snake_case_stem, NameRegistry};
 use aika_formats::table::parse_item_list;
 use aika_formats::ui::{
     map_item_icon_id, parse_colored_text_dat_with_profile, parse_strdef_with_profile,
@@ -179,13 +179,27 @@ pub fn export_ui_assets(
     let enc = &profile.table_container.string_encoding;
     let fb = profile.table_container.string_encoding_fallback.as_deref();
     let suffix = &profile.table_container.filename_suffix;
-    let strdef_candidates = [
-        ui_dir.join(format!("strdef{suffix}.bin")),
-        ui_dir.join("strdef6.bin"),
-        ui_dir.join("strdef11.bin"),
-        ui_dir.join("strdef.bin"),
-    ];
-    for sp in strdef_candidates {
+    let preferred_strdef = format!("strdef{suffix}.bin");
+    let mut strdef_candidates = Vec::new();
+    if let Ok(rd) = fs::read_dir(&ui_dir) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let fname = path
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let lower = fname.to_ascii_lowercase();
+            if !(lower.starts_with("strdef") && lower.ends_with(".bin")) {
+                continue;
+            }
+            let suffix_rank = u8::from(fname != preferred_strdef);
+            let variant_rank = u8::from(fname.contains('_'));
+            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            strdef_candidates.push((suffix_rank * 2 + variant_rank, u64::MAX - size, path));
+        }
+    }
+    strdef_candidates.sort();
+    for (_, _, sp) in strdef_candidates {
         if sp.is_file() {
             if let Ok(raw) = fs::read(&sp) {
                 if let Ok((entries, counts)) = parse_strdef_with_profile(&raw, enc, fb) {
@@ -273,51 +287,54 @@ pub fn export_ui_assets(
         }
     }
 
-    // 6. Export and render 3 UI window layouts (LoginScene, SelCharScene, FieldScene).
+    // 6. Export and render every UI window layout (LoginScene, SelCharScene, FieldScene).
+    //    Client builds ship several resolutions/variants, so discover them instead of
+    //    assuming the table filename suffix matches the scene suffix.
     let mut scene_layouts_exported = Vec::new();
-    let layout_specs = [
-        (
-            "layout_login",
-            vec![
-                "LoginScene0.bin".to_string(),
-                format!("LoginScene{suffix}.bin"),
-            ],
-        ),
-        (
-            "layout_selchar",
-            vec![
-                "SelCharScene0.bin".to_string(),
-                format!("SelCharScene{suffix}.bin"),
-            ],
-        ),
-        (
-            "layout_field",
-            vec![
-                format!("FieldScene{suffix}.bin"),
-                "FieldScene6.bin".to_string(),
-                "FieldScene11.bin".to_string(),
-            ],
-        ),
+    let layout_prefixes = [
+        ("layout_login", "LoginScene"),
+        ("layout_selchar", "SelCharScene"),
+        ("layout_field", "FieldScene"),
     ];
-    for (out_stem, candidates) in layout_specs {
-        for cname in candidates {
-            let sp = ui_dir.join(&cname);
-            if !sp.is_file() {
-                continue;
-            }
-            let Ok(raw) = fs::read(&sp) else { continue };
-            let widgets = parse_ui_scene_layout(&raw);
-            let jt = serde_json::to_string_pretty(&widgets).unwrap_or_default();
-            fs::write(out_dir.join(format!("{out_stem}.json")), jt).map_err(|source| {
-                ConvertError::Io {
-                    path: out_dir.join(format!("{out_stem}.json")),
-                    source,
+    for (out_stem, prefix) in layout_prefixes {
+        let mut scene_paths: Vec<(String, std::path::PathBuf)> = Vec::new();
+        if let Ok(rd) = fs::read_dir(&ui_dir) {
+            for entry in rd.flatten() {
+                let path = entry.path();
+                let fname = path
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if fname.starts_with(prefix) && fname.to_ascii_lowercase().ends_with(".bin") {
+                    scene_paths.push((fname, path));
                 }
+            }
+        }
+        scene_paths.sort_by(|a, b| {
+            let sa = fs::metadata(&a.1).map(|m| m.len()).unwrap_or(0);
+            let sb = fs::metadata(&b.1).map(|m| m.len()).unwrap_or(0);
+            sb.cmp(&sa).then_with(|| a.0.cmp(&b.0))
+        });
+        for (idx, (cname, sp)) in scene_paths.iter().enumerate() {
+            let Ok(raw) = fs::read(sp) else { continue };
+            let widgets = parse_ui_scene_layout(&raw);
+            let (json_name, png_name) = if idx == 0 {
+                (format!("{out_stem}.json"), format!("{out_stem}.png"))
+            } else {
+                let stem = to_snake_case_stem(cname);
+                (
+                    format!("{out_stem}_{stem}.json"),
+                    format!("{out_stem}_{stem}.png"),
+                )
+            };
+            let jt = serde_json::to_string_pretty(&widgets).unwrap_or_default();
+            fs::write(out_dir.join(&json_name), jt).map_err(|source| ConvertError::Io {
+                path: out_dir.join(&json_name),
+                source,
             })?;
-            render_ui_layout_png(&widgets, &out_dir.join(format!("{out_stem}.png")))?;
-            manifest.register_path(&cname, Some("json"), "ui_layout");
-            scene_layouts_exported.push((cname, widgets.len()));
-            break;
+            render_ui_layout_png(&widgets, &out_dir.join(&png_name))?;
+            manifest.register_path(cname, Some("json"), "ui_layout");
+            scene_layouts_exported.push((cname.clone(), widgets.len()));
         }
     }
 
