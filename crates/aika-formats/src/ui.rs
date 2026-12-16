@@ -98,6 +98,8 @@ pub struct UiWidgetRecord {
     pub height: i32,
     pub color: u32,
     pub string_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inline_text: Option<String>,
 }
 
 /// Maps an `ItemList` `icon_id` to `(atlas_1based, col, row, px_x, px_y)` in `ItemIconsNN.jit`.
@@ -350,6 +352,31 @@ pub fn parse_ypoint_links_dat(data: &[u8]) -> Result<Vec<YPointLink>, UiError> {
 /// For scene files containing additional widget types whose exact stride varies by version,
 /// falls back to a validated 4-byte aligned scan so every valid panel/button/label rect is recovered
 /// without panicking.
+fn read_inline_text(data: &[u8], start: usize, end: usize) -> Option<String> {
+    let slice = data.get(start..end)?;
+    let nul = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    let bytes = &slice[..nul];
+    if bytes.is_empty()
+        || !bytes
+            .iter()
+            .all(|&b| (0x20..=0x7e).contains(&b) || b >= 0xa0)
+    {
+        return None;
+    }
+    let text = if let Ok(text) = std::str::from_utf8(bytes) {
+        text.to_owned()
+    } else if bytes
+        .windows(2)
+        .any(|pair| (0xc2..=0xdf).contains(&pair[0]) && (0x80..=0xbf).contains(&pair[1]))
+    {
+        String::from_utf8_lossy(bytes).into_owned()
+    } else {
+        decode_cp1252_cstr(bytes)
+    };
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
 pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
     let read_i32 = |off: usize| -> i32 {
         i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
@@ -395,6 +422,12 @@ pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
                     } else {
                         None
                     };
+                    let text_start = match wtype {
+                        4 => pos + 0x30,
+                        15 => pos + 0x34,
+                        _ => pos + stride,
+                    };
+                    let inline_text = read_inline_text(data, text_start, pos + stride);
                     out.push(UiWidgetRecord {
                         offset: pos,
                         widget_type: wtype,
@@ -407,6 +440,7 @@ pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
                         height,
                         color,
                         string_id,
+                        inline_text,
                     });
                     pos += stride;
                     continue;
@@ -422,6 +456,18 @@ pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
             } else {
                 None
             };
+            let text_stride = match wtype {
+                4 => 176usize,
+                15 => 188usize,
+                _ => 48,
+            };
+            let text_start = match wtype {
+                4 => pos + 0x30,
+                15 => pos + 0x34,
+                _ => pos + text_stride,
+            };
+            let inline_text =
+                read_inline_text(data, text_start, (pos + text_stride).min(data.len()));
             out.push(UiWidgetRecord {
                 offset: pos,
                 widget_type: wtype,
@@ -434,6 +480,7 @@ pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
                 height,
                 color,
                 string_id,
+                inline_text,
             });
             pos += 48;
         } else {
@@ -470,6 +517,25 @@ mod tests {
         for v in [1i32, 17, 0, 6, 347, 210, 330, 224, -1, 4, 0, 0] {
             scene.extend_from_slice(&v.to_le_bytes());
         }
+        let mut edit = vec![0u8; 188];
+        for (off, v) in [
+            (0usize, 15i32),
+            (4, 42),
+            (8, 0),
+            (12, 0),
+            (16, 10),
+            (20, 20),
+            (24, 52),
+            (28, 20),
+            (32, -2_172_482),
+        ] {
+            edit[off..off + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        edit[0x34..0x39].copy_from_slice(b"Senha");
+        let edited = parse_ui_scene_layout(&edit);
+        assert_eq!(edited.len(), 1);
+        assert_eq!(edited[0].inline_text.as_deref(), Some("Senha"));
+
         let widgets = parse_ui_scene_layout(&scene);
         assert_eq!(widgets.len(), 1);
         assert_eq!(
