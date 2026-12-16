@@ -63,11 +63,15 @@ pub fn classify_texture_alpha(rgba: &[u8]) -> AlphaClassification {
     }
 
     let mut min_alpha = 255u8;
+    let mut max_alpha = 0u8;
     let mut binary_count = 0usize;
     for px in pixels {
         let a = px[3];
         if a < min_alpha {
             min_alpha = a;
+        }
+        if a > max_alpha {
+            max_alpha = a;
         }
         if a <= 8 || a >= 247 {
             binary_count += 1;
@@ -79,6 +83,17 @@ pub fn classify_texture_alpha(rgba: &[u8]) -> AlphaClassification {
             mode: AlphaModeIr::Opaque,
             mode_name: "OPAQUE",
             reason: format!("all alpha >= 250 (min_alpha={min_alpha})"),
+            drop_alpha_channel: true,
+        };
+    }
+
+    if max_alpha < 128 {
+        return AlphaClassification {
+            mode: AlphaModeIr::Opaque,
+            mode_name: "OPAQUE",
+            reason: format!(
+                "alpha is not an opacity mask (max_alpha={max_alpha}, min_alpha={min_alpha})"
+            ),
             drop_alpha_channel: true,
         };
     }
@@ -1467,6 +1482,17 @@ mod tests {
         assert_eq!(c_blend.mode_name, "BLEND");
         assert!(!c_blend.drop_alpha_channel);
 
+        // 4. A low-alpha channel is not an opacity mask (max < 128) -> OPAQUE.
+        let mut gloss_rgba = Vec::new();
+        for i in 0..100u8 {
+            gloss_rgba.extend_from_slice(&[90, 80, 70, i % 20]);
+        }
+        let c_gloss = classify_texture_alpha(&gloss_rgba);
+        assert_eq!(c_gloss.mode, AlphaModeIr::Opaque);
+        assert_eq!(c_gloss.mode_name, "OPAQUE");
+        assert!(c_gloss.drop_alpha_channel);
+
+
         // Verify GLB embedded PNG color_type (IHDR byte 25: 2 = RGB, 6 = RGBA) and material JSON.
         let extract_png_color_type = |rgba: Vec<u8>, mode: AlphaModeIr| -> (u8, Value) {
             let mesh = StaticMeshIr {
@@ -1579,3 +1605,4 @@ mod tests {
         assert_eq!(json["textures"][0]["name"], "pc_mark_selling");
     }
 }
+
