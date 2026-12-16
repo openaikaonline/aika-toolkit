@@ -90,7 +90,7 @@ pub fn export_ui_assets(
     let mut icon_crops_written = 0usize;
     let mut sheet_tiles: Vec<Vec<u8>> = Vec::new();
 
-    let il_path = client_dir.join(TableKind::ItemList.relative_path(profile));
+    let il_path = client_dir.join(TableKind::ItemList.resolve_path(client_dir, profile));
     if let Ok(raw) = fs::read(&il_path) {
         if let Ok(tbl) = parse_item_list(&raw, profile) {
             items_total = tbl.records.len();

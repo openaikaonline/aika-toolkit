@@ -13,8 +13,8 @@ use aika_convert::{
     measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
     parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind, to_snake_case,
     validate_cross_references, write_manifest_json, write_rgba_png, write_skinned_character_glb,
-    BatchKind, ConvertError, NameRegistry, SectorExportOptions, TableKind, TextureResolver,
-    AN2_DEFAULT_FPS,
+    BatchKind, ChecksumPolicy, ConvertError, NameRegistry, SectorExportOptions, TableKind,
+    TextureResolver, AN2_DEFAULT_FPS,
 };
 use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
 use clap::{Parser, Subcommand};
@@ -608,7 +608,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     profile.status
                 );
                 for &kind in TableKind::ALL {
-                    let rel = kind.relative_path(&profile);
+                    let rel = kind.resolve_path(&resolved.path, &profile);
                     let full = resolved.path.join(&rel);
                     let raw = fs::read(&full).map_err(|source| ConvertError::Io {
                         path: full.clone(),
@@ -648,7 +648,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                             "unknown table name '{target}' (use `all` or a valid table name/file)"
                         ))
                     })?;
-                    let full = resolved.path.join(k.relative_path(&profile));
+                    let full = resolved.path.join(k.resolve_path(&resolved.path, &profile));
                     (k, full)
                 };
 
@@ -1778,7 +1778,15 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 let bk = BatchKind::parse(kstr).ok_or_else(|| {
                     ConvertError::InvalidArgument(format!("unknown batch kind '{kstr}'"))
                 })?;
-                let rep = run_batch_kind(bk, &resolved.path, &profile, &out, workers, resume)?;
+                let rep = run_batch_kind(
+                    bk,
+                    &resolved.path,
+                    &profile,
+                    &out,
+                    workers,
+                    resume,
+                    ChecksumPolicy::Required,
+                )?;
                 println!(
                     "Batch [{}] ({} threads): total={} converted={} skipped={} failed={} size={:.2} MiB time={:.2}s",
                     rep.kind,

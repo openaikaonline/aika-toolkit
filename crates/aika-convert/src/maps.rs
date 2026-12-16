@@ -735,7 +735,7 @@ fn navmesh_to_debug_glb(nav: &NavMeshIr) -> Result<Vec<u8>, ConvertError> {
 }
 
 fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32, String> {
-    let rel = TableKind::MeshList.relative_path(profile);
+    let rel = TableKind::MeshList.resolve_path(client_dir, profile);
     let p = client_dir.join(rel);
     let mut map = HashMap::new();
     if let Ok(raw) = fs::read(&p) {

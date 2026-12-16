@@ -31,7 +31,7 @@ pub use aika_formats::naming::{
     matches_snake_case, to_snake_case, to_snake_case_rel_path, to_snake_case_stem, ExportManifest,
     ManifestEntry, NameCollision, NameRegistry,
 };
-pub use aika_formats::table::TableError;
+pub use aika_formats::table::{ChecksumPolicy, TableError};
 pub use aika_formats::AssetProbe;
 pub use aika_ir::{
     AlphaModeIr, AnimationClipIr, AnimationEventIr, AnimationIr, AnimationTrailWindowIr,

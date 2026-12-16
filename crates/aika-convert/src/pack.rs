@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aika_formats::table::ChecksumPolicy;
 use aika_profile::VersionProfile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -273,7 +274,13 @@ pub fn convert_client_to_pack(
     let mut reports = Vec::with_capacity(kinds.len());
     for kind in kinds {
         reports.push(run_batch_kind(
-            kind, client_dir, profile, out_root, jobs, resume,
+            kind,
+            client_dir,
+            profile,
+            out_root,
+            jobs,
+            resume,
+            ChecksumPolicy::Warn,
         )?);
     }
 

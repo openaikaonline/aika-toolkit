@@ -2,9 +2,10 @@
 
 use crate::ConvertError;
 use aika_formats::table::{
-    parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list, parse_mesh_list,
-    parse_mesh_texture_list, parse_mob_pos, parse_npc_pos, parse_skill_data, parse_sl,
-    parse_valid_index, TableMeta,
+    parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list,
+    parse_item_list_with_policy, parse_mesh_list, parse_mesh_texture_list, parse_mob_pos,
+    parse_npc_pos, parse_skill_data, parse_skill_data_with_policy, parse_sl, parse_valid_index,
+    ChecksumPolicy, TableMeta,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -100,6 +101,58 @@ impl TableKind {
             TableKind::An2Info => PathBuf::from("Effect/An2Info.bin"),
         }
     }
+
+    /// Resolves a table on disk: the profile's exact file name when it exists,
+    /// otherwise the profile glob (`ItemList*.bin`, `SkillData*.bin`). Hybrid
+    /// clients can use a different numeric suffix than the detected profile.
+    pub fn resolve_path(self, client_dir: &Path, profile: &VersionProfile) -> PathBuf {
+        let exact = self.relative_path(profile);
+        if client_dir.join(&exact).is_file() {
+            return exact;
+        }
+
+        let raw_glob = match self {
+            TableKind::ItemList => profile.tables.item_list.file_glob.as_str(),
+            TableKind::SkillData => profile.tables.skill_data.file_glob.as_str(),
+            _ => return exact,
+        };
+        let glob: String = if raw_glob.contains('*') {
+            raw_glob.to_owned()
+        } else {
+            let stem_end = raw_glob
+                .find(|c: char| c.is_ascii_digit())
+                .unwrap_or(raw_glob.len());
+            let ext_start = raw_glob.rfind('.').unwrap_or(raw_glob.len());
+            format!("{}*{}", &raw_glob[..stem_end], &raw_glob[ext_start..])
+        };
+        let prefix = glob.split('*').next().unwrap_or("");
+        let suffix = glob.rsplit('*').next().unwrap_or("");
+
+        let Ok(entries) = fs::read_dir(client_dir) else {
+            return exact;
+        };
+        let mut candidates: Vec<String> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if !path.is_file() {
+                    return None;
+                }
+                let name = path.file_name()?.to_string_lossy().into_owned();
+                let middle = name.strip_prefix(prefix)?.strip_suffix(suffix)?;
+                if middle.is_empty() || !middle.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                Some(name)
+            })
+            .collect();
+        candidates.sort();
+        candidates
+            .into_iter()
+            .next()
+            .map(PathBuf::from)
+            .unwrap_or(exact)
+    }
 }
 
 /// Decodes a binary table and serializes it to canonical pretty-printed JSON bytes.
@@ -178,6 +231,33 @@ pub fn export_table_json(
     }
 }
 
+/// Like [`export_table_json`] but item/skill tables accept a mismatching
+/// checksum trailer under [`ChecksumPolicy::Warn`].
+pub fn export_table_json_with_policy(
+    kind: TableKind,
+    raw: &[u8],
+    profile: &VersionProfile,
+    source_path: &Path,
+    policy: ChecksumPolicy,
+) -> Result<(TableMeta, Vec<u8>), ConvertError> {
+    let wrap_err = |source| ConvertError::Table {
+        path: source_path.to_path_buf(),
+        source,
+    };
+    match kind {
+        TableKind::ItemList => {
+            let table = parse_item_list_with_policy(raw, profile, policy).map_err(wrap_err)?;
+            let meta = table.meta.clone();
+            Ok((meta, serialize_json(&table)))
+        }
+        TableKind::SkillData => {
+            let table = parse_skill_data_with_policy(raw, profile, policy).map_err(wrap_err)?;
+            let meta = table.meta.clone();
+            Ok((meta, serialize_json(&table)))
+        }
+        _ => export_table_json(kind, raw, profile, source_path),
+    }
+}
 fn serialize_json<T: Serialize>(value: &T) -> Vec<u8> {
     let mut s = serde_json::to_string_pretty(value).expect("serialize table JSON");
     s.push('\n');
@@ -204,7 +284,7 @@ pub fn validate_cross_references(
         fs::read(&full).map_err(|source| ConvertError::Io { path: full, source })
     };
 
-    let item_path = TableKind::ItemList.relative_path(profile);
+    let item_path = TableKind::ItemList.resolve_path(client_root, profile);
     let item_list = parse_item_list(&read_file(item_path.clone())?, profile).map_err(|source| {
         ConvertError::Table {
             path: client_root.join(&item_path),
@@ -212,7 +292,7 @@ pub fn validate_cross_references(
         }
     })?;
 
-    let mesh_list_path = TableKind::MeshList.relative_path(profile);
+    let mesh_list_path = TableKind::MeshList.resolve_path(client_root, profile);
     let mesh_list =
         parse_mesh_list(&read_file(mesh_list_path.clone())?, "mesh_list").map_err(|source| {
             ConvertError::Table {
@@ -221,7 +301,7 @@ pub fn validate_cross_references(
             }
         })?;
 
-    let tex_list_path = TableKind::MeshTextureList.relative_path(profile);
+    let tex_list_path = TableKind::MeshTextureList.resolve_path(client_root, profile);
     let tex_list =
         parse_mesh_texture_list(&read_file(tex_list_path.clone())?).map_err(|source| {
             ConvertError::Table {
@@ -230,7 +310,7 @@ pub fn validate_cross_references(
             }
         })?;
 
-    let ani_path = TableKind::AniTable.relative_path(profile);
+    let ani_path = TableKind::AniTable.resolve_path(client_root, profile);
     let ani_table = parse_ani_table(&read_file(ani_path.clone())?, profile).map_err(|source| {
         ConvertError::Table {
             path: client_root.join(&ani_path),
@@ -335,4 +415,72 @@ pub fn validate_cross_references(
     });
 
     Ok(checks)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use aika_formats::table::parse_ani_table;
+    use aika_profile::{ProfileRegistry, VersionProfile};
+
+    use super::TableKind;
+
+    fn profile() -> VersionProfile {
+        ProfileRegistry::load_builtins()
+            .expect("builtin profiles")
+            .get("header12_suffix11_sl72")
+            .expect("known profile")
+            .clone()
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("aika-convert-table-{tag}-{unique}"));
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn table_path_falls_back_to_the_glob_suffix() {
+        let dir = temp_dir("glob");
+        let profile = profile();
+        assert_eq!(
+            TableKind::ItemList.resolve_path(&dir, &profile),
+            PathBuf::from("ItemList11.bin")
+        );
+
+        fs::write(dir.join("ItemList4.bin"), b"x").expect("write");
+        assert_eq!(
+            TableKind::ItemList.resolve_path(&dir, &profile),
+            PathBuf::from("ItemList4.bin")
+        );
+
+        fs::write(dir.join("ItemList4 EN.bin"), b"x").expect("write");
+        assert_eq!(
+            TableKind::ItemList.resolve_path(&dir, &profile),
+            PathBuf::from("ItemList4.bin"),
+            "localized variants are not numeric suffixes"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ani_table_slots_are_derived_from_file_size() {
+        let mut profile = profile();
+        profile.tables.bone_ani_list.skeleton_capacity = 1;
+        profile.tables.ani_table.slots = 1520;
+
+        let raw = vec![0_u8; 1540 * 14];
+        let table = parse_ani_table(&raw, &profile).expect("parse");
+
+        assert_eq!(table.slots_per_skeleton, 1540);
+        assert_eq!(table.meta.total_slots, 1540);
+    }
 }

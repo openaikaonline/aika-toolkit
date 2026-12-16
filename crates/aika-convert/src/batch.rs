@@ -10,10 +10,11 @@ use crate::effects::{audit_client_effects, export_effect_samples};
 use crate::glb::write_skinned_character_glb;
 use crate::maps::{assemble_sector_scene, discover_sectors, write_rgba_png, SectorExportOptions};
 use crate::meshes::{collect_ms3_files, convert_ms3_bytes_to_glb, TextureResolver};
-use crate::tables::{export_table_json, TableKind};
+use crate::tables::{export_table_json_with_policy, TableKind};
 use crate::ui::export_ui_assets;
 use crate::{convert_jit_to_png, write_manifest_json, ConvertError};
 use aika_formats::naming::{to_snake_case, NameCollision, NameRegistry};
+use aika_formats::table::ChecksumPolicy;
 use aika_profile::VersionProfile;
 use serde::Serialize;
 use std::fs;
@@ -159,6 +160,7 @@ pub fn run_batch_kind(
     out_root: &Path,
     jobs: usize,
     resume: bool,
+    table_policy: ChecksumPolicy,
 ) -> Result<BatchKindReport, ConvertError> {
     let t0 = Instant::now();
     let kind_dir = out_root.join(kind.as_str());
@@ -205,7 +207,7 @@ pub fn run_batch_kind(
                 .map(|k| {
                     let cname = k.canonical_name();
                     registry.register_path(
-                        &k.relative_path(profile)
+                        &k.resolve_path(client_dir, profile)
                             .to_string_lossy()
                             .replace('\\', "/"),
                         Some("json"),
@@ -222,10 +224,11 @@ pub fn run_batch_kind(
                 if resume && is_nonempty_file(&dst) {
                     return Ok(false);
                 }
-                let src = client_dir.join(tk.relative_path(profile));
+                let src = client_dir.join(tk.resolve_path(client_dir, profile));
                 let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
                 let (_meta, bytes) =
-                    export_table_json(*tk, &raw, profile, &src).map_err(|e| e.to_string())?;
+                    export_table_json_with_policy(*tk, &raw, profile, &src, table_policy)
+                        .map_err(|e| e.to_string())?;
                 fs::write(&dst, bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
                 Ok(true)
             });
