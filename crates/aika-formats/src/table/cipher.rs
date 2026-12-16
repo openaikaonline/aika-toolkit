@@ -192,6 +192,51 @@ pub struct DecryptedContainer {
     pub roundtrip_ok: bool,
 }
 
+/// Whether a mismatching `sum32` trailer aborts parsing or is reported only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChecksumPolicy {
+    #[default]
+    Required,
+    Warn,
+}
+
+/// Everything needed to unwrap one table container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableContainerSpec {
+    pub header_len: usize,
+    pub record_size: usize,
+    pub cipher: CipherKind,
+    pub checksum: ChecksumKind,
+    pub checksum_start_k: usize,
+    pub policy: ChecksumPolicy,
+}
+
+impl TableContainerSpec {
+    #[must_use]
+    pub const fn new(
+        header_len: usize,
+        record_size: usize,
+        cipher: CipherKind,
+        checksum: ChecksumKind,
+        checksum_start_k: usize,
+    ) -> Self {
+        Self {
+            header_len,
+            record_size,
+            cipher,
+            checksum,
+            checksum_start_k,
+            policy: ChecksumPolicy::Required,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_policy(mut self, policy: ChecksumPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+}
+
 /// Unwraps a `.bin` table container: checks size alignment, decrypts, verifies checksum,
 /// and validates byte-exact re-encryption round-trip.
 pub fn unwrap_table_container(
@@ -202,6 +247,26 @@ pub fn unwrap_table_container(
     checksum: ChecksumKind,
     checksum_start_k: usize,
 ) -> Result<DecryptedContainer, TableError> {
+    unwrap_table_container_with_policy(
+        raw,
+        TableContainerSpec::new(header_len, record_size, cipher, checksum, checksum_start_k),
+    )
+}
+
+/// Like [`unwrap_table_container`] but a `Warn` policy keeps a mismatching trailer
+/// (data quirk) while still reporting both checksums.
+pub fn unwrap_table_container_with_policy(
+    raw: &[u8],
+    spec: TableContainerSpec,
+) -> Result<DecryptedContainer, TableError> {
+    let TableContainerSpec {
+        header_len,
+        record_size,
+        cipher,
+        checksum,
+        checksum_start_k,
+        policy,
+    } = spec;
     if record_size == 0 {
         return Err(TableError::InvalidRecordSize(0));
     }
@@ -239,7 +304,7 @@ pub fn unwrap_table_container(
                 raw[body_end + 3],
             ]);
             let computed = compute_sum32(&plain_body, record_count, record_size, checksum_start_k);
-            if stored != computed {
+            if stored != computed && policy == ChecksumPolicy::Required {
                 return Err(TableError::ChecksumMismatch { stored, computed });
             }
             (Some(stored), Some(computed))

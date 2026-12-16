@@ -4,7 +4,10 @@
 //! where they vary across client generations. Unknown fields use stable `unk_0x<offset>`
 //! names matching their byte offset within the binary record.
 
-use crate::table::cipher::{unwrap_table_container, ChecksumKind, CipherKind};
+use crate::table::cipher::{
+    unwrap_table_container, unwrap_table_container_with_policy, ChecksumKind, ChecksumPolicy,
+    CipherKind, TableContainerSpec,
+};
 use crate::table::{decode_cp1252_cstr, decode_cstr_with_profile, TableError};
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -98,16 +101,27 @@ pub struct ItemListTable {
 }
 
 pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListTable, TableError> {
+    parse_item_list_with_policy(raw, profile, ChecksumPolicy::Required)
+}
+
+pub fn parse_item_list_with_policy(
+    raw: &[u8],
+    profile: &VersionProfile,
+    policy: ChecksumPolicy,
+) -> Result<ItemListTable, TableError> {
     let spec = &profile.tables.item_list;
     let cipher = CipherKind::from_name(&spec.cipher)?;
     let checksum = ChecksumKind::from_name(&spec.checksum)?;
-    let dec = unwrap_table_container(
+    let dec = unwrap_table_container_with_policy(
         raw,
-        profile.table_container.header_len,
-        spec.record_size,
-        cipher,
-        checksum,
-        spec.checksum_start_k,
+        TableContainerSpec::new(
+            profile.table_container.header_len,
+            spec.record_size,
+            cipher,
+            checksum,
+            spec.checksum_start_k,
+        )
+        .with_policy(policy),
     )?;
     if dec.record_size < 440 {
         return Err(TableError::InvalidRecordSize(dec.record_size));
@@ -178,7 +192,7 @@ pub fn parse_item_list(raw: &[u8], profile: &VersionProfile) -> Result<ItemListT
             record_size: dec.record_size,
             header_hex: encode_hex(&dec.header),
             checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
-            checksum_ok: true,
+            checksum_ok: dec.stored_checksum == dec.computed_checksum,
             roundtrip_ok: dec.roundtrip_ok,
             encoding_counts,
         },
@@ -219,16 +233,27 @@ pub fn parse_skill_data(
     raw: &[u8],
     profile: &VersionProfile,
 ) -> Result<SkillDataTable, TableError> {
+    parse_skill_data_with_policy(raw, profile, ChecksumPolicy::Required)
+}
+
+pub fn parse_skill_data_with_policy(
+    raw: &[u8],
+    profile: &VersionProfile,
+    policy: ChecksumPolicy,
+) -> Result<SkillDataTable, TableError> {
     let spec = &profile.tables.skill_data;
     let cipher = CipherKind::from_name(&spec.cipher)?;
     let checksum = ChecksumKind::from_name(&spec.checksum)?;
-    let dec = unwrap_table_container(
+    let dec = unwrap_table_container_with_policy(
         raw,
-        profile.table_container.header_len,
-        spec.record_size,
-        cipher,
-        checksum,
-        spec.checksum_start_k,
+        TableContainerSpec::new(
+            profile.table_container.header_len,
+            spec.record_size,
+            cipher,
+            checksum,
+            spec.checksum_start_k,
+        )
+        .with_policy(policy),
     )?;
     if dec.record_size < 684 {
         return Err(TableError::InvalidRecordSize(dec.record_size));
@@ -282,7 +307,7 @@ pub fn parse_skill_data(
             record_size: dec.record_size,
             header_hex: encode_hex(&dec.header),
             checksum_hex: dec.stored_checksum.map(|c| format!("0x{c:08X}")),
-            checksum_ok: true,
+            checksum_ok: dec.stored_checksum == dec.computed_checksum,
             roundtrip_ok: dec.roundtrip_ok,
             encoding_counts,
         },
@@ -476,14 +501,16 @@ pub struct AniTable {
 
 pub fn parse_ani_table(raw: &[u8], profile: &VersionProfile) -> Result<AniTable, TableError> {
     let skels = profile.tables.bone_ani_list.skeleton_capacity;
-    let slots = profile.tables.ani_table.slots;
-    let expected = skels * slots * ANI_TABLE_RECORD_SIZE;
-    if raw.len() != expected {
+    let per_skeleton = skels * ANI_TABLE_RECORD_SIZE;
+    if per_skeleton == 0 || !raw.len().is_multiple_of(per_skeleton) {
         return Err(TableError::SizeMismatch {
             body_len: raw.len(),
-            record_size: skels * ANI_TABLE_RECORD_SIZE,
+            record_size: per_skeleton.max(1),
         });
     }
+    // The record grid is self-describing by file size; the profile value is a
+    // hint and hybrid clients can ship a different slot count.
+    let slots = raw.len() / per_skeleton;
 
     let mut records = Vec::new();
     for s in 0..skels {

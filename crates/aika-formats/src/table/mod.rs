@@ -4,16 +4,18 @@ pub mod cipher;
 pub mod parsers;
 
 pub use cipher::{
-    compute_sum32, decrypt_bytes, encrypt_bytes, unwrap_table_container, ChecksumKind, CipherKind,
-    DecryptedContainer, BIN_KEY_1, BIN_KEY_2, BIN_KEY_3,
+    compute_sum32, decrypt_bytes, encrypt_bytes, unwrap_table_container,
+    unwrap_table_container_with_policy, ChecksumKind, ChecksumPolicy, CipherKind,
+    DecryptedContainer, TableContainerSpec, BIN_KEY_1, BIN_KEY_2, BIN_KEY_3,
 };
 pub use parsers::{
-    parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list, parse_mesh_list,
-    parse_mesh_texture_list, parse_mob_pos, parse_npc_pos, parse_skill_data, parse_sl,
-    parse_valid_index, An2InfoRecord, An2InfoTable, AniTable, AniTableEntry, BoneAniListTable,
-    BoneAniRecord, Coord2D, ItemListTable, ItemRecord, MeshListEntry, MeshListTable,
-    MeshTextureEntry, MeshTextureListTable, MobPosRecord, MobPosTable, NpcPosRecord, NpcPosTable,
-    SkillDataTable, SkillRecord, SlRecord, SlTable, TableMeta, ValidIndexSkeleton, ValidIndexTable,
+    parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list,
+    parse_item_list_with_policy, parse_mesh_list, parse_mesh_texture_list, parse_mob_pos,
+    parse_npc_pos, parse_skill_data, parse_skill_data_with_policy, parse_sl, parse_valid_index,
+    An2InfoRecord, An2InfoTable, AniTable, AniTableEntry, BoneAniListTable, BoneAniRecord, Coord2D,
+    ItemListTable, ItemRecord, MeshListEntry, MeshListTable, MeshTextureEntry,
+    MeshTextureListTable, MobPosRecord, MobPosTable, NpcPosRecord, NpcPosTable, SkillDataTable,
+    SkillRecord, SlRecord, SlTable, TableMeta, ValidIndexSkeleton, ValidIndexTable,
 };
 
 use thiserror::Error;
@@ -165,6 +167,13 @@ mod tests {
             parse_item_list(&file, prof),
             Err(TableError::ChecksumMismatch { .. })
         ));
+
+        // The same stale trailer is accepted (and reported) under Warn.
+        let lenient = parse_item_list_with_policy(&file, prof, ChecksumPolicy::Warn)
+            .expect("warn policy keeps a mismatching trailer");
+        assert!(!lenient.meta.checksum_ok);
+        assert!(lenient.meta.roundtrip_ok);
+        assert_eq!(lenient.records.len(), 1);
     }
 
     #[test]
