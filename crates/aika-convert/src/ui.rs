@@ -9,8 +9,8 @@ use aika_formats::naming::{to_snake_case_stem, NameRegistry};
 use aika_formats::table::parse_item_list;
 use aika_formats::ui::{
     map_item_icon_id, parse_colored_text_dat_with_profile, parse_strdef_with_profile,
-    parse_ui_scene_layout, parse_ui_texture_list, parse_ypoint_dat, parse_ypoint_links_dat,
-    UiWidgetRecord, ITEM_ICON_SIZE,
+    parse_texture_set, parse_ui_scene_layout, parse_ui_texture_list, parse_ypoint_dat,
+    parse_ypoint_links_dat, UiWidgetRecord, ITEM_ICON_SIZE,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -235,6 +235,17 @@ pub fn export_ui_assets(
                     source,
                 }
             })?;
+        }
+    }
+
+    // 4b. Export TextureSet.bin -> JSON (sprite frames for every UI texture set).
+    let texture_set_path = ui_dir.join("TextureSet.bin");
+    if let Ok(raw) = fs::read(&texture_set_path) {
+        if let Ok(sets) = parse_texture_set(&raw) {
+            let text = serde_json::to_string_pretty(&sets).unwrap_or_default();
+            let dst = out_dir.join("texture_set.json");
+            fs::write(&dst, text).map_err(|source| ConvertError::Io { path: dst, source })?;
+            manifest.register_path("TextureSet.bin", Some("json"), "ui_texture_set");
         }
     }
 

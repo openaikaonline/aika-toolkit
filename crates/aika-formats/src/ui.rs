@@ -14,6 +14,7 @@ use thiserror::Error;
 
 pub const UI_TEXTURE_RECORD_SIZE: usize = 260;
 pub const STRDEF_RECORD_SIZE: usize = 128;
+pub const TEXTURE_SET_FRAME_SIZE: usize = 28;
 /// Confirmed icon tile size in `UI/ItemIconsNN.jit` (`1024x1024` atlases with 16 px right/bottom margin).
 pub const ITEM_ICON_SIZE: u32 = 42;
 pub const ITEM_ICONS_PER_ROW: u32 = 24;
@@ -39,6 +40,23 @@ pub enum UiError {
 pub struct UiTextureEntry {
     pub id: usize,
     pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TextureSetFrame {
+    pub texture_index: i32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub offset_x: i32,
+    pub offset_y: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TextureSet {
+    pub id: i32,
+    pub frames: Vec<TextureSetFrame>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,6 +131,60 @@ pub fn parse_ui_texture_list(data: &[u8]) -> Result<Vec<UiTextureEntry>, UiError
         if !path.is_empty() {
             out.push(UiTextureEntry { id, path });
         }
+    }
+    Ok(out)
+}
+
+/// Parses `UI/TextureSet.bin`: a sequence of `(set_id, frame_count, frames[frame_count])`
+/// where each frame is `(texture_index, src_x, src_y, src_width, src_height, offset_x, offset_y)`.
+pub fn parse_texture_set(data: &[u8]) -> Result<Vec<TextureSet>, UiError> {
+    let read_i32 = |off: usize| -> i32 {
+        i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
+    };
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < data.len() {
+        if pos + 8 > data.len() {
+            return Err(UiError::UnexpectedEof {
+                table: "TextureSet.bin",
+                offset: pos,
+                len: data.len(),
+            });
+        }
+        let id = read_i32(pos);
+        let count = read_i32(pos + 4);
+        pos += 8;
+        if count < 0 {
+            return Err(UiError::UnexpectedEof {
+                table: "TextureSet.bin",
+                offset: pos,
+                len: data.len(),
+            });
+        }
+        #[allow(clippy::cast_sign_loss)]
+        let count = count as usize;
+        let bytes = count.checked_mul(TEXTURE_SET_FRAME_SIZE);
+        if bytes.is_none_or(|bytes| pos + bytes > data.len()) {
+            return Err(UiError::UnexpectedEof {
+                table: "TextureSet.bin",
+                offset: pos,
+                len: data.len(),
+            });
+        }
+        let mut frames = Vec::with_capacity(count);
+        for _ in 0..count {
+            frames.push(TextureSetFrame {
+                texture_index: read_i32(pos),
+                x: read_i32(pos + 4),
+                y: read_i32(pos + 8),
+                width: read_i32(pos + 12),
+                height: read_i32(pos + 16),
+                offset_x: read_i32(pos + 20),
+                offset_y: read_i32(pos + 24),
+            });
+            pos += TEXTURE_SET_FRAME_SIZE;
+        }
+        out.push(TextureSet { id, frames });
     }
     Ok(out)
 }
@@ -408,6 +480,25 @@ mod tests {
                 widgets[0].height
             ),
             (347, 210, 330, 224)
+        );
+
+        let mut sets = Vec::new();
+        for v in [175i32, 1, 39, 649, 345, 220, 158, 0, 0] {
+            sets.extend_from_slice(&v.to_le_bytes());
+        }
+        let parsed = parse_texture_set(&sets).expect("texture set");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].id, 175);
+        assert_eq!(parsed[0].frames.len(), 1);
+        assert_eq!(parsed[0].frames[0].texture_index, 39);
+        assert_eq!(
+            (
+                parsed[0].frames[0].x,
+                parsed[0].frames[0].y,
+                parsed[0].frames[0].width,
+                parsed[0].frames[0].height
+            ),
+            (649, 345, 220, 158)
         );
     }
 }
