@@ -1,27 +1,35 @@
 -- Network Monitor: logs authorized traffic observed by the network
--- instrumentor. Events only appear once the WSOCK32 instrumentation is
--- validated in the client (see docs/runtime/INSTRUMENTATION.md).
+-- instrumentor (WSOCK32 IAT hooks). Each event carries the copied buffer
+-- (up to 4096 bytes) in `data`; the hex dump below truncates to 64 bytes.
 
 local module = {}
 
+local function hexdump(bytes, limit)
+    limit = limit or 64
+    local out = {}
+    local n = math.min(#bytes, limit)
+    for i = 1, n do
+        out[#out + 1] = string.format("%02X", string.byte(bytes, i))
+    end
+    local text = table.concat(out, " ")
+    if #bytes > limit then
+        text = text .. " ..."
+    end
+    return text
+end
+
+local function log_event(event, direction)
+    Logger.info(string.format("net.%s dir=%s opcode=%s size=%s data=%s",
+        event.id, direction, tostring(event.opcode), tostring(event.size),
+        event.data and hexdump(event.data) or "(sem dados)"))
+end
+
 function module.on_enable()
-    Events.on("net.connect", function(event)
-        Logger.info("net.connect seq=" .. tostring(event.seq))
-    end)
-
-    Events.on("net.send", function(event)
-        Logger.info(string.format("net.send opcode=%s size=%s",
-            tostring(event.opcode), tostring(event.size)))
-    end)
-
-    Events.on("net.recv", function(event)
-        Logger.info(string.format("net.recv opcode=%s size=%s",
-            tostring(event.opcode), tostring(event.size)))
-    end)
-
-    Events.on("net.close", function()
-        Logger.info("net.close")
-    end)
+    Events.on("net.connect", function(event) log_event(event, "send") end)
+    Events.on("net.send", function(event) log_event(event, "send") end)
+    Events.on("net.recv", function(event) log_event(event, "recv") end)
+    Events.on("net.close", function(event) log_event(event, "send") end)
+    Logger.info("network-monitor: inscrito em net.connect/send/recv/close")
 end
 
 return module
