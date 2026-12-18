@@ -1,4 +1,4 @@
-﻿//! Event model, catalog and queueing shared by every runtime subsystem.
+//! Event model, catalog and queueing shared by every runtime subsystem.
 
 pub mod bus;
 mod queue;
@@ -284,4 +284,3 @@ mod tests {
         assert!(!text.contains("[1, 2, 3]"));
     }
 }
-

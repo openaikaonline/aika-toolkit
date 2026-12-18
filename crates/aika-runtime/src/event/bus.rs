@@ -1,4 +1,4 @@
-﻿//! Central event bus: catalog + bounded queues + observer dispatch.
+//! Central event bus: catalog + bounded queues + observer dispatch.
 //!
 //! Threading model: `publish` may be called from any thread and never blocks.
 //! `pump_main` must be called from the main (game) thread and is the only
@@ -391,4 +391,3 @@ fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
         "unknown panic payload".to_string()
     }
 }
-

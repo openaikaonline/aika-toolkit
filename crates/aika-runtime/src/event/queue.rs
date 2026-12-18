@@ -1,4 +1,4 @@
-﻿//! Bounded per-class event queues with explicit overflow policies.
+//! Bounded per-class event queues with explicit overflow policies.
 
 use super::{Event, EventClass};
 use std::collections::VecDeque;
@@ -137,4 +137,3 @@ mod tests {
         assert_eq!(queue.pop().unwrap().seq, 1);
     }
 }
-

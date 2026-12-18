@@ -102,6 +102,12 @@ impl From<std::io::Error> for ScriptError {
     }
 }
 
+impl From<mlua::Error> for ScriptError {
+    fn from(err: mlua::Error) -> Self {
+        ScriptError::new(ErrorKind::Lua, err.to_string())
+    }
+}
+
 impl From<toml::de::Error> for ScriptError {
     fn from(err: toml::de::Error) -> Self {
         ScriptError::config(err.to_string())
