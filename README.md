@@ -1,4 +1,4 @@
-# aika-toolkit
+﻿# aika-toolkit
 
 > **Unofficial project.** Not affiliated with, endorsed by, or sponsored by the game's publisher or developers. Game names are trademarks of their owners.
 
@@ -6,6 +6,25 @@ A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) f
 
 > **No game assets included:** This repository contains **zero** game files, binaries, textures, meshes, or copyrighted data. You must point the tools at your own local client installation. Intended strictly for educational, preservation, and interoperability use; anti-cheat, protection bypasses, and cracks are out of scope.
 
+## AIKA Runtime (in-process extensibility)
+
+The workspace also contains an experimental in-process runtime for the 32-bit AIKA Online client, documented under [`docs/runtime/`](docs/runtime/):
+
+| Crate | Target | Purpose |
+| :--- | :--- | :--- |
+| `aika-runtime` | `i686-pc-windows-msvc` | Event bus, observer registry, sandboxed Lua 5.4 host, module system, named-pipe IPC and instrumentation sources |
+| `aika-runtime-proxy` | `i686-pc-windows-msvc` | Conventional `dinput8.dll` proxy that boots the runtime lazily, outside the loader lock |
+| `aika-runtime-host` | any | External developer console CLI (status, scripts, modules, events, observers, diagnostics, Lua console) |
+
+The runtime never patches the game executable: dropping `dinput8.dll` + `aika_runtime.dll` next to a *copy* of the client enables it, and deleting the proxy reverts everything. It is observation/extensibility tooling only - no anti-cheat bypass, no packet manipulation.
+
+```powershell
+# build for the 32-bit client
+cargo build --target i686-pc-windows-msvc -p aika-runtime -p aika-runtime-proxy --profile runtime --lib
+# development runtime + external console
+cargo run -p aika-runtime --example dev_runtime
+cargo run -p aika-runtime-host -- --pid <pid> status
+```
 ## Features
 
 | Area | Input Formats | Output Formats | Coverage |
@@ -86,9 +105,9 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace \
 
 Start at the [Documentation Index](docs/index.md):
 
-- [Getting Started](docs/getting-started.md) — build, configuration, first conversions, Blender workflow
-- [Architecture](docs/architecture.md) — crates, pipeline diagram, version profiles
-- [Format Specifications](docs/formats/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
+- [Getting Started](docs/getting-started.md) â€” build, configuration, first conversions, Blender workflow
+- [Architecture](docs/architecture.md) â€” crates, pipeline diagram, version profiles
+- [Format Specifications](docs/formats/README.md) â€” `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
 - [Coverage & Verification Status](docs/status.md) & [Client Verification Matrix](docs/verification.md)
 - [Known Limitations](docs/limitations.md) & [Conventions](docs/conventions.md)
 
@@ -99,3 +118,4 @@ Version 0.1.0. Every supported asset format is decoded and verified against two 
 ## License
 
 Dual-licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
