@@ -7,6 +7,8 @@ members = [
     "crates/aika-ir",
     "crates/aika-convert",
     "crates/aika-inspect",
+    "crates/aika-runtime",
+    "crates/aika-runtime-proxy",
 ]
 
 [workspace.package]
@@ -22,7 +24,9 @@ publish = false
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
+crossbeam-channel = "0.5"
 encoding_rs = "0.8"
+mlua = { version = "0.12", features = ["lua54", "vendored", "send"] }
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,6 +34,7 @@ sha2 = "0.11"
 thiserror = "2"
 toml = "1"
 tracing = "0.1"
+windows-sys = "0.59"
 
 [profile.dev]
 split-debuginfo = "unpacked"
@@ -50,3 +55,10 @@ strip = "symbols"
 inherits = "release"
 lto = "thin"
 codegen-units = 1
+
+# In-process runtime builds must unwind: a panic inside the game process is
+# caught at the FFI boundary instead of aborting the host.
+[profile.runtime]
+inherits = "release"
+panic = "unwind"
+strip = "none"

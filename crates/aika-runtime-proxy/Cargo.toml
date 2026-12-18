@@ -1,0 +1,23 @@
+[package]
+name = "aika-runtime-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Conventional dinput8.dll proxy that bootstraps the AIKA Runtime inside the game process."
+
+[lib]
+name = "dinput8"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+] }
+
+[[bin]]
+name = "proxy_smoke"
+path = "src/bin/proxy_smoke.rs"
