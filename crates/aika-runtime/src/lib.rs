@@ -19,6 +19,7 @@ pub mod ipc;
 pub mod logging;
 pub mod lua;
 pub mod modules;
+pub mod net;
 pub mod observer;
 pub mod platform;
 pub mod runtime;
