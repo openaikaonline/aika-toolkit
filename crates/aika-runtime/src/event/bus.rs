@@ -382,6 +382,10 @@ impl EventBus {
     }
 }
 
+thread_local! {
+    static IN_PUMP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
     if let Some(text) = payload.downcast_ref::<&str>() {
         (*text).to_string()

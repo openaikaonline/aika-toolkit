@@ -1,0 +1,11 @@
+[module]
+id = "network-monitor"
+name = "Network Monitor"
+version = "0.1.0"
+entry = "init.lua"
+runtime = ">=0.1, <0.2"
+order = 20
+
+[permissions]
+events = ["net.connect", "net.send", "net.recv", "net.close"]
+capabilities = ["log.write", "observe.net"]

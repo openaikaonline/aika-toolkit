@@ -64,10 +64,46 @@ pub fn register_standard_events(bus: &EventBus) -> Result<(), BusError> {
             "win32 window message",
         ),
         EventMeta::new(
+            "window.focus",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "window activate/deactivate",
+        ),
+        EventMeta::new(
+            "window.resize",
+            EventClass::Lossy,
+            Stability::Experimental,
+            "window size changed",
+        ),
+        EventMeta::new(
+            "window.close",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "window close requested",
+        ),
+        EventMeta::new(
             "input.key",
             EventClass::Reliable,
             Stability::Experimental,
             "keyboard input",
+        ),
+        EventMeta::new(
+            "input.key_down",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "key pressed",
+        ),
+        EventMeta::new(
+            "input.key_up",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "key released",
+        ),
+        EventMeta::new(
+            "input.mouse",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "mouse message",
         ),
         EventMeta::new(
             "net.connect",

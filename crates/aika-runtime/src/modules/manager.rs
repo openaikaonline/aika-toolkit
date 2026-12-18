@@ -151,9 +151,14 @@ impl ModuleManager {
     }
 
     /// Load and enable every module in dependency order.
+    ///
+    /// A failing module never prevents the others from starting: failures are
+    /// logged and the returned list contains only modules that reached the
+    /// enabled state.
     pub fn start_all(&self) -> Result<Vec<String>, ScriptError> {
         let order = self.validate()?;
         let mut started = Vec::new();
+        let mut failures = Vec::new();
         for id in order {
             let enabled = self
                 .lock()
@@ -163,9 +168,24 @@ impl ModuleManager {
             if !enabled {
                 continue;
             }
-            self.load(&id)?;
-            self.enable(&id)?;
-            started.push(id);
+            match self.load(&id).and_then(|_| self.enable(&id)) {
+                Ok(()) => started.push(id),
+                Err(err) => {
+                    self.logger
+                        .error("modules", format!("module '{id}' failed to start: {err}"));
+                    failures.push(format!("{id}: {err}"));
+                }
+            }
+        }
+        if !failures.is_empty() {
+            self.logger.warn(
+                "modules",
+                format!(
+                    "{} module(s) failed: {}",
+                    failures.len(),
+                    failures.join("; ")
+                ),
+            );
         }
         Ok(started)
     }

@@ -170,6 +170,36 @@ fn make_events(
     };
     table.set("once", once)?;
 
+    let shared_catalog = Arc::clone(shared);
+    table.set(
+        "catalog",
+        lua.create_function(move |lua, ()| {
+            let list = lua.create_table()?;
+            for (index, meta) in shared_catalog.bus.catalog().into_iter().enumerate() {
+                let entry = lua.create_table()?;
+                entry.set("id", meta.id.as_str())?;
+                entry.set("version", meta.version)?;
+                entry.set(
+                    "class",
+                    match meta.class {
+                        crate::event::EventClass::Reliable => "reliable",
+                        crate::event::EventClass::Lossy => "lossy",
+                    },
+                )?;
+                entry.set(
+                    "stability",
+                    match meta.stability {
+                        crate::event::Stability::Stable => "stable",
+                        crate::event::Stability::Experimental => "experimental",
+                        crate::event::Stability::Internal => "internal",
+                    },
+                )?;
+                entry.set("description", meta.description)?;
+                list.set(index + 1, entry)?;
+            }
+            Ok(list)
+        })?,
+    )?;
     let shared_off = Arc::clone(shared);
     table.set(
         "off",

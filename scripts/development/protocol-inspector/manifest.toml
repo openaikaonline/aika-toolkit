@@ -1,0 +1,10 @@
+[module]
+id = "protocol-inspector"
+name = "Protocol Inspector"
+version = "0.1.0"
+entry = "init.lua"
+runtime = ">=0.1, <0.2"
+order = 30
+
+[permissions]
+capabilities = ["log.write"]

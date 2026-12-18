@@ -1,0 +1,27 @@
+# AIKA Runtime deployment configuration (copy next to AIKA.exe).
+[runtime]
+fail_policy = "degrade"
+data_dir = "aika-runtime-data"
+
+[limits]
+lua_memory_mb = 24
+instructions_per_callback = 200000
+frame_budget_ms = 5
+callback_budget_ms = 2
+event_queue_capacity = 4096
+
+[ipc]
+pipe = "auto"
+max_message_bytes = 1048576
+max_connections = 4
+
+[logging]
+level = "info"
+ring_capacity = 2048
+
+[instrumentation]
+lifecycle = true
+wndproc = true
+tick = true
+frame = false
+network = false

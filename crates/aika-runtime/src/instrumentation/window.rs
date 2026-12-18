@@ -12,7 +12,9 @@ use crate::event::{Event, EventBus, EventId, EventPayload};
 use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, EnumWindows, GetClassNameW, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallWindowProcW, EnumWindows, GetClassNameW, KillTimer, SetTimer, WM_ACTIVATE, WM_CLOSE,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 #[cfg(target_pointer_width = "32")]
 use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowLongW, GWL_WNDPROC};
@@ -59,6 +61,27 @@ impl WindowInstrumentor {
     }
 }
 
+/// Timer id used to pump the runtime from the game's message loop.
+const PUMP_TIMER_ID: usize = 0xA1;
+const PUMP_TIMER_MS: u32 = 16;
+
+/// Pump the runtime on the thread that owns the window (the game main
+/// thread). Dispatch never nests: the bus ignores re-entrant pumps.
+fn pump_runtime() {
+    if let Some(runtime) = crate::runtime::running() {
+        runtime.pump(std::time::Duration::from_millis(2));
+    }
+}
+
+fn window_payload(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> EventPayload {
+    EventPayload::Window {
+        hwnd: hwnd as isize,
+        msg,
+        wparam,
+        lparam,
+    }
+}
+
 unsafe extern "system" fn subclass_proc(
     hwnd: HWND,
     msg: u32,
@@ -73,26 +96,36 @@ unsafe extern "system" fn subclass_proc(
         }
     };
     if let Some(bus) = bus {
-        bus.publish(Event::new(
-            EventId::new("window.message"),
-            EventPayload::Window {
-                hwnd: hwnd as isize,
-                msg,
-                wparam,
-                lparam,
-            },
-        ));
-        if matches!(msg, WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP) {
-            bus.publish(Event::new(
-                EventId::new("input.key"),
-                EventPayload::Window {
-                    hwnd: hwnd as isize,
-                    msg,
-                    wparam,
-                    lparam,
-                },
-            ));
+        let payload = window_payload(hwnd, msg, wparam, lparam);
+        // WM_TIMER is the pump heartbeat; do not flood the message stream.
+        if msg != WM_TIMER {
+            bus.publish(Event::new(EventId::new("window.message"), payload.clone()));
         }
+        match msg {
+            WM_KEYDOWN | WM_SYSKEYDOWN => {
+                bus.publish(Event::new(EventId::new("input.key"), payload.clone()));
+                bus.publish(Event::new(EventId::new("input.key_down"), payload.clone()));
+            }
+            WM_KEYUP | WM_SYSKEYUP => {
+                bus.publish(Event::new(EventId::new("input.key"), payload.clone()));
+                bus.publish(Event::new(EventId::new("input.key_up"), payload.clone()));
+            }
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP
+            | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_MOUSEWHEEL => {
+                bus.publish(Event::new(EventId::new("input.mouse"), payload.clone()));
+            }
+            WM_ACTIVATE => {
+                bus.publish(Event::new(EventId::new("window.focus"), payload));
+            }
+            WM_SIZE => {
+                bus.publish(Event::new(EventId::new("window.resize"), payload));
+            }
+            WM_CLOSE => {
+                bus.publish(Event::new(EventId::new("window.close"), payload));
+            }
+            _ => {}
+        }
+        pump_runtime();
     }
     match original {
         0 => 0,
@@ -172,6 +205,9 @@ impl WindowInstrumentor {
                 format!("SetWindowLongPtr failed to install the subclass (error {error})"),
             ));
         }
+        unsafe {
+            SetTimer(hwnd, PUMP_TIMER_ID, PUMP_TIMER_MS, None);
+        }
         *hook = Some(HookState {
             bus: Some(Arc::clone(&context.bus)),
             hwnd,
@@ -194,6 +230,7 @@ impl Instrumentor for WindowInstrumentor {
         let mut hook = HOOK.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(state) = hook.take() {
             unsafe {
+                KillTimer(state.hwnd, PUMP_TIMER_ID);
                 set_wndproc(state.hwnd, state.original_proc);
             }
         }

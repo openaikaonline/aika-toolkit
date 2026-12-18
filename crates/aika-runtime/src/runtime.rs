@@ -37,6 +37,7 @@ pub struct Runtime {
     instrumentation: Mutex<InstrumentationRegistry>,
     ticker: Mutex<TickInstrumentor>,
     tick_enabled: bool,
+    ready_published: std::sync::atomic::AtomicBool,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -138,6 +139,7 @@ impl Runtime {
             instrumentation: Mutex::new(instrumentation),
             ticker: Mutex::new(TickInstrumentor::new()),
             tick_enabled,
+            ready_published: std::sync::atomic::AtomicBool::new(false),
         });
 
         if scripts_root.is_dir() {
@@ -179,6 +181,15 @@ impl Runtime {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .tick(&self.bus);
+            if !self
+                .ready_published
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                self.bus.publish(crate::event::Event::new(
+                    crate::event::EventId::new("client.ready"),
+                    crate::event::EventPayload::Empty,
+                ));
+            }
         }
         let stats = self.bus.pump_main(budget);
         self.run_commands();
