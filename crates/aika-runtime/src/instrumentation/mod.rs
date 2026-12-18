@@ -7,6 +7,7 @@
 
 pub mod iat;
 pub mod lifecycle;
+pub mod network;
 pub mod present;
 mod protect;
 pub mod tick;
@@ -16,6 +17,12 @@ use crate::error::ScriptError;
 use crate::event::EventBus;
 use crate::logging::Logger;
 use std::sync::Arc;
+
+/// Module handle of the host process (the game when loaded in-process).
+#[cfg(windows)]
+pub fn host_module() -> windows_sys::Win32::Foundation::HMODULE {
+    unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) }
+}
 
 /// Shared context handed to every instrumentor.
 #[derive(Clone, Debug)]

@@ -124,6 +124,12 @@ pub fn register_standard_events(bus: &EventBus) -> Result<(), BusError> {
             "socket receive",
         ),
         EventMeta::new(
+            "net.protocol_issue",
+            EventClass::Reliable,
+            Stability::Internal,
+            "stream framing or checksum issue",
+        ),
+        EventMeta::new(
             "net.close",
             EventClass::Reliable,
             Stability::Experimental,

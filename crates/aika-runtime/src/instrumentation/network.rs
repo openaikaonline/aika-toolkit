@@ -1,0 +1,274 @@
+//! Winsock observation through IAT hooks on the client's `WSOCK32` thunks.
+//!
+//! Only the evidence-backed ordinals are hooked (`recv`, `send`, `connect`,
+//! `closesocket` - see `net::ordinals`). Detours forward every call unchanged
+//! and publish observations; they never modify buffers or return values.
+//!
+//! Threading: the detours run on the client's network threads. They only copy
+//! bytes and publish to the bus (never call Lua), which is drained on the main
+//! thread by the runtime pump.
+
+use super::iat::ImportHook;
+use super::{InstrumentationContext, Instrumentor};
+use crate::error::ScriptError;
+use crate::event::{Direction, Event, EventBus, EventId, EventPayload};
+use crate::net::ordinals;
+use crate::net::stream::PacketStreamDecoder;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Maximum bytes attached to an event payload.
+const MAX_EVENT_BYTES: usize = 4096;
+
+type RecvFn = unsafe extern "system" fn(usize, *mut u8, i32, i32) -> i32;
+type SendFn = unsafe extern "system" fn(usize, *const u8, i32, i32) -> i32;
+type ConnectFn = unsafe extern "system" fn(usize, *const u8, i32) -> i32;
+type CloseFn = unsafe extern "system" fn(usize) -> i32;
+
+struct Decoders {
+    recv: PacketStreamDecoder,
+    send: PacketStreamDecoder,
+}
+
+static BUS: Mutex<Option<Arc<EventBus>>> = Mutex::new(None);
+static DECODERS: Mutex<Option<Decoders>> = Mutex::new(None);
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static ORIGINAL_RECV: AtomicUsize = AtomicUsize::new(0);
+static ORIGINAL_SEND: AtomicUsize = AtomicUsize::new(0);
+static ORIGINAL_CONNECT: AtomicUsize = AtomicUsize::new(0);
+static ORIGINAL_CLOSE: AtomicUsize = AtomicUsize::new(0);
+
+fn publish(bus: &EventBus, id: &str, payload: EventPayload) {
+    bus.publish(Event::new(EventId::new(id), payload));
+}
+
+/// Decode a chunk of stream bytes and publish one event per packet.
+/// Shared by the detours and the unit tests.
+fn observe(direction: Direction, chunk: &[u8]) {
+    if !ACTIVE.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(bus) = BUS.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return;
+    };
+    let mut guard = DECODERS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(decoders) = guard.as_mut() else {
+        return;
+    };
+    let decoder = match direction {
+        Direction::Recv => &mut decoders.recv,
+        Direction::Send => &mut decoders.send,
+    };
+    let (packets, issues) = decoder.feed(chunk);
+    for issue in issues {
+        bus.publish(Event::new(
+            EventId::new("net.protocol_issue"),
+            EventPayload::Text(Arc::from(format!("{issue:?}"))),
+        ));
+    }
+    for packet in packets {
+        let data: Arc<[u8]> = if packet.payload.len() > MAX_EVENT_BYTES {
+            Arc::from(&packet.payload[..MAX_EVENT_BYTES])
+        } else {
+            Arc::from(packet.payload.as_slice())
+        };
+        let id = match direction {
+            Direction::Recv => "net.recv",
+            Direction::Send => "net.send",
+        };
+        publish(
+            &bus,
+            id,
+            EventPayload::Net {
+                direction,
+                opcode: packet.opcode,
+                data,
+            },
+        );
+    }
+}
+
+unsafe extern "system" fn recv_detour(socket: usize, buffer: *mut u8, len: i32, flags: i32) -> i32 {
+    let original: RecvFn = std::mem::transmute(ORIGINAL_RECV.load(Ordering::SeqCst));
+    let result = original(socket, buffer, len, flags);
+    if result > 0 && !buffer.is_null() {
+        observe(
+            Direction::Recv,
+            std::slice::from_raw_parts(buffer, result as usize),
+        );
+    }
+    result
+}
+
+unsafe extern "system" fn send_detour(
+    socket: usize,
+    buffer: *const u8,
+    len: i32,
+    flags: i32,
+) -> i32 {
+    let original: SendFn = std::mem::transmute(ORIGINAL_SEND.load(Ordering::SeqCst));
+    if len > 0 && !buffer.is_null() {
+        observe(
+            Direction::Send,
+            std::slice::from_raw_parts(buffer, len as usize),
+        );
+    }
+    original(socket, buffer, len, flags)
+}
+
+unsafe extern "system" fn connect_detour(socket: usize, name: *const u8, namelen: i32) -> i32 {
+    let original: ConnectFn = std::mem::transmute(ORIGINAL_CONNECT.load(Ordering::SeqCst));
+    let result = original(socket, name, namelen);
+    if result == 0 {
+        if let Some(bus) = BUS.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            publish(&bus, "net.connect", EventPayload::Empty);
+        }
+    }
+    result
+}
+
+unsafe extern "system" fn close_detour(socket: usize) -> i32 {
+    let original: CloseFn = std::mem::transmute(ORIGINAL_CLOSE.load(Ordering::SeqCst));
+    let result = original(socket);
+    if let Some(bus) = BUS.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        publish(&bus, "net.close", EventPayload::Empty);
+    }
+    result
+}
+
+/// Hooks the WSOCK32 thunks of the host module.
+#[derive(Default)]
+pub struct NetworkInstrumentor {
+    hooks: Vec<ImportHook>,
+}
+
+impl NetworkInstrumentor {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Instrumentor for NetworkInstrumentor {
+    fn id(&self) -> &'static str {
+        "network"
+    }
+
+    fn init(&mut self, context: &InstrumentationContext) -> Result<(), ScriptError> {
+        use crate::error::ErrorKind;
+
+        let module = crate::instrumentation::host_module();
+        *BUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&context.bus));
+        *DECODERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Decoders {
+            recv: PacketStreamDecoder::new(),
+            send: PacketStreamDecoder::new_without_magic(),
+        });
+        ACTIVE.store(true, Ordering::SeqCst);
+
+        let install =
+            |ordinal: u16, detour: usize, sink: &AtomicUsize| -> Result<ImportHook, ScriptError> {
+                match unsafe {
+                    ImportHook::install_ordinal_with_original(
+                        module,
+                        "WSOCK32.dll",
+                        ordinal,
+                        detour,
+                        sink,
+                    )
+                } {
+                    Some(hook) => Ok(hook),
+                    None => Err(ScriptError::new(
+                        ErrorKind::Instrumentation,
+                        format!("WSOCK32 ordinal {ordinal} not found in the import table"),
+                    )),
+                }
+            };
+        let recv_fn: RecvFn = recv_detour;
+        let send_fn: SendFn = send_detour;
+        let connect_fn: ConnectFn = connect_detour;
+        let close_fn: CloseFn = close_detour;
+        let recv = install(ordinals::RECV, recv_fn as usize, &ORIGINAL_RECV)?;
+        let send = install(ordinals::SEND, send_fn as usize, &ORIGINAL_SEND)?;
+        let connect = install(ordinals::CONNECT, connect_fn as usize, &ORIGINAL_CONNECT)?;
+        let close = install(ordinals::CLOSESOCKET, close_fn as usize, &ORIGINAL_CLOSE)?;
+        self.hooks = vec![recv, send, connect, close];
+        context.logger.info(
+            "instrumentation",
+            "winsock observation active (recv/send/connect/close)",
+        );
+        Ok(())
+    }
+
+    fn shutdown(&mut self) {
+        ACTIVE.store(false, Ordering::SeqCst);
+        self.hooks.clear(); // ImportHook restores each IAT slot on drop
+        *DECODERS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *BUS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event::{register_standard_events, EventClass, EventMeta, Stability};
+    use crate::net::stream::build_stream;
+
+    #[test]
+    fn decodes_observed_chunks_into_events() {
+        let bus = Arc::new(EventBus::new(Default::default()));
+        register_standard_events(&bus).unwrap();
+        bus.register_event(EventMeta::new(
+            "net.protocol_issue",
+            EventClass::Reliable,
+            Stability::Internal,
+            "protocol issue",
+        ))
+        .unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        for id in ["net.recv", "net.send"] {
+            let seen = Arc::clone(&seen);
+            bus.subscribe(
+                &EventId::new(id),
+                crate::observer::Subscriber {
+                    priority: 0,
+                    once: false,
+                    filter: crate::observer::Filter::All,
+                    affinity: crate::event::Affinity::Main,
+                    callback: crate::observer::CallbackKind::Rust(Arc::new(move |event| {
+                        if let EventPayload::Net { opcode, .. } = &event.payload {
+                            seen.lock().unwrap().push((event.id.to_string(), *opcode));
+                        }
+                        crate::observer::CallbackResult::Continue
+                    })),
+                    owner: None,
+                },
+            )
+            .unwrap();
+        }
+
+        *BUS.lock().unwrap() = Some(Arc::clone(&bus));
+        *DECODERS.lock().unwrap() = Some(Decoders {
+            recv: PacketStreamDecoder::new(),
+            send: PacketStreamDecoder::new_without_magic(),
+        });
+        ACTIVE.store(true, Ordering::SeqCst);
+
+        let recv_stream = build_stream(&[(1, 0x0301, &[1, 2, 3, 4]), (2, 0x0410, &[9; 8])], 5);
+        for chunk in recv_stream.chunks(5) {
+            observe(Direction::Recv, chunk);
+        }
+        let send_stream = build_stream(&[(9, 0x0BB8, &[7; 4])], 6);
+        // The send stream has no leading magic.
+        observe(Direction::Send, &send_stream[4..]);
+
+        bus.pump_main(std::time::Duration::from_millis(50));
+        let events = seen.lock().unwrap();
+        assert_eq!(events.len(), 3, "{events:?}");
+        assert_eq!(events[0], ("net.recv".to_string(), 0x0301));
+        assert_eq!(events[1], ("net.recv".to_string(), 0x0410));
+        assert_eq!(events[2], ("net.send".to_string(), 0x0BB8));
+
+        ACTIVE.store(false, Ordering::SeqCst);
+        *DECODERS.lock().unwrap() = None;
+        *BUS.lock().unwrap() = None;
+    }
+}

@@ -130,6 +130,27 @@ impl ImportHook {
         Self::install_inner(module, library, None, Some(ordinal), detour, None)
     }
 
+    /// Like [`Self::install_ordinal`], publishing the original pointer into
+    /// `original_sink` **before** the IAT is patched.
+    ///
+    /// # Safety
+    /// Same requirements as [`Self::install`].
+    pub unsafe fn install_ordinal_with_original(
+        module: HMODULE,
+        library: &str,
+        ordinal: u16,
+        detour: usize,
+        original_sink: &std::sync::atomic::AtomicUsize,
+    ) -> Option<Self> {
+        Self::install_inner(
+            module,
+            library,
+            None,
+            Some(ordinal),
+            detour,
+            Some(original_sink),
+        )
+    }
     unsafe fn install_inner(
         module: HMODULE,
         library: &str,

@@ -1,4 +1,4 @@
-# AIKA Runtime - Real Client Integration Status
+﻿# AIKA Runtime - Real Client Integration Status
 
 Updated after the integration work on `feature/aika-runtime`.
 
@@ -34,8 +34,8 @@ INFO lua.runtime-diagnostics: diag: lua=54KB/24576KB events=1069 dispatched=1068
 | --- | --- |
 | `window.message` / `input.*` payloads during interaction | Mechanically active (subclass installed); idle sessions produce few messages beyond the filtered WM_TIMER heartbeat. Needs an interactive session to observe typing/clicking. |
 | `frame.present` | Present vtable hook implemented and tested with a synthetic vtable; device acquisition in the real client is pending. |
-| Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism tested; the WSOCK32 ordinal→function mapping and in-game validation are pending. |
-| `Network.send(name, payload)` from Lua | Protocol codec done and tested (`src/net/protocol.rs`, from the private server source). Live sending needs the in-game bridge plus a running server session to confirm delivery. |
+| Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism tested; the WSOCK32 ordinalâ†’function mapping and in-game validation are pending. |
+| `Network.send(name, payload)` from Lua | Protocol codec and stream decoder done and tested (`src/net/protocol.rs`, `src/net/stream.rs`). Live sending needs an authenticated server session to confirm delivery, plus the opcode catalog from `Packets.pas`. |
 
 ## How to run
 
@@ -57,3 +57,4 @@ powershell -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir C:
 
 Restores any pre-existing files from the recorded backup and removes all
 installed files. `AIKA.exe` was never modified.
+

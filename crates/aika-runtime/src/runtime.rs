@@ -9,8 +9,8 @@ use crate::config::RuntimeConfig;
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
 use crate::instrumentation::{
-    lifecycle::LifecycleInstrumentor, tick::TickInstrumentor, window::WindowInstrumentor,
-    InstrumentationContext, InstrumentationRegistry,
+    lifecycle::LifecycleInstrumentor, network::NetworkInstrumentor, tick::TickInstrumentor,
+    window::WindowInstrumentor, InstrumentationContext, InstrumentationRegistry,
 };
 use crate::ipc::{
     command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
@@ -117,6 +117,16 @@ impl Runtime {
         };
         if config.instrumentation.lifecycle {
             instrumentation.start(Box::new(LifecycleInstrumentor::new()), &instr_ctx)?;
+        }
+        if config.instrumentation.network {
+            if let Err(err) =
+                instrumentation.start(Box::new(NetworkInstrumentor::new()), &instr_ctx)
+            {
+                logger.warn(
+                    "instrumentation",
+                    format!("network observation unavailable: {err}"),
+                );
+            }
         }
         if config.instrumentation.wndproc {
             if let Err(err) = instrumentation.start(Box::new(WindowInstrumentor::new()), &instr_ctx)

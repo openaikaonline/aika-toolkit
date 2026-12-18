@@ -1,4 +1,4 @@
-# AIKA Runtime - Instrumentation
+﻿# AIKA Runtime - Instrumentation
 
 Implemented in `crates/aika-runtime/src/instrumentation/` (`mod.rs`,
 `lifecycle.rs`, `tick.rs`, `window.rs`, `present.rs`, `iat.rs`, `protect.rs`).
@@ -28,7 +28,7 @@ discarded.
 | tick | `Runtime::pump` (message loop / Present caller) | `client.tick` (coalesced) | Implemented, unit tested |
 | window | `SetWindowLongPtr(GWLP_WNDPROC)` on class `"AikaClient Window"` (confirmed in `AIKA.c:4988`) | `window.message`, `input.key` | Implemented, tested against a synthetic window of the same class; real-client validation pending |
 | present | `IDirect3DDevice9` vtable index 17 | `frame.present` | Mechanism implemented and tested with a synthetic vtable; device acquisition + in-game validation pending |
-| network | IAT patch of the game's `WSOCK32` thunks (`ImportHook`, ordinals via `install_ordinal`) | `net.connect/send/recv/close` | Mechanism implemented and tested against a real import; ordinal→function mapping and in-game validation pending |
+| network | IAT patch of the game's `WSOCK32` thunks (`ImportHook`, ordinals via `install_ordinal`) | `net.connect/send/recv/close` | Mechanism implemented and tested against a real import; ordinalâ†’function mapping and in-game validation pending |
 
 ## Safety rules
 
@@ -53,3 +53,4 @@ discarded.
   default.
 - `XPva03.dll` is out of scope: unknown purpose, observed only, never
   replaced or bypassed.
+
