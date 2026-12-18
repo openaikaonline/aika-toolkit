@@ -127,14 +127,15 @@ impl std::error::Error for ProtocolError {}
 /// byte at offset 3.
 pub fn decrypt(packet: &mut [u8]) -> Result<PacketHeader, ProtocolError> {
     let len = packet.len();
-    if len < HEADER_SIZE || len % 4 != 0 {
+    if len < HEADER_SIZE || !len.is_multiple_of(4) {
         return Err(ProtocolError::TooShort(len));
     }
     let words = len / 4;
-    let mut pos = ENCDEC_KEYS[((packet[3] as usize) << 1) & 0x1FF] as usize;
+    let start_pos = ENCDEC_KEYS[((packet[3] as usize) << 1) & 0x1FF] as usize;
     let mut sum1: i64 = 0;
     let mut sum2: i64 = 0;
     for i in 1..words {
+        let pos = start_pos + (i - 1);
         let offset = i * 4;
         let mut word = u32::from_le_bytes([
             packet[offset],
@@ -152,7 +153,6 @@ pub fn decrypt(packet: &mut [u8]) -> Result<PacketHeader, ProtocolError> {
         };
         sum2 = sum2.wrapping_add(word as i64);
         packet[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
-        pos += 1;
     }
     let stored = packet[2];
     let computed = ((sum1 - sum2) & 0xFF) as u8;
@@ -167,7 +167,7 @@ pub fn decrypt(packet: &mut [u8]) -> Result<PacketHeader, ProtocolError> {
 /// written into the header.
 pub fn encrypt(packet: &mut [u8], key_seed: u8, time: u32) -> Result<PacketHeader, ProtocolError> {
     let len = packet.len();
-    if len < HEADER_SIZE || len % 4 != 0 {
+    if len < HEADER_SIZE || !len.is_multiple_of(4) {
         return Err(ProtocolError::TooShort(len));
     }
     let words = len / 4;
@@ -175,10 +175,11 @@ pub fn encrypt(packet: &mut [u8], key_seed: u8, time: u32) -> Result<PacketHeade
     packet[3] = key_seed;
     packet[8..12].copy_from_slice(&time.to_le_bytes());
 
-    let mut pos = ENCDEC_KEYS[(key_seed as usize) << 1] as usize;
+    let start_pos = ENCDEC_KEYS[(key_seed as usize) << 1] as usize;
     let mut sum1: i64 = 0;
     let mut sum2: i64 = 0;
     for i in 1..words {
+        let pos = start_pos + (i - 1);
         let offset = i * 4;
         let mut word = u32::from_le_bytes([
             packet[offset],
@@ -196,7 +197,6 @@ pub fn encrypt(packet: &mut [u8], key_seed: u8, time: u32) -> Result<PacketHeade
         };
         sum2 = sum2.wrapping_add(word as i64);
         packet[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
-        pos += 1;
     }
     packet[2] = ((sum2 - sum1) & 0xFF) as u8;
     Ok(PacketHeader::parse(packet).expect("header fits by construction"))
