@@ -88,14 +88,32 @@ fn make_logger(lua: &Lua, shared: &Arc<HostShared>, module: &str) -> LuaResult<T
     Ok(table)
 }
 
-fn make_events(lua: &Lua, shared: &Arc<HostShared>, module: &str) -> LuaResult<Table> {
+fn make_events(
+    lua: &Lua,
+    shared: &Arc<HostShared>,
+    module: &str,
+    allowed_events: Option<std::collections::HashSet<String>>,
+) -> LuaResult<Table> {
     let table = lua.create_table()?;
+    let is_allowed = {
+        let allowed = allowed_events.clone();
+        move |name: &str| match &allowed {
+            None => true,
+            Some(list) => list.contains(name),
+        }
+    };
 
     let subscribe = {
         let shared = Arc::clone(shared);
         let module = module.to_string();
+        let is_allowed = is_allowed.clone();
         lua.create_function(
             move |lua, (name, callback, once): (String, Function, Option<bool>)| {
+                if !is_allowed(&name) {
+                    return Err(mlua::Error::RuntimeError(format!(
+                        "permission denied for event: {name}"
+                    )));
+                }
                 let event_id = EventId::new(&name);
                 if !shared.bus.knows_event(&event_id) {
                     return Err(mlua::Error::RuntimeError(format!("unknown event: {name}")));
@@ -124,6 +142,11 @@ fn make_events(lua: &Lua, shared: &Arc<HostShared>, module: &str) -> LuaResult<T
         let shared = Arc::clone(shared);
         let module = module.to_string();
         lua.create_function(move |lua, (name, callback): (String, Function)| {
+            if !is_allowed(&name) {
+                return Err(mlua::Error::RuntimeError(format!(
+                    "permission denied for event: {name}"
+                )));
+            }
             let event_id = EventId::new(&name);
             if !shared.bus.knows_event(&event_id) {
                 return Err(mlua::Error::RuntimeError(format!("unknown event: {name}")));
@@ -244,14 +267,19 @@ fn make_diagnostics(lua: &Lua, shared: &Arc<HostShared>) -> LuaResult<Table> {
 
 /// Build a fresh environment for one module. The real global table is never
 /// exposed; `_G` points at the environment itself, as scripts expect.
-pub fn create_module_env(lua: &Lua, shared: &Arc<HostShared>, module: &str) -> LuaResult<Table> {
+pub fn create_module_env(
+    lua: &Lua,
+    shared: &Arc<HostShared>,
+    module: &str,
+    allowed_events: Option<std::collections::HashSet<String>>,
+) -> LuaResult<Table> {
     let env = lua.create_table()?;
     let globals = lua.globals();
     for name in SAFE_GLOBALS {
         env.set(*name, globals.get::<Value>(*name)?)?;
     }
     env.set("_G", env.clone())?;
-    env.set("Events", make_events(lua, shared, module)?)?;
+    env.set("Events", make_events(lua, shared, module, allowed_events)?)?;
     env.set("Logger", make_logger(lua, shared, module)?)?;
     env.set("Runtime", make_runtime(lua, shared)?)?;
     env.set("Diagnostics", make_diagnostics(lua, shared)?)?;
@@ -285,7 +313,7 @@ mod tests {
             next_token: Default::default(),
         });
         let lua = Lua::new();
-        let env = create_module_env(&lua, &shared, "test").unwrap();
+        let env = create_module_env(&lua, &shared, "test", None).unwrap();
         for namespace in reserved() {
             assert_eq!(
                 env.get::<Value>(namespace).unwrap(),

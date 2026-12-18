@@ -1,4 +1,4 @@
-//! Sandboxed Lua 5.4 script host.
+﻿//! Sandboxed Lua 5.4 script host.
 //!
 //! One `Lua` state for the whole runtime, one `_ENV` table per module. Scripts
 //! never see the real global table: their environment only exposes a safe
@@ -80,10 +80,15 @@ impl HostShared {
     }
 }
 
+struct ModuleInstance {
+    env: Table,
+    exports: Option<Table>,
+}
+
 struct LuaState {
     lua: Lua,
     remaining: Arc<AtomicU64>,
-    modules: HashMap<String, Table>,
+    modules: HashMap<String, ModuleInstance>,
 }
 
 /// The script host.
@@ -151,42 +156,40 @@ impl LuaHost {
     /// Observers owned by a previous version of the module are revoked before
     /// the new environment becomes visible.
     pub fn load_module(&self, module: &str, entry: &str, source: &str) -> Result<(), ScriptError> {
+        self.load_module_with_permissions(module, entry, source, None)
+    }
+
+    /// Same as [`Self::load_module`], restricted to an optional allow-list of
+    /// event names (the module manifest permissions).
+    pub fn load_module_with_permissions(
+        &self,
+        module: &str,
+        entry: &str,
+        source: &str,
+        allowed_events: Option<std::collections::HashSet<String>>,
+    ) -> Result<(), ScriptError> {
         let mut state = self.lock();
 
         // Revoke the previous incarnation first: no observer from the old
         // environment can survive into the new one.
-        self.shared.bus.revoke_owner(module);
-        {
-            let mut callbacks = self
-                .shared
-                .callbacks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            let mut handles = self
-                .shared
-                .handles
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            let tokens: Vec<u64> = handles.keys().copied().collect();
-            for token in tokens {
-                if let Some(key) = callbacks.remove(&token) {
-                    let _ = state.lua.remove_registry_value(key);
-                }
-                handles.remove(&token);
-            }
-        }
-        state.modules.remove(module);
+        self.release_module_artifacts(&mut state, module);
 
-        let env = api::create_module_env(&state.lua, &self.shared, module)
+        let env = api::create_module_env(&state.lua, &self.shared, module, allowed_events.clone())
             .map_err(|e| ScriptError::new(ErrorKind::Lua, e.to_string()).with_module(module))?;
 
         // Editors on Windows often save UTF-8 with a BOM; Lua rejects it.
         let source = source.strip_prefix('\u{feff}').unwrap_or(source);
         let chunk = state.lua.load(source).set_name(entry);
-        let result = chunk.set_environment(env.clone()).exec();
+        let result = chunk.set_environment(env.clone()).eval::<Value>();
         match result {
-            Ok(()) => {
-                state.modules.insert(module.to_string(), env);
+            Ok(returned) => {
+                let exports = match returned {
+                    Value::Table(table) => Some(table),
+                    _ => None,
+                };
+                state
+                    .modules
+                    .insert(module.to_string(), ModuleInstance { env, exports });
                 self.drain_pending(&mut state, module);
                 self.shared
                     .logger
@@ -204,10 +207,49 @@ impl LuaHost {
         }
     }
 
-    /// Unload a module: revoke every observer it owns and drop its environment.
-    pub fn unload_module(&self, module: &str) -> bool {
+    /// Call `exports.on_<phase>()` if the module returned a table defining it.
+    /// Returns whether the function existed.
+    pub fn call_module_function(&self, module: &str, name: &str) -> Result<bool, ScriptError> {
         let mut state = self.lock();
-        let existed = state.modules.remove(module).is_some();
+        let function = {
+            let Some(instance) = state.modules.get(module) else {
+                return Err(ScriptError::new(
+                    ErrorKind::Module,
+                    format!("unknown module '{module}'"),
+                )
+                .with_module(module));
+            };
+            match &instance.exports {
+                Some(exports) => match exports.get::<Value>(name) {
+                    Ok(Value::Function(function)) => Some(function),
+                    _ => None,
+                },
+                None => None,
+            }
+        };
+        let Some(function) = function else {
+            return Ok(false);
+        };
+        state.remaining.store(
+            self.shared.limits.instructions_per_callback,
+            Ordering::SeqCst,
+        );
+        let result = function.call::<Value>(());
+        self.drain_pending(&mut state, module);
+        match result {
+            Ok(_) => Ok(true),
+            Err(err) => {
+                let error = ScriptError::new(ErrorKind::Lua, err.to_string()).with_module(module);
+                self.shared
+                    .logger
+                    .error("lua", format!("'{module}.{name}' failed: {error}"));
+                Err(error)
+            }
+        }
+    }
+
+    fn release_module_artifacts(&self, state: &mut LuaState, module: &str) {
+        state.modules.remove(module);
         self.shared.bus.revoke_owner(module);
         let mut callbacks = self
             .shared
@@ -226,15 +268,30 @@ impl LuaHost {
             }
             handles.remove(&token);
         }
+    }
+
+    /// Stop all callbacks of a module without tearing down its environment.
+    pub fn revoke_module_observers(&self, module: &str) -> usize {
+        self.shared.bus.revoke_owner(module)
+    }
+    /// Unload a module: revoke every observer it owns and drop its environment.
+    pub fn unload_module(&self, module: &str) -> bool {
+        let mut state = self.lock();
+        let existed = state.modules.contains_key(module);
+        self.release_module_artifacts(&mut state, module);
         existed
     }
 
     /// Execute an arbitrary chunk in a module environment (REPL / tests).
     pub fn eval_in_module(&self, module: &str, source: &str) -> Result<String, ScriptError> {
         let mut state = self.lock();
-        let env = state.modules.get(module).cloned().ok_or_else(|| {
-            ScriptError::new(ErrorKind::Module, format!("unknown module '{module}'"))
-        })?;
+        let env = state
+            .modules
+            .get(module)
+            .map(|instance| instance.env.clone())
+            .ok_or_else(|| {
+                ScriptError::new(ErrorKind::Module, format!("unknown module '{module}'"))
+            })?;
         state.remaining.store(
             self.shared.limits.instructions_per_callback,
             Ordering::SeqCst,
@@ -247,11 +304,15 @@ impl LuaHost {
             .eval::<mlua::MultiValue>();
         self.drain_pending(&mut state, module);
         match result {
-            Ok(values) => Ok(values
-                .iter()
-                .map(|v| format!("{v:?}"))
-                .collect::<Vec<_>>()
-                .join(", ")),
+            Ok(values) => {
+                let tostring: Function = state.lua.globals().get("tostring")?;
+                let mut rendered = Vec::with_capacity(values.len());
+                for value in values.iter() {
+                    let text: mlua::LuaString = tostring.call(value.clone())?;
+                    rendered.push(text.to_string_lossy().to_string());
+                }
+                Ok(rendered.join(", "))
+            }
             Err(err) => Err(ScriptError::new(ErrorKind::Lua, err.to_string()).with_module(module)),
         }
     }
@@ -668,3 +729,4 @@ mod tests {
         );
     }
 }
+

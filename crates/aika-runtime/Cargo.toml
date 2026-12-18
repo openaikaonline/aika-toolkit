@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "aika-runtime"
 version.workspace = true
 edition.workspace = true
@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 mlua = { workspace = true }
+semver = { workspace = true }
+serde_json = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }
@@ -21,4 +23,5 @@ windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
 ] }
+
 

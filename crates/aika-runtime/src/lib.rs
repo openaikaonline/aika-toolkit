@@ -16,6 +16,7 @@ pub mod event;
 pub mod ffi;
 pub mod logging;
 pub mod lua;
+pub mod modules;
 pub mod observer;
 pub mod platform;
 pub mod state;
