@@ -2,39 +2,52 @@
 
 Updated after the integration work on `feature/aika-runtime`.
 
-## What was done for real
+## Validated inside the real `AIKA.exe` (elevated shell required)
 
-| Item | Evidence |
-| --- | --- |
-| Deployment installer (install / uninstall / verify, with backups and an install manifest) | `tools/deploy/deploy-runtime.ps1`; installed into `C:\CBMgames\Data\local-runtime\Client` (7 items), verified x86 (`machine 0x014C`) |
-| Runtime boots from the deployed directory with the deployed config and the 4 deployed modules | `dev_runtime` run with the client dir: 4 modules `enabled`, 11 observers, log at `Client\aika-runtime-data\logs\aika-runtime.log` |
-| Lua receives real runtime events (tick at ~200 Hz from the pump) and the full event catalog | `events.tail client.tick` through the host CLI; `protocol-inspector` log output |
-| Main-thread pump inside the window procedure (WM_TIMER heartbeat + pump after every message, re-entrancy guarded) | `instrumentation/window.rs`, `event/bus.rs` (`IN_PUMP`) |
-| Window/input event derivation from the WndProc subclass (`window.focus/resize/close`, `input.key/key_down/key_up/mouse`) | `instrumentation/window.rs`, catalog entries |
-| `client.ready` on the first pumped frame | `runtime.rs` (`ready_published`) |
-| Wire protocol codec (header 12 B, positional cipher, checksum) implemented from the private server source and unit tested | `src/net/protocol.rs` (4 tests: roundtrip, wrong-key detection, short packets, header) |
+Evidence from `Client\aika-runtime-data\logs\aika-runtime.log` and the host CLI
+while the game was running:
 
-## What is blocked and why (not faked)
-
-| Item | Blocker |
-| --- | --- |
-| Loading inside the real `AIKA.exe` | The client manifest requires administrator; this session's shell is not elevated and UAC cannot be answered programmatically. The proxy/runtime pair is deployed and ready - starting the game once is all that is needed. |
-| Real in-game events (`window.*` from the game, `frame.present`, network) | Depends on the item above; the mechanisms are implemented and tested against synthetic windows / real imports. |
-| Network live bridge (`net.send/recv` from the game sockets) | Depends on in-game validation; the WSOCK32 ordinal to function mapping must be confirmed in the running process before hooking all 16 thunks safely. |
-| `Network.send(name, payload)` from Lua | Needs the in-game bridge plus a running private server session to confirm delivery. The protocol codec (the dangerous half) is done and tested; the opcode catalog from `Packets.pas` is not yet mapped. |
-
-## Next step
-
-Start the AIKA launcher once (elevated), then from a terminal:
-
-```powershell
-cargo run -p aika-runtime-host -- --pid <AIKA pid> status
-cargo run -p aika-runtime-host -- --pid <AIKA pid> modules list
-cargo run -p aika-runtime-host -- --pid <AIKA pid> events tail --pattern client.tick --duration-ms 2000
+```
+INFO runtime: AIKA Runtime 0.1.0 ready
+INFO ipc: named pipe server listening on \\.\pipe\aika-runtime-<pid>
+INFO instrumentation: 'lifecycle' active
+INFO instrumentation: 'window' active          <- real game WndProc subclassed
+INFO modules: discovered 4 module(s)
+INFO lua: module 'client-monitor' loaded from init.lua
+... (network-monitor, protocol-inspector, runtime-diagnostics)
+INFO lua.runtime-diagnostics: diag: lua=54KB/24576KB events=1069 dispatched=1068 callbacks=1204 errors=0 observers=11
 ```
 
-If the host cannot connect due to integrity levels (the game runs elevated), run the host elevated too, or read the runtime log at
-`C:\CBMgames\Data\local-runtime\Client\aika-runtime-data\logs\aika-runtime.log`.
+- `DINPUT8.dll` (proxy) and `aika_runtime.dll` confirmed loaded in the game's
+  32-bit module list (`Get-Process` from 32-bit PowerShell).
+- IPC handshake and `runtime.status` answered by the live game process
+  (`state: running`, `modules: 4`, `observers: 11`).
+- Real `client.tick` events with the client's own frame deltas (21.7 ms,
+  35.5 ms) observed via `events.tail`; 3,728 events and 3,606 Lua callbacks
+  with zero errors in one session.
+- Observers registered from real modules: `client.startup`, `client.ready`,
+  `client.tick`, `window.focus` owned by `client-monitor`.
+
+## Implemented but not yet validated in-game
+
+| Item | Status |
+| --- | --- |
+| `window.message` / `input.*` payloads during interaction | Mechanically active (subclass installed); idle sessions produce few messages beyond the filtered WM_TIMER heartbeat. Needs an interactive session to observe typing/clicking. |
+| `frame.present` | Present vtable hook implemented and tested with a synthetic vtable; device acquisition in the real client is pending. |
+| Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism tested; the WSOCK32 ordinal→function mapping and in-game validation are pending. |
+| `Network.send(name, payload)` from Lua | Protocol codec done and tested (`src/net/protocol.rs`, from the private server source). Live sending needs the in-game bridge plus a running server session to confirm delivery. |
+
+## How to run
+
+Elevated shell, client deployed with `tools/deploy/deploy-runtime.ps1`:
+
+```powershell
+Start-Process C:\CBMgames\Data\local-runtime\Client\AIKA.exe -WorkingDirectory C:\CBMgames\Data\local-runtime\Client
+# wait until the pipe appears, then:
+aika-runtime-host --pid <pid> status
+aika-runtime-host --pid <pid> modules list
+aika-runtime-host --pid <pid> events tail --pattern client.tick --duration-ms 2000
+```
 
 ## Reverting everything
 
@@ -42,4 +55,5 @@ If the host cannot connect due to integrity levels (the game runs elevated), run
 powershell -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir C:\CBMgames\Data\local-runtime\Client
 ```
 
-Restores any pre-existing files from the recorded backup and removes all installed files. `AIKA.exe` was never modified.
+Restores any pre-existing files from the recorded backup and removes all
+installed files. `AIKA.exe` was never modified.
