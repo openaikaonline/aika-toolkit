@@ -14,11 +14,13 @@ pub mod config;
 pub mod error;
 pub mod event;
 pub mod ffi;
+pub mod ipc;
 pub mod logging;
 pub mod lua;
 pub mod modules;
 pub mod observer;
 pub mod platform;
+pub mod runtime;
 pub mod state;
 
 pub use bootstrap::RuntimeHandle;

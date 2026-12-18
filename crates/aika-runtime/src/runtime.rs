@@ -1,0 +1,439 @@
+//! The composed runtime: state handle + event bus + Lua host + modules + IPC.
+//!
+//! `Runtime::boot` is the single entry point used by the FFI layer (inside the
+//! game) and by integration tests. `Runtime::pump` must be called from the
+//! main thread; it drains the event queues and executes queued IPC commands.
+
+use crate::bootstrap::RuntimeHandle;
+use crate::config::RuntimeConfig;
+use crate::error::{ErrorKind, ScriptError};
+use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
+use crate::ipc::{
+    command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
+    PipeServer,
+};
+use crate::logging::Logger;
+use crate::lua::{LuaHost, LuaLimits};
+use crate::modules::ModuleManager;
+use crate::state::RuntimeState;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+/// Fully initialized runtime instance.
+pub struct Runtime {
+    pub handle: RuntimeHandle,
+    pub bus: Arc<EventBus>,
+    pub lua: Arc<LuaHost>,
+    pub modules: Arc<ModuleManager>,
+    pub ipc: Option<Arc<PipeServer>>,
+    command_queue: CommandQueue,
+    commands: Mutex<CommandReceiver>,
+}
+
+impl std::fmt::Debug for Runtime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Runtime")
+            .field("state", &self.handle.state())
+            .finish()
+    }
+}
+
+impl Runtime {
+    /// Boot with the IPC pipe server enabled.
+    pub fn boot(base_dir: PathBuf, config: RuntimeConfig) -> Result<Arc<Self>, ScriptError> {
+        Self::boot_with_options(base_dir, config, true)
+    }
+
+    pub fn boot_with_options(
+        base_dir: PathBuf,
+        config: RuntimeConfig,
+        start_ipc: bool,
+    ) -> Result<Arc<Self>, ScriptError> {
+        let handle = RuntimeHandle::new(base_dir.clone(), config.clone())?;
+        let logger = handle.logger.clone();
+
+        let bus = Arc::new(EventBus::new(BusConfig {
+            queue_capacity: config.limits.event_queue_capacity,
+            frame_budget_ms: config.limits.frame_budget_ms,
+            callback_budget_ms: config.limits.callback_budget_ms,
+            ..BusConfig::default()
+        }));
+        register_standard_events(&bus)
+            .map_err(|e| ScriptError::new(ErrorKind::Internal, e.to_string()))?;
+
+        let lua = LuaHost::new(
+            Arc::clone(&bus),
+            logger.clone(),
+            LuaLimits {
+                memory_bytes: config.limits.lua_memory_mb * 1024 * 1024,
+                instructions_per_callback: config.limits.instructions_per_callback,
+                frame_budget_ms: config.limits.frame_budget_ms,
+                overrun_disable_after: 3,
+            },
+        )?;
+        bus.set_external_dispatcher(
+            Arc::clone(&lua) as Arc<dyn crate::observer::ExternalDispatcher>
+        );
+
+        let scripts_root = base_dir.join("scripts");
+        let modules = Arc::new(ModuleManager::new(
+            Arc::clone(&lua),
+            logger.clone(),
+            scripts_root.clone(),
+        ));
+
+        let (command_queue, commands) = command_queue();
+        let ipc = if start_ipc {
+            let name = if config.ipc.pipe == "auto" {
+                crate::ipc::default_pipe_name(std::process::id())
+            } else {
+                config.ipc.pipe.clone()
+            };
+            Some(PipeServer::start(
+                name,
+                command_queue.clone(),
+                Arc::clone(&bus),
+                logger.clone(),
+                config.ipc.max_connections,
+            )?)
+        } else {
+            None
+        };
+
+        let runtime = Arc::new(Self {
+            handle,
+            bus,
+            lua,
+            modules,
+            ipc,
+            command_queue,
+            commands: Mutex::new(commands),
+        });
+
+        if scripts_root.is_dir() {
+            match runtime.modules.discover() {
+                Ok(found) => {
+                    logger.info("modules", format!("discovered {} module(s)", found.len()));
+                    if let Err(err) = runtime.modules.start_all() {
+                        logger.error("modules", format!("module startup failed: {err}"));
+                    }
+                }
+                Err(err) => logger.error("modules", format!("discovery failed: {err}")),
+            }
+        }
+
+        runtime.bus.publish(crate::event::Event::new(
+            crate::event::EventId::new("runtime.start"),
+            crate::event::EventPayload::Empty,
+        ));
+        runtime.pump(Duration::from_millis(config.limits.frame_budget_ms));
+        Ok(runtime)
+    }
+
+    pub fn logger(&self) -> &Logger {
+        &self.handle.logger
+    }
+
+    pub fn state(&self) -> RuntimeState {
+        self.handle.state()
+    }
+
+    pub fn command_queue(&self) -> CommandQueue {
+        self.command_queue.clone()
+    }
+
+    /// Main-thread pump: dispatch events, then execute queued commands.
+    pub fn pump(&self, budget: Duration) -> PumpStats {
+        let stats = self.bus.pump_main(budget);
+        self.run_commands();
+        stats
+    }
+
+    /// Execute every queued IPC command (main thread only).
+    pub fn run_commands(&self) {
+        let mut commands = self.commands.lock().unwrap_or_else(|e| e.into_inner());
+        while let Some(command) = commands.try_recv() {
+            drop(commands);
+            self.execute(command);
+            commands = self.commands.lock().unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    fn execute(&self, command: Command) {
+        let Command { op, reply } = command;
+        let result = match op {
+            Op::Status => Ok(self.status_json()),
+            Op::ScriptsList => Ok(json!(self
+                .modules
+                .statuses()
+                .into_iter()
+                .map(|status| json!({
+                    "module": status.id,
+                    "state": status.state.name(),
+                    "version": status.version,
+                    "error": status.error,
+                }))
+                .collect::<Vec<_>>())),
+            Op::ScriptsReload { module } => self
+                .modules
+                .reload(&module)
+                .map(|_| json!({ "module": module, "state": "reloaded" })),
+            Op::ModulesList => Ok(json!(self
+                .modules
+                .statuses()
+                .into_iter()
+                .map(|status| json!({
+                    "id": status.id,
+                    "name": status.name,
+                    "version": status.version,
+                    "state": status.state.name(),
+                    "dependencies": status.dependencies,
+                    "error": status.error,
+                }))
+                .collect::<Vec<_>>())),
+            Op::ModuleToggle { id, enabled } => {
+                let outcome = if enabled {
+                    match self.modules.enable(&id) {
+                        Ok(()) => Ok(()),
+                        Err(err) => {
+                            // A disabled module may need a fresh load first.
+                            self.modules
+                                .load(&id)
+                                .and_then(|_| self.modules.enable(&id))
+                                .map_err(|_| err)
+                        }
+                    }
+                } else {
+                    self.modules.disable(&id)
+                };
+                outcome.map(|_| json!({ "id": id, "enabled": enabled }))
+            }
+            Op::EventsCatalog => {
+                let catalog: Vec<Value> = self
+                    .bus
+                    .catalog()
+                    .into_iter()
+                    .map(|meta| {
+                        json!({
+                            "id": meta.id.as_str(),
+                            "version": meta.version,
+                            "stability": match meta.stability {
+                                crate::event::Stability::Stable => "stable",
+                                crate::event::Stability::Experimental => "experimental",
+                                crate::event::Stability::Internal => "internal",
+                            },
+                            "class": match meta.class {
+                                crate::event::EventClass::Reliable => "reliable",
+                                crate::event::EventClass::Lossy => "lossy",
+                            },
+                            "description": meta.description,
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "events": catalog, "metrics": self.metrics_json() }))
+            }
+            Op::EventsTail {
+                owner,
+                pattern,
+                max_events: _,
+                duration_ms: _,
+                reply,
+            } => {
+                let (sender, receiver) = std::sync::mpsc::channel();
+                let mut subscribed = 0usize;
+                for meta in self.bus.catalog() {
+                    let id = meta.id.as_str().to_string();
+                    let matches = pattern.as_deref().map(|p| id.contains(p)).unwrap_or(true);
+                    if !matches {
+                        continue;
+                    }
+                    let sender = sender.clone();
+                    let subscriber = crate::observer::Subscriber {
+                        priority: 0,
+                        once: false,
+                        filter: crate::observer::Filter::All,
+                        affinity: crate::event::Affinity::Main,
+                        callback: crate::observer::CallbackKind::Rust(Arc::new(move |event| {
+                            let _ = sender.send(event_to_json(event));
+                            crate::observer::CallbackResult::Continue
+                        })),
+                        owner: Some(owner.clone()),
+                    };
+                    if self.bus.subscribe(&meta.id, subscriber).is_ok() {
+                        subscribed += 1;
+                    }
+                }
+                if subscribed == 0 {
+                    let _ = reply.send(Err(ErrorPayload {
+                        code: crate::ipc::codes::PARAM_INVALID.to_string(),
+                        message: format!("no event matches pattern {pattern:?}"),
+                        data: Value::Null,
+                    }));
+                } else {
+                    let _ = reply.send(Ok(receiver));
+                }
+                return;
+            }
+            Op::Unsubscribe { owner } => {
+                self.bus.revoke_owner(&owner);
+                Ok(json!({}))
+            }
+            Op::ObserversList => Ok(json!(self
+                .bus
+                .observers()
+                .snapshots()
+                .into_iter()
+                .map(|s| json!({
+                    "handle": { "slot": s.handle.slot, "generation": s.handle.generation },
+                    "event": s.event.as_str(),
+                    "module": s.owner,
+                    "priority": s.priority,
+                    "once": s.once,
+                    "active": s.active,
+                    "invocations": s.invocations,
+                    "avg_nanos": s.avg_nanos,
+                    "errors": s.errors,
+                    "overruns": s.overruns,
+                }))
+                .collect::<Vec<_>>())),
+            Op::Diagnostics => Ok(self.diagnostics_json()),
+            Op::Eval { module, code } => {
+                let loaded = if self.lua.has_module(&module) {
+                    Ok(())
+                } else {
+                    self.lua.load_module(&module, "<console>", "")
+                };
+                match loaded {
+                    Ok(()) => self
+                        .lua
+                        .eval_in_module(&module, &code)
+                        .map(|output| json!({ "output": output })),
+                    Err(err) => Err(err),
+                }
+            }
+            Op::Shutdown => {
+                self.handle.state.set(RuntimeState::ShuttingDown);
+                self.logger().info("runtime", "shutdown via IPC");
+                self.bus.publish(crate::event::Event::new(
+                    crate::event::EventId::new("runtime.shutdown"),
+                    crate::event::EventPayload::Empty,
+                ));
+                Ok(json!({}))
+            }
+        };
+
+        if let Some(reply) = reply {
+            let _ = match result {
+                Ok(value) => reply.send(Ok(value)),
+                Err(err) => reply.send(Err(ErrorPayload {
+                    code: crate::ipc::codes::INTERNAL.to_string(),
+                    message: err.to_string(),
+                    data: Value::Null,
+                })),
+            };
+        }
+    }
+
+    pub fn metrics_json(&self) -> Value {
+        let metrics = self.bus.metrics();
+        json!({
+            "published": metrics.published,
+            "dispatched": metrics.dispatched,
+            "callbacks": metrics.callbacks,
+            "callback_errors": metrics.callback_errors,
+            "callback_panics": metrics.callback_panics,
+            "backpressure": metrics.backpressure,
+            "reliable": { "queued": metrics.reliable.queued, "dropped": metrics.reliable.dropped, "coalesced": metrics.reliable.coalesced },
+            "lossy": { "queued": metrics.lossy.queued, "dropped": metrics.lossy.dropped, "coalesced": metrics.lossy.coalesced },
+        })
+    }
+
+    pub fn status_json(&self) -> Value {
+        json!({
+            "version": self.handle.version,
+            "api_version": format!("{}.{}", crate::API_VERSION_MAJOR, crate::API_VERSION_MINOR),
+            "state": self.handle.state().name(),
+            "uptime_ms": self.handle.started_at.elapsed().as_millis() as u64,
+            "pid": std::process::id(),
+            "observers": self.bus.observers().len(),
+            "modules": self.modules.statuses().len(),
+            "ipc": self.ipc.as_ref().map(|s| json!({ "pipe": s.name(), "connections": s.connection_count() })),
+        })
+    }
+
+    fn diagnostics_json(&self) -> Value {
+        let (used, limit) = self.lua.memory_usage();
+        let errors: Vec<Value> = self
+            .bus
+            .recent_errors(20)
+            .into_iter()
+            .map(|(event, owner, error)| {
+                json!({ "event": event, "module": owner, "error": error.to_string() })
+            })
+            .collect();
+        let log: Vec<Value> = self
+            .logger()
+            .recent(50)
+            .into_iter()
+            .map(|entry| json!({ "ts_ms": entry.timestamp_ms, "level": entry.level.as_str(), "target": entry.target, "message": entry.message }))
+            .collect();
+        json!({
+            "lua_memory": { "used_bytes": used, "limit_bytes": limit },
+            "recent_errors": errors,
+            "log": log,
+        })
+    }
+}
+
+static INSTANCE: OnceLock<Arc<Runtime>> = OnceLock::new();
+static SHUTDOWN_REQUESTED: Mutex<bool> = Mutex::new(false);
+
+/// Process-wide runtime used by the FFI entry points.
+pub fn boot_singleton(
+    base_dir: PathBuf,
+    config: RuntimeConfig,
+) -> Result<Arc<Runtime>, ScriptError> {
+    if let Some(existing) = INSTANCE.get() {
+        return Ok(Arc::clone(existing));
+    }
+    let runtime = Runtime::boot(base_dir, config)?;
+    match INSTANCE.set(Arc::clone(&runtime)) {
+        Ok(()) => Ok(runtime),
+        Err(_) => Ok(Arc::clone(INSTANCE.get().expect("singleton set by winner"))),
+    }
+}
+
+pub fn running() -> Option<Arc<Runtime>> {
+    INSTANCE.get().cloned()
+}
+
+/// Request a controlled shutdown. Returns `true` only for the first request.
+pub fn request_shutdown() -> bool {
+    let Some(runtime) = INSTANCE.get() else {
+        return false;
+    };
+    let mut flag = SHUTDOWN_REQUESTED.lock().unwrap_or_else(|e| e.into_inner());
+    if *flag {
+        return false;
+    }
+    *flag = true;
+    runtime.handle.state.set(RuntimeState::ShuttingDown);
+    runtime.logger().info("runtime", "shutdown requested");
+    runtime.bus.publish(crate::event::Event::new(
+        crate::event::EventId::new("runtime.shutdown"),
+        crate::event::EventPayload::Empty,
+    ));
+    true
+}
+
+pub fn shutdown_requested() -> bool {
+    *SHUTDOWN_REQUESTED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Convenience for tests and tools: register a custom event id.
+pub fn register_event(bus: &EventBus, meta: EventMeta) -> Result<(), ScriptError> {
+    bus.register_event(meta)
+        .map_err(|e| ScriptError::new(ErrorKind::Internal, e.to_string()))
+}

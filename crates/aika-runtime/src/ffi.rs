@@ -1,9 +1,9 @@
 //! C ABI boundary. Every exported function is panic-safe: unwinding never
 //! crosses into foreign (game) code.
 
-use crate::bootstrap;
 use crate::config::{RuntimeConfig, CONFIG_FILE_NAME};
 use crate::platform;
+use crate::runtime;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Exit codes shared by the exported functions.
@@ -34,7 +34,7 @@ where
 #[no_mangle]
 pub extern "C" fn aika_runtime_init() -> i32 {
     run_guarded(|| {
-        if bootstrap::running().is_some() {
+        if runtime::running().is_some() {
             return Err((
                 STATUS_ALREADY_RUNNING,
                 "runtime already initialized".to_string(),
@@ -45,7 +45,7 @@ pub extern "C" fn aika_runtime_init() -> i32 {
         let config_path = base_dir.join(CONFIG_FILE_NAME);
         let config = RuntimeConfig::load_or_default(&config_path)
             .map_err(|err| (STATUS_INIT_FAILED, format!("config error: {err}")))?;
-        bootstrap::init_singleton(base_dir, config)
+        runtime::boot_singleton(base_dir, config)
             .map(|_| ())
             .map_err(|err| (STATUS_INIT_FAILED, format!("init failed: {err}")))
     })
@@ -55,7 +55,7 @@ pub extern "C" fn aika_runtime_init() -> i32 {
 #[no_mangle]
 pub extern "C" fn aika_runtime_shutdown() -> i32 {
     run_guarded(|| {
-        let requested = bootstrap::request_shutdown();
+        let requested = runtime::request_shutdown();
         if requested {
             Ok(())
         } else {

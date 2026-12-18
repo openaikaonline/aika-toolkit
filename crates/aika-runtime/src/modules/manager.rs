@@ -1,4 +1,4 @@
-﻿//! Module lifecycle: discovery, validation, ordered loading, enable/disable,
+//! Module lifecycle: discovery, validation, ordered loading, enable/disable,
 //! hot-reload with rollback and unload.
 //!
 //! Every module lives in its own directory with a `manifest.toml` and an entry
@@ -571,4 +571,3 @@ return module
         );
     }
 }
-

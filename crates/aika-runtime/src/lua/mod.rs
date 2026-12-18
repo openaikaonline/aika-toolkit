@@ -1,4 +1,4 @@
-﻿//! Sandboxed Lua 5.4 script host.
+//! Sandboxed Lua 5.4 script host.
 //!
 //! One `Lua` state for the whole runtime, one `_ENV` table per module. Scripts
 //! never see the real global table: their environment only exposes a safe
@@ -270,6 +270,11 @@ impl LuaHost {
         }
     }
 
+    /// Memory currently used by the Lua state and its configured ceiling.
+    pub fn memory_usage(&self) -> (usize, usize) {
+        let state = self.lock();
+        (state.lua.used_memory(), self.shared.limits.memory_bytes)
+    }
     /// Stop all callbacks of a module without tearing down its environment.
     pub fn revoke_module_observers(&self, module: &str) -> usize {
         self.shared.bus.revoke_owner(module)
@@ -729,4 +734,3 @@ mod tests {
         );
     }
 }
-

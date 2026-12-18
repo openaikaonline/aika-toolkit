@@ -1,9 +1,11 @@
 //! Event model, catalog and queueing shared by every runtime subsystem.
 
 pub mod bus;
+mod catalog;
 mod queue;
 
 pub use bus::{BusConfig, BusError, BusMetrics, EventBus, PumpStats};
+pub use catalog::register_standard_events;
 pub use queue::QueueMetrics;
 
 use std::any::Any;

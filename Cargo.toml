@@ -9,6 +9,7 @@ members = [
     "crates/aika-inspect",
     "crates/aika-runtime",
     "crates/aika-runtime-proxy",
+    "crates/aika-runtime-host",
 ]
 
 [workspace.package]
@@ -62,5 +63,7 @@ codegen-units = 1
 inherits = "release"
 panic = "unwind"
 strip = "none"
+
+
 
 

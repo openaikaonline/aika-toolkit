@@ -1,0 +1,13 @@
+[package]
+name = "aika-runtime-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "External developer console for the AIKA Runtime."
+
+[dependencies]
+aika-runtime = { path = "../aika-runtime" }
+clap = { workspace = true }
+serde_json = { workspace = true }
