@@ -1,4 +1,4 @@
-﻿# AIKA Runtime - Architecture
+# AIKA Runtime - Architecture
 
 The runtime is an in-process extensibility platform for the 32-bit AIKA
 Online client. It is organized in layers that only talk to their neighbours
