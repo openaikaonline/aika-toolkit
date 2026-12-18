@@ -12,8 +12,10 @@
 pub mod bootstrap;
 pub mod config;
 pub mod error;
+pub mod event;
 pub mod ffi;
 pub mod logging;
+pub mod observer;
 pub mod platform;
 pub mod state;
 
