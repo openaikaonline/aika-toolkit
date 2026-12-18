@@ -1,4 +1,4 @@
-﻿//! IPC service: request routing plus the command queue that marshals work
+//! IPC service: request routing plus the command queue that marshals work
 //! onto the main thread (the only thread allowed to touch Lua or modules).
 //!
 //! Pipe connection threads run `handle_request`; operations that need the
@@ -422,12 +422,12 @@ mod tests {
                 &tail_bus,
             )
         });
-        // Wait for the subscription to exist, then produce two events.
-        std::thread::sleep(Duration::from_millis(100));
-        bus.publish(Event::new(EventId::new("test.event"), EventPayload::Empty));
-        bus.pump_main(Duration::from_millis(20));
-        bus.publish(Event::new(EventId::new("test.event"), EventPayload::Empty));
-        bus.pump_main(Duration::from_millis(20));
+        // Feed events while the tail window is open (robust under load).
+        while !tailer.is_finished() {
+            bus.publish(Event::new(EventId::new("test.event"), EventPayload::Empty));
+            bus.pump_main(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let response = tailer.join().unwrap();
         let result = response.result.unwrap();
         assert_eq!(result["events"].as_array().unwrap().len(), 2);
@@ -445,4 +445,3 @@ mod tests {
 
     use std::sync::Arc;
 }
-

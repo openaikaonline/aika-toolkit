@@ -14,6 +14,7 @@ pub mod config;
 pub mod error;
 pub mod event;
 pub mod ffi;
+pub mod instrumentation;
 pub mod ipc;
 pub mod logging;
 pub mod lua;

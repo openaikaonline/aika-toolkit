@@ -8,6 +8,10 @@ use crate::bootstrap::RuntimeHandle;
 use crate::config::RuntimeConfig;
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
+use crate::instrumentation::{
+    lifecycle::LifecycleInstrumentor, tick::TickInstrumentor, window::WindowInstrumentor,
+    InstrumentationContext, InstrumentationRegistry,
+};
 use crate::ipc::{
     command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
     PipeServer,
@@ -30,6 +34,9 @@ pub struct Runtime {
     pub ipc: Option<Arc<PipeServer>>,
     command_queue: CommandQueue,
     commands: Mutex<CommandReceiver>,
+    instrumentation: Mutex<InstrumentationRegistry>,
+    ticker: Mutex<TickInstrumentor>,
+    tick_enabled: bool,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -102,6 +109,24 @@ impl Runtime {
             None
         };
 
+        let mut instrumentation = InstrumentationRegistry::new();
+        let instr_ctx = InstrumentationContext {
+            bus: Arc::clone(&bus),
+            logger: logger.clone(),
+        };
+        if config.instrumentation.lifecycle {
+            instrumentation.start(Box::new(LifecycleInstrumentor::new()), &instr_ctx)?;
+        }
+        if config.instrumentation.wndproc {
+            if let Err(err) = instrumentation.start(Box::new(WindowInstrumentor::new()), &instr_ctx)
+            {
+                logger.warn(
+                    "instrumentation",
+                    format!("window instrumentation unavailable: {err}"),
+                );
+            }
+        }
+        let tick_enabled = config.instrumentation.tick;
         let runtime = Arc::new(Self {
             handle,
             bus,
@@ -110,6 +135,9 @@ impl Runtime {
             ipc,
             command_queue,
             commands: Mutex::new(commands),
+            instrumentation: Mutex::new(instrumentation),
+            ticker: Mutex::new(TickInstrumentor::new()),
+            tick_enabled,
         });
 
         if scripts_root.is_dir() {
@@ -146,9 +174,23 @@ impl Runtime {
 
     /// Main-thread pump: dispatch events, then execute queued commands.
     pub fn pump(&self, budget: Duration) -> PumpStats {
+        if self.tick_enabled {
+            self.ticker
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .tick(&self.bus);
+        }
         let stats = self.bus.pump_main(budget);
         self.run_commands();
         stats
+    }
+
+    /// Active instrumentation source ids (diagnostics).
+    pub fn instrumentation_ids(&self) -> Vec<&'static str> {
+        self.instrumentation
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .active_ids()
     }
 
     /// Execute every queued IPC command (main thread only).
@@ -436,4 +478,57 @@ pub fn shutdown_requested() -> bool {
 pub fn register_event(bus: &EventBus, meta: EventMeta) -> Result<(), ScriptError> {
     bus.register_event(meta)
         .map_err(|e| ScriptError::new(ErrorKind::Internal, e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event::{EventId, EventPayload};
+    use crate::observer::{CallbackKind, CallbackResult, Filter, Subscriber};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("aika-runtime-rt-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn instrumentation_wiring_and_tick() {
+        let mut config = RuntimeConfig::default();
+        config.instrumentation.lifecycle = true;
+        config.instrumentation.tick = true;
+        let runtime = Runtime::boot_with_options(temp_dir("instr"), config, false).unwrap();
+        assert!(runtime.instrumentation_ids().contains(&"lifecycle"));
+
+        let ticks = Arc::new(AtomicU64::new(0));
+        let ticks_cb = Arc::clone(&ticks);
+        runtime
+            .bus
+            .subscribe(
+                &EventId::new("client.tick"),
+                Subscriber {
+                    priority: 0,
+                    once: false,
+                    filter: Filter::All,
+                    affinity: crate::event::Affinity::Main,
+                    callback: CallbackKind::Rust(Arc::new(move |_| {
+                        ticks_cb.fetch_add(1, Ordering::SeqCst);
+                        CallbackResult::Continue
+                    })),
+                    owner: None,
+                },
+            )
+            .unwrap();
+        runtime.pump(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(2));
+        runtime.pump(Duration::from_millis(20));
+        assert!(
+            ticks.load(Ordering::SeqCst) >= 1,
+            "tick events must reach subscribers"
+        );
+        let _ = EventPayload::Empty;
+    }
 }
