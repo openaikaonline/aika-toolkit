@@ -30,6 +30,8 @@ discarded.
 | present | `IDirect3DDevice9` vtable index 17 | `frame.present` | Mechanism implemented and tested with a synthetic vtable; device acquisition + in-game validation pending |
 | network | IAT patch of the game's `WSOCK32` thunks (`ImportHook`, ordinals via `install_ordinal`) | `net.connect/send/recv/close` | Mechanism implemented and tested against a real import; ordinalâ†’function mapping and in-game validation pending |
 
+| present | `IDirect3DDevice9` vtable index 17 through `PresentInstrumentor` (`instrumentation.frame`) | `frame.present` | Mechanism validated on a real D3D9 device (`examples/present_demo.rs`) and through MCP (`examples/present_runtime_demo.rs`); the client has **no device provider** yet, so the hook never installs there |
+
 ## Safety rules
 
 - IAT/vtable writes go through `protect::write_pointer` (VirtualProtect +
@@ -42,6 +44,13 @@ discarded.
   window with a unique class name.
 
 ## Not validated in the real client (explicit)
+
+- `frame.present`: the `PresentInstrumentor` is wired to the registry and to
+  `instrumentation.frame`, but nothing in the client hands over an
+  `IDirect3DDevice9`. Until an authorized integration calls
+  `PresentInstrumentor::provide_device`, `runtime.status` reports
+  `present.initialized = true`, `device_available = false`, `hooked = false`
+  and `frame.present` is never produced in the game.
 
 - No hook has been exercised against the running `AIKA.exe` in this session.
   The game process was running on the machine during development, and the

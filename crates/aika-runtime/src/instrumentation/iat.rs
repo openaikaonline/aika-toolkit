@@ -217,11 +217,19 @@ impl ImportHook {
                     if matched {
                         let slot_offset = (descriptor.first_thunk + i * entry_size) as usize;
                         let slot = (view.base + slot_offset) as *mut usize;
-                        let original = super::protect::write_pointer(slot, detour)?;
+                        // O original precisa estar publicado ANTES do patch:
+                        // outra thread pode chamar pela IAT assim que o slot
+                        // apontar para o detour.
+                        let original = *slot;
                         if let Some(sink) = original_sink {
                             sink.store(original, std::sync::atomic::Ordering::SeqCst);
                         }
-                        return Some(Self { slot, original });
+                        let patched = super::protect::write_pointer(slot, detour)?;
+                        debug_assert_eq!(patched, original);
+                        return Some(Self {
+                            slot,
+                            original: patched,
+                        });
                     }
                     i += 1;
                 }

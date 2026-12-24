@@ -29,7 +29,7 @@ pub fn default_pipe_name(pid: u32) -> String {
     format!("\\\\.\\pipe\\aika-runtime-{pid}")
 }
 
-fn to_wide(text: &str) -> Vec<u16> {
+pub(crate) fn to_wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 

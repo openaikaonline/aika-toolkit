@@ -67,6 +67,24 @@ pub extern "C" fn aika_runtime_shutdown() -> i32 {
     })
 }
 
+/// Hand a live `IDirect3DDevice9` to the Present instrumentation.
+///
+/// Must be called on the thread that owns the device (e.g. from the
+/// `CreateDevice` detour). The caller keeps COM ownership: the runtime never
+/// calls `AddRef`/`Release` and the device must stay alive until the runtime
+/// shuts down. Returns `STATUS_OK` on success.
+#[no_mangle]
+pub extern "C" fn aika_runtime_provide_device(device: *mut std::ffi::c_void) -> i32 {
+    run_guarded(|| {
+        crate::instrumentation::present::PresentInstrumentor::provide_device(
+            device,
+            crate::instrumentation::present::DeviceSource::HandedOver,
+        )
+        .map(|_| ())
+        .map_err(|err| (STATUS_INIT_FAILED, format!("provide_device failed: {err}")))
+    })
+}
+
 /// Packed API version: `major << 16 | minor`.
 #[no_mangle]
 pub extern "C" fn aika_runtime_api_version() -> u32 {

@@ -1,6 +1,6 @@
 //! Named pipe client used by the host CLI and integration tests.
 
-use super::pipe::default_pipe_name;
+use super::pipe::{default_pipe_name, to_wide};
 use super::protocol::{decode_frame, encode_request, Request, Response, KIND_RESPONSE};
 use crate::error::{ErrorKind, ScriptError};
 use std::time::{Duration, Instant};
@@ -11,10 +11,6 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, WriteFile, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
-
-fn to_wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
-}
 
 /// Blocking client connection to a runtime pipe.
 pub struct PipeClient {

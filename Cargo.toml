@@ -10,6 +10,8 @@ members = [
     "crates/aika-runtime",
     "crates/aika-runtime-proxy",
     "crates/aika-runtime-host",
+    "crates/aika-runtime-mcp",
+    "crates/aika-runtime-d3d9-proxy",
 ]
 
 [workspace.package]
@@ -39,6 +41,18 @@ windows-sys = "0.59"
 
 [profile.dev]
 split-debuginfo = "unpacked"
+
+# Build scripts that compile C (lua-src via mlua-sys) request MSVC /Z7 when
+# Cargo's DEBUG flag is enabled. On some toolchains cl.exe intermittently fails
+# with D8050 while writing debug records, so keep build-script binaries and
+# their C objects free of debug info. This does not affect the workspace crates.
+[profile.dev.package.mlua-sys]
+debug = 0
+debug-assertions = false
+
+[profile.dev.package.lua-src]
+debug = 0
+debug-assertions = false
 
 [profile.ci]
 inherits = "dev"

@@ -43,6 +43,21 @@ pub enum Op {
         module: String,
         code: String,
     },
+    RenderStats,
+    EventsStats,
+    InputStats,
+    NetworkStats,
+    RuntimeHealth,
+    SessionStart,
+    SessionStop,
+    SessionExport {
+        base: Option<String>,
+        dest: Option<String>,
+    },
+    EventsSearch {
+        pattern: Option<String>,
+        limit: usize,
+    },
     Shutdown,
 }
 
@@ -246,6 +261,38 @@ pub fn handle_request(request: Request, commands: &CommandQueue, bus: &EventBus)
                 code: code.to_string(),
             }
         }
+        "render.stats" => Op::RenderStats,
+        "events.stats" => Op::EventsStats,
+        "input.stats" => Op::InputStats,
+        "network.stats" => Op::NetworkStats,
+        "runtime.health" => Op::RuntimeHealth,
+        "session.start" => Op::SessionStart,
+        "session.stop" => Op::SessionStop,
+        "session.export" => Op::SessionExport {
+            base: request
+                .params
+                .get("base")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            dest: request
+                .params
+                .get("dest")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        },
+        "events.search" => Op::EventsSearch {
+            pattern: request
+                .params
+                .get("pattern")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            limit: request
+                .params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(50)
+                .min(1000) as usize,
+        },
         "runtime.shutdown" => Op::Shutdown,
         other => {
             return Response::err(

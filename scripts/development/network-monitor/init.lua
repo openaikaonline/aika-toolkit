@@ -29,7 +29,14 @@ function module.on_enable()
     Events.on("net.send", function(event) log_event(event, "send") end)
     Events.on("net.recv", function(event) log_event(event, "recv") end)
     Events.on("net.close", function(event) log_event(event, "send") end)
-    Logger.info("network-monitor: inscrito em net.connect/send/recv/close")
+    -- Cadeia do clique: mensagem de UI -> acao -> HTTP (sem dados sensiveis).
+    for _, id in ipairs({ "ui.message", "http.open_url", "http.send_request", "http.read" }) do
+        Events.on(id, function(event)
+            Logger.info(string.format("%s seq=%s source=%s %s", event.id,
+                tostring(event.seq), tostring(event.source), tostring(event.text)))
+        end)
+    end
+    Logger.info("network-monitor: inscrito em net.* e ui.message/http.*")
 end
 
 return module

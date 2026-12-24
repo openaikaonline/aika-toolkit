@@ -22,6 +22,8 @@ ring_capacity = 2048
 [instrumentation]
 lifecycle = true
 wndproc = true
+message = true
+wininet = true
 tick = true
 frame = false
 network = true

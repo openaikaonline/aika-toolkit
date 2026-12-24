@@ -7,16 +7,47 @@
 
 pub mod iat;
 pub mod lifecycle;
+pub mod message;
 pub mod network;
 pub mod present;
 mod protect;
 pub mod tick;
 pub mod window;
+pub mod wininet;
 
 use crate::error::ScriptError;
 use crate::event::EventBus;
 use crate::logging::Logger;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Logger used by the detours for one-shot health messages.
+static INSTRUMENTATION_LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
+
+/// Make the runtime logger available to detours (called when one starts).
+pub fn set_instrumentation_logger(logger: &Logger) {
+    *INSTRUMENTATION_LOGGER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(logger.clone());
+}
+
+/// Log the first invocation of a detour, once, so the log proves the hook is
+/// reached in the real client (a hook that never fires is otherwise silent).
+pub fn log_first_invocation(flag: &AtomicBool, target: &str) {
+    if !flag.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(logger) = INSTRUMENTATION_LOGGER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
+        logger.info(
+            "instrumentation",
+            format!("detour invoked for the first time: {target}"),
+        );
+    }
+}
 
 /// Module handle of the host process (the game when loaded in-process).
 #[cfg(windows)]
@@ -76,6 +107,7 @@ impl InstrumentationRegistry {
         let id = instrumentor.id().to_string();
         match instrumentor.init(context) {
             Ok(()) => {
+                set_instrumentation_logger(&context.logger);
                 context
                     .logger
                     .info("instrumentation", format!("'{id}' active"));

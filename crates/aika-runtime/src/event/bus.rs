@@ -109,6 +109,7 @@ pub struct EventBus {
     sequence: AtomicU64,
     start: Instant,
     counters: Counters,
+    per_event: Mutex<std::collections::HashMap<String, u64>>,
     errors: Mutex<VecDeque<ErrorRecord>>,
 }
 
@@ -133,6 +134,7 @@ impl EventBus {
             sequence: AtomicU64::new(0),
             start: Instant::now(),
             counters: Counters::default(),
+            per_event: Mutex::new(std::collections::HashMap::new()),
             errors: Mutex::new(VecDeque::new()),
         }
     }
@@ -184,6 +186,12 @@ impl EventBus {
             event.timestamp_ms = self.start.elapsed().as_millis() as u64;
         }
         self.counters.published.fetch_add(1, Ordering::Relaxed);
+        *self
+            .per_event
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(event.id.as_str().to_string())
+            .or_insert(0) += 1;
         match meta.class {
             EventClass::Reliable => {
                 let ok = self.reliable.push(event, false);
@@ -217,6 +225,25 @@ impl EventBus {
 
     pub fn observers(&self) -> &ObserverRegistry {
         &self.observers
+    }
+
+    /// Published events per event id (since process start).
+    pub fn per_event_counts(&self) -> std::collections::HashMap<String, u64> {
+        self.per_event
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Sum of published events whose id starts with `prefix`.
+    pub fn prefix_count(&self, prefix: &str) -> u64 {
+        self.per_event
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(id, _)| id.starts_with(prefix))
+            .map(|(_, count)| *count)
+            .sum()
     }
 
     /// Drain and dispatch queued events on the main thread within `budget`.

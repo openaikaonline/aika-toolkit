@@ -40,10 +40,32 @@ enum Command {
         #[command(subcommand)]
         command: EventsCommand,
     },
-    /// Observer subscriptions.
+    /// Observe subscriptions.
     Observers,
     /// Memory, errors and recent logs.
     Diagnostics,
+    /// Aggregated D3D9 Present metrics.
+    Render,
+    /// Aggregated input/window/UI event counts.
+    Input,
+    /// Aggregated network/http event counts.
+    Network,
+    /// Runtime health: status, memory, errors, backpressure, recording.
+    Health,
+    /// Continuously print events until interrupted (Ctrl+C).
+    Monitor {
+        /// Event id prefix filter, e.g. client.tick.
+        #[arg(long)]
+        pattern: Option<String>,
+        /// Collection window per iteration in milliseconds.
+        #[arg(long, default_value = "2000")]
+        window_ms: u64,
+    },
+    /// Session recording.
+    Session {
+        #[command(subcommand)]
+        command: SessionCommand,
+    },
     /// Evaluate a Lua expression in the console environment.
     Eval {
         code: String,
@@ -54,6 +76,23 @@ enum Command {
     Console,
     /// Ask the runtime to shut down gracefully.
     Shutdown,
+}
+
+#[derive(Subcommand, Debug)]
+enum SessionCommand {
+    /// Start recording the runtime session to JSONL.
+    Start,
+    /// Stop recording and write the session footer.
+    Stop,
+    /// Export a session file (deduplicated, truncated lines skipped).
+    Export {
+        /// Session base name (defaults to the active or latest session).
+        #[arg(long)]
+        base: Option<String>,
+        /// Destination file (defaults to <base>.export.jsonl next to the source).
+        #[arg(long)]
+        dest: Option<String>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -72,6 +111,8 @@ enum ModulesCommand {
 #[derive(Subcommand, Debug)]
 enum EventsCommand {
     Catalog,
+    /// Published-event counters per id plus bus metrics.
+    Stats,
     Tail {
         #[arg(long)]
         pattern: Option<String>,
@@ -166,6 +207,9 @@ fn main() -> std::process::ExitCode {
             EventsCommand::Catalog => {
                 run(&mut client, "events.catalog", Value::Null).map(print_response)
             }
+            EventsCommand::Stats => {
+                run(&mut client, "events.stats", Value::Null).map(print_response)
+            }
             EventsCommand::Tail {
                 pattern,
                 duration_ms,
@@ -178,6 +222,27 @@ fn main() -> std::process::ExitCode {
             .map(print_response),
         },
         Command::Observers => run(&mut client, "observers.list", Value::Null).map(print_response),
+        Command::Render => run(&mut client, "render.stats", Value::Null).map(print_response),
+        Command::Input => run(&mut client, "input.stats", Value::Null).map(print_response),
+        Command::Network => run(&mut client, "network.stats", Value::Null).map(print_response),
+        Command::Health => run(&mut client, "runtime.health", Value::Null).map(print_response),
+        Command::Monitor { pattern, window_ms } => {
+            run_monitor(&mut client, pattern.clone(), *window_ms)
+        }
+        Command::Session { command } => match command {
+            SessionCommand::Start => {
+                run(&mut client, "session.start", Value::Null).map(print_response)
+            }
+            SessionCommand::Stop => {
+                run(&mut client, "session.stop", Value::Null).map(print_response)
+            }
+            SessionCommand::Export { base, dest } => run(
+                &mut client,
+                "session.export",
+                json!({ "base": base, "dest": dest }),
+            )
+            .map(print_response),
+        },
         Command::Diagnostics => {
             run(&mut client, "diagnostics.snapshot", Value::Null).map(print_response)
         }
@@ -196,6 +261,42 @@ fn main() -> std::process::ExitCode {
             eprintln!("{message}");
             std::process::ExitCode::from(1)
         }
+    }
+}
+
+/// Continuously tail events, printing each one as a compact JSON line on
+/// stdout (diagnostics go to stderr). Runs until the process is interrupted.
+fn run_monitor(
+    client: &mut PipeClient,
+    pattern: Option<String>,
+    window_ms: u64,
+) -> Result<i32, String> {
+    eprintln!("monitor: streaming events (Ctrl+C to stop)");
+    loop {
+        let request = Request {
+            id: 1,
+            method: "events.tail".into(),
+            params: json!({
+                "pattern": pattern,
+                "duration_ms": window_ms.clamp(200, 10000),
+                "max_events": 256
+            }),
+        };
+        match client.request(&request) {
+            Ok(response) => {
+                if let Some(error) = response.error {
+                    eprintln!("monitor: {}: {}", error.code, error.message);
+                } else if let Some(result) = response.result {
+                    if let Some(events) = result.get("events").and_then(Value::as_array) {
+                        for event in events {
+                            println!("{}", serde_json::to_string(event).unwrap_or_default());
+                        }
+                    }
+                }
+            }
+            Err(err) => eprintln!("monitor: {err} (retrying)"),
+        }
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 

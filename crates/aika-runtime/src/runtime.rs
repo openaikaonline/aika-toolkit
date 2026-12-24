@@ -9,8 +9,9 @@ use crate::config::RuntimeConfig;
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
 use crate::instrumentation::{
-    lifecycle::LifecycleInstrumentor, network::NetworkInstrumentor, tick::TickInstrumentor,
-    window::WindowInstrumentor, InstrumentationContext, InstrumentationRegistry,
+    lifecycle::LifecycleInstrumentor, message::MessageInstrumentor, network::NetworkInstrumentor,
+    present::PresentInstrumentor, tick::TickInstrumentor, window::WindowInstrumentor,
+    wininet::WinInetInstrumentor, InstrumentationContext, InstrumentationRegistry,
 };
 use crate::ipc::{
     command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
@@ -32,6 +33,7 @@ pub struct Runtime {
     pub lua: Arc<LuaHost>,
     pub modules: Arc<ModuleManager>,
     pub ipc: Option<Arc<PipeServer>>,
+    pub base_dir: PathBuf,
     command_queue: CommandQueue,
     commands: Mutex<CommandReceiver>,
     instrumentation: Mutex<InstrumentationRegistry>,
@@ -137,6 +139,36 @@ impl Runtime {
                 );
             }
         }
+        if config.instrumentation.message {
+            if let Err(err) =
+                instrumentation.start(Box::new(MessageInstrumentor::new()), &instr_ctx)
+            {
+                logger.warn(
+                    "instrumentation",
+                    format!("ui message instrumentation unavailable: {err}"),
+                );
+            }
+        }
+        if config.instrumentation.wininet {
+            if let Err(err) =
+                instrumentation.start(Box::new(WinInetInstrumentor::new()), &instr_ctx)
+            {
+                logger.warn(
+                    "instrumentation",
+                    format!("wininet instrumentation unavailable: {err}"),
+                );
+            }
+        }
+        if config.instrumentation.frame {
+            if let Err(err) =
+                instrumentation.start(Box::new(PresentInstrumentor::new()), &instr_ctx)
+            {
+                logger.warn(
+                    "instrumentation",
+                    format!("present instrumentation unavailable: {err}"),
+                );
+            }
+        }
         let tick_enabled = config.instrumentation.tick;
         let runtime = Arc::new(Self {
             handle,
@@ -144,6 +176,7 @@ impl Runtime {
             lua,
             modules,
             ipc,
+            base_dir,
             command_queue,
             commands: Mutex::new(commands),
             instrumentation: Mutex::new(instrumentation),
@@ -376,6 +409,158 @@ impl Runtime {
                     Err(err) => Err(err),
                 }
             }
+            Op::RenderStats => {
+                let stats = crate::instrumentation::present::PresentInstrumentor::render_stats();
+                let status = crate::instrumentation::present::PresentInstrumentor::status();
+                Ok(json!({
+                    "presents": stats.presents,
+                    "failures": stats.failures,
+                    "device_lost": stats.device_lost,
+                    "total_nanos": stats.total_nanos,
+                    "avg_nanos": stats.avg_nanos,
+                    "last_hresult": format!("0x{:08X}", stats.last_hresult),
+                    "hooked": status.hooked,
+                    "device_available": status.device_available,
+                    "device_generation": status.device_generation,
+                }))
+            }
+            Op::EventsStats => Ok(json!({
+                "by_id": self.bus.per_event_counts(),
+                "metrics": self.metrics_json(),
+            })),
+            Op::InputStats => {
+                let counts = self.bus.per_event_counts();
+                let pick = |prefixes: &[&str]| -> std::collections::BTreeMap<String, u64> {
+                    counts
+                        .iter()
+                        .filter(|(id, _)| prefixes.iter().any(|p| id.starts_with(p)))
+                        .map(|(id, n)| (id.clone(), *n))
+                        .collect()
+                };
+                let by_id = pick(&["input.", "window.", "ui."]);
+                Ok(json!({
+                    "total": by_id.values().sum::<u64>(),
+                    "keyboard": self.bus.prefix_count("input.key"),
+                    "mouse": self.bus.prefix_count("input.mouse"),
+                    "window_messages": self.bus.prefix_count("window.message"),
+                    "focus": self.bus.prefix_count("window.focus"),
+                    "ui_messages": self.bus.prefix_count("ui.message"),
+                    "by_id": by_id,
+                }))
+            }
+            Op::NetworkStats => {
+                let counts = self.bus.per_event_counts();
+                let by_id: std::collections::BTreeMap<String, u64> = counts
+                    .iter()
+                    .filter(|(id, _)| id.starts_with("net.") || id.starts_with("http."))
+                    .map(|(id, n)| (id.clone(), *n))
+                    .collect();
+                Ok(json!({
+                    "total": by_id.values().sum::<u64>(),
+                    "net": self.bus.prefix_count("net."),
+                    "http": self.bus.prefix_count("http."),
+                    "protocol_issues": self.bus.prefix_count("net.protocol_issue"),
+                    "by_id": by_id,
+                }))
+            }
+            Op::RuntimeHealth => {
+                let (used, limit) = self.lua.memory_usage();
+                let metrics = self.bus.metrics();
+                Ok(json!({
+                    "status": self.status_json(),
+                    "lua_memory": { "used_bytes": used, "limit_bytes": limit },
+                    "bus": self.metrics_json(),
+                    "backpressure": metrics.backpressure,
+                    "recent_errors": self.bus.recent_errors(5).into_iter()
+                        .map(|(event, owner, error)| json!({
+                            "event": event, "module": owner, "error": error.to_string()
+                        }))
+                        .collect::<Vec<_>>(),
+                    "session_recording": crate::session::is_recording(),
+                }))
+            }
+            Op::SessionStart => {
+                let dir = self.base_dir.join("aika-runtime-data").join("sessions");
+                let modules: Vec<String> = self
+                    .modules
+                    .statuses()
+                    .into_iter()
+                    .filter(|s| s.state.name() == "enabled")
+                    .map(|s| s.id)
+                    .collect();
+                crate::session::start(Arc::clone(&self.bus), &dir, modules)
+            }
+            Op::SessionStop => crate::session::stop().map(|summary| json!(summary)),
+            Op::SessionExport { base, dest } => {
+                let dir = self.base_dir.join("aika-runtime-data").join("sessions");
+                let base = base
+                    .or_else(|| crate::session::active_base())
+                    .or_else(|| crate::session::latest_base(&dir));
+                let dest = dest.map(std::path::PathBuf::from);
+                crate::session::export(&dir, base.as_deref(), dest.as_deref())
+            }
+            Op::EventsSearch { pattern, limit } => {
+                let dir = self.base_dir.join("aika-runtime-data").join("sessions");
+                let base = crate::session::active_base().or_else(|| {
+                    std::fs::read_dir(&dir).ok().and_then(|entries| {
+                        let mut names: Vec<String> = entries
+                            .flatten()
+                            .filter_map(|e| {
+                                e.file_name()
+                                    .to_string_lossy()
+                                    .strip_suffix(".jsonl")
+                                    .map(str::to_string)
+                            })
+                            .filter(|n| n.starts_with("session-"))
+                            .collect();
+                        names.sort();
+                        names.pop()
+                    })
+                });
+                match base {
+                    None => Err(ScriptError::new(
+                        ErrorKind::Internal,
+                        "no recorded session to search",
+                    )),
+                    Some(base) => {
+                        let path = dir.join(format!("{base}.jsonl"));
+                        std::fs::read_to_string(&path)
+                            .map_err(|e| {
+                                ScriptError::new(
+                                    ErrorKind::Io,
+                                    format!("cannot read {}: {e}", path.display()),
+                                )
+                            })
+                            .map(|text| {
+                                let mut matches = Vec::new();
+                                for line in text.lines().rev() {
+                                    if matches.len() >= limit {
+                                        break;
+                                    }
+                                    let Ok(value) = serde_json::from_str::<Value>(line) else {
+                                        continue;
+                                    };
+                                    if value.get("type").and_then(Value::as_str) != Some("event") {
+                                        continue;
+                                    }
+                                    let id = value.get("id").and_then(Value::as_str).unwrap_or("");
+                                    if let Some(pattern) = &pattern {
+                                        if !id.starts_with(pattern.as_str()) {
+                                            continue;
+                                        }
+                                    }
+                                    matches.push(value);
+                                }
+                                matches.reverse();
+                                json!({
+                                    "file": path.to_string_lossy(),
+                                    "matches": matches,
+                                    "count": matches.len(),
+                                })
+                            })
+                    }
+                }
+            }
             Op::Shutdown => {
                 self.handle.state.set(RuntimeState::ShuttingDown);
                 self.logger().info("runtime", "shutdown via IPC");
@@ -414,6 +599,7 @@ impl Runtime {
     }
 
     pub fn status_json(&self) -> Value {
+        let present = crate::instrumentation::present::PresentInstrumentor::status();
         json!({
             "version": self.handle.version,
             "api_version": format!("{}.{}", crate::API_VERSION_MAJOR, crate::API_VERSION_MINOR),
@@ -423,7 +609,37 @@ impl Runtime {
             "observers": self.bus.observers().len(),
             "modules": self.modules.statuses().len(),
             "ipc": self.ipc.as_ref().map(|s| json!({ "pipe": s.name(), "connections": s.connection_count() })),
+            "present": {
+                "initialized": present.initialized,
+                "device_available": present.device_available,
+                "hooked": present.hooked,
+                "presents_count": present.presents_count,
+                "device_generation": present.device_generation,
+            },
         })
+    }
+
+    /// Stop instrumentation and move the runtime to `shutting_down`.
+    ///
+    /// Idempotent and callable from any thread: each instrumentor follows its
+    /// own thread-affinity rules (the Present hook is leaked, not restored,
+    /// when shutdown runs on a thread that does not own the device). Returns
+    /// `true` only for the first call.
+    pub fn shutdown(&self) -> bool {
+        if matches!(self.handle.state(), RuntimeState::ShuttingDown) {
+            return false;
+        }
+        self.handle.state.set(RuntimeState::ShuttingDown);
+        self.logger().info("runtime", "shutdown requested");
+        self.bus.publish(crate::event::Event::new(
+            crate::event::EventId::new("runtime.shutdown"),
+            crate::event::EventPayload::Empty,
+        ));
+        self.instrumentation
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .stop_all();
+        true
     }
 
     fn diagnostics_json(&self) -> Value {
@@ -482,13 +698,8 @@ pub fn request_shutdown() -> bool {
         return false;
     }
     *flag = true;
-    runtime.handle.state.set(RuntimeState::ShuttingDown);
-    runtime.logger().info("runtime", "shutdown requested");
-    runtime.bus.publish(crate::event::Event::new(
-        crate::event::EventId::new("runtime.shutdown"),
-        crate::event::EventPayload::Empty,
-    ));
-    true
+    drop(flag);
+    runtime.shutdown()
 }
 
 pub fn shutdown_requested() -> bool {
@@ -551,5 +762,20 @@ mod tests {
             "tick events must reach subscribers"
         );
         let _ = EventPayload::Empty;
+    }
+
+    #[test]
+    fn shutdown_stops_instrumentation_once() {
+        let mut config = RuntimeConfig::default();
+        config.instrumentation.lifecycle = true;
+        let runtime = Runtime::boot_with_options(temp_dir("shutdown"), config, false).unwrap();
+        assert!(runtime.instrumentation_ids().contains(&"lifecycle"));
+        assert!(runtime.shutdown(), "first shutdown returns true");
+        assert!(
+            runtime.instrumentation_ids().is_empty(),
+            "instrumentors stopped"
+        );
+        assert!(matches!(runtime.handle.state(), RuntimeState::ShuttingDown));
+        assert!(!runtime.shutdown(), "second shutdown is a no-op");
     }
 }

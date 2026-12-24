@@ -11,7 +11,7 @@
 use super::iat::ImportHook;
 use super::{InstrumentationContext, Instrumentor};
 use crate::error::ScriptError;
-use crate::event::{Direction, Event, EventBus, EventId, EventPayload};
+use crate::event::{Direction, Event, EventBus, EventId, EventPayload, ThreadSource};
 use crate::net::ordinals;
 use crate::net::stream::PacketStreamDecoder;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -37,9 +37,14 @@ static ORIGINAL_RECV: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_SEND: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_CONNECT: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_CLOSE: AtomicUsize = AtomicUsize::new(0);
+static FIRST_CONNECT: AtomicBool = AtomicBool::new(true);
 
 fn publish(bus: &EventBus, id: &str, payload: EventPayload) {
-    bus.publish(Event::new(EventId::new(id), payload));
+    // The detours run on the client's network threads: stamping the thread id
+    // lets the logs correlate a socket event with the UI message that caused
+    // it (both carry the same source id).
+    let tid = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
+    bus.publish(Event::new(EventId::new(id), payload).with_meta(1, ThreadSource::Worker(tid), 0));
 }
 
 /// Decode a chunk of stream bytes and publish one event per packet.
@@ -61,10 +66,11 @@ fn observe(direction: Direction, chunk: &[u8]) {
     };
     let (packets, issues) = decoder.feed(chunk);
     for issue in issues {
-        bus.publish(Event::new(
-            EventId::new("net.protocol_issue"),
+        publish(
+            &bus,
+            "net.protocol_issue",
             EventPayload::Text(Arc::from(format!("{issue:?}"))),
-        ));
+        );
     }
     for packet in packets {
         let data: Arc<[u8]> = if packet.payload.len() > MAX_EVENT_BYTES {
@@ -117,6 +123,7 @@ unsafe extern "system" fn send_detour(
 }
 
 unsafe extern "system" fn connect_detour(socket: usize, name: *const u8, namelen: i32) -> i32 {
+    super::log_first_invocation(&FIRST_CONNECT, "wsock32 connect");
     let original: ConnectFn = std::mem::transmute(ORIGINAL_CONNECT.load(Ordering::SeqCst));
     let result = original(socket, name, namelen);
     if result == 0 {
@@ -190,7 +197,44 @@ impl Instrumentor for NetworkInstrumentor {
         let send = install(ordinals::SEND, send_fn as usize, &ORIGINAL_SEND)?;
         let connect = install(ordinals::CONNECT, connect_fn as usize, &ORIGINAL_CONNECT)?;
         let close = install(ordinals::CLOSESOCKET, close_fn as usize, &ORIGINAL_CLOSE)?;
+
+        // Sanity: the patched slot must have contained the real wsock32 export.
+        // A mismatch means the IAT the client actually calls is not the one we
+        // patched (packer-rewritten table), and every detour would be dead.
+        {
+            use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+            let wsock = unsafe { GetModuleHandleA(c"wsock32.dll".as_ptr() as *const u8) };
+            for (hook, ordinal) in [
+                (&recv, ordinals::RECV),
+                (&send, ordinals::SEND),
+                (&connect, ordinals::CONNECT),
+                (&close, ordinals::CLOSESOCKET),
+            ] {
+                let real = if wsock.is_null() {
+                    0
+                } else {
+                    unsafe {
+                        GetProcAddress(wsock, ordinal as usize as *const u8)
+                            .map_or(0, |f| f as usize)
+                    }
+                };
+                let state = if hook.original() == real {
+                    "iat-ok"
+                } else {
+                    "iat-MISMATCH"
+                };
+                context.logger.info(
+                    "instrumentation",
+                    format!(
+                        "wsock32 ordinal {ordinal}: {state} original=0x{:X} real=0x{real:X} slot_now=0x{:X}",
+                        hook.original(),
+                        hook.slot_value()
+                    ),
+                );
+            }
+        }
         self.hooks = vec![recv, send, connect, close];
+
         context.logger.info(
             "instrumentation",
             "winsock observation active (recv/send/connect/close)",

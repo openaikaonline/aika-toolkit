@@ -33,7 +33,7 @@ INFO lua.runtime-diagnostics: diag: lua=54KB/24576KB events=1069 dispatched=1068
 | Item | Status |
 | --- | --- |
 | `window.message` / `input.*` payloads during interaction | Mechanically active (subclass installed); idle sessions produce few messages beyond the filtered WM_TIMER heartbeat. Needs an interactive session to observe typing/clicking. |
-| `frame.present` | Present vtable hook implemented and tested with a synthetic vtable; device acquisition in the real client is pending. |
+| `frame.present` | `PresentInstrumentor` integrated (registry, `instrumentation.frame`, diagnostics in `runtime.status`), validated on a real D3D9 device and through MCP in `examples/present_demo.rs` / `present_runtime_demo.rs`. The client has no authorized device provider yet, so no `frame.present` is produced in-game. |
 | Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism tested; the WSOCK32 ordinalâ†’function mapping and in-game validation are pending. |
 | `Network.send(name, payload)` from Lua | Protocol codec and stream decoder done and tested (`src/net/protocol.rs`, `src/net/stream.rs`). Live sending needs an authenticated server session to confirm delivery, plus the opcode catalog from `Packets.pas`. |
 

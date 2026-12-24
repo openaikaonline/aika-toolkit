@@ -106,6 +106,30 @@ pub fn register_standard_events(bus: &EventBus) -> Result<(), BusError> {
             "mouse message",
         ),
         EventMeta::new(
+            "ui.message",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "mouse message retrieved/dispatched by the UI queue",
+        ),
+        EventMeta::new(
+            "http.open_url",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "wininet opened a URL (host/path only)",
+        ),
+        EventMeta::new(
+            "http.send_request",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "wininet http request sent",
+        ),
+        EventMeta::new(
+            "http.read",
+            EventClass::Reliable,
+            Stability::Experimental,
+            "wininet response bytes read",
+        ),
+        EventMeta::new(
             "net.connect",
             EventClass::Reliable,
             Stability::Experimental,

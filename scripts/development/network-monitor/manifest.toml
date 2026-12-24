@@ -7,5 +7,5 @@ runtime = ">=0.1, <0.2"
 order = 20
 
 [permissions]
-events = ["net.connect", "net.send", "net.recv", "net.close"]
+events = ["net.connect", "net.send", "net.recv", "net.close", "ui.message", "http.open_url", "http.send_request", "http.read"]
 capabilities = ["log.write", "observe.net"]

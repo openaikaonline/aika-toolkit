@@ -1,0 +1,20 @@
+[package]
+name = "aika-runtime-d3d9-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Conventional d3d9 proxy that hands the game's IDirect3DDevice9 to the AIKA Runtime."
+
+[lib]
+name = "d3d9p"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+] }

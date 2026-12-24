@@ -82,6 +82,8 @@ impl Default for IpcSection {
 pub struct InstrumentationSection {
     pub lifecycle: bool,
     pub wndproc: bool,
+    pub message: bool,
+    pub wininet: bool,
     pub tick: bool,
     pub frame: bool,
     pub network: bool,

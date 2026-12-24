@@ -72,11 +72,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "aika-runtime-d3d9-proxy"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "aika-runtime-host"
 version = "0.1.0"
 dependencies = [
  "aika-runtime",
  "clap",
+ "serde_json",
+]
+
+[[package]]
+name = "aika-runtime-mcp"
+version = "0.1.0"
+dependencies = [
+ "aika-runtime",
+ "clap",
+ "serde",
  "serde_json",
 ]
 

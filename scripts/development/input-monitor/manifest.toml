@@ -1,0 +1,12 @@
+[module]
+id = "input-monitor"
+name = "Input Monitor"
+version = "0.1.0"
+entry = "init.lua"
+runtime = ">=0.1, <0.2"
+order = 120
+enabled = true
+
+[permissions]
+events = ["client.tick", "input.key", "input.key_down", "input.key_up", "input.mouse",
+  "window.message", "window.focus", "window.resize", "window.close", "ui.message"]
