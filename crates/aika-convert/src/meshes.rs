@@ -281,13 +281,16 @@ pub fn ms3_to_static_ir(
                 let tex_idx = textures.len();
                 textures.push(tex_ir);
                 resolved_count += 1;
+                let up_mat = mat_name.to_ascii_uppercase();
+                let is_weapon = ["SWD","SHD","STF","RIF","DAG","BOW","AXE","HAM","WAN","ITEM"].iter().any(|k| up_mat.contains(k));
+                let mode = if is_weapon { AlphaModeIr::Opaque } else { alpha.mode };
                 materials.push(MaterialIr {
                     name: mat_name,
                     base_color_factor: [1.0, 1.0, 1.0, 1.0],
                     base_color_texture: Some(tex_idx),
-                    alpha_mode: alpha.mode,
+                    alpha_mode: mode,
                     double_sided: matches!(
-                        alpha.mode,
+                        mode,
                         AlphaModeIr::Mask { .. } | AlphaModeIr::Blend
                     ),
                     unresolved_texture: None,

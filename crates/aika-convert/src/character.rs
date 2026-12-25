@@ -287,6 +287,11 @@ fn normalize3(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
+fn is_face_or_hair_part(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.starts_with("CH") && upper.len() >= 6 && matches!(&upper[4..6], "01" | "02")
+}
+
 fn detect_alpha_mode(rgba: &[u8]) -> AlphaModeIr {
     classify_texture_alpha(rgba).mode
 }
@@ -434,8 +439,14 @@ pub fn assemble_skinned_character(
         };
         if let Some(ref tpath) = part.texture_path {
             if let Some(&existing_tex) = tex_cache.get(tpath) {
-                let alpha_mode =
-                    resolve_msh_alpha(detect_alpha_mode(&textures[existing_tex].rgba8));
+                let alpha_mode = if is_face_or_hair_part(&part.name) {
+                    match resolve_msh_alpha(detect_alpha_mode(&textures[existing_tex].rgba8)) {
+                        AlphaModeIr::Blend => AlphaModeIr::Mask { cutoff: 0.5 },
+                        other => other,
+                    }
+                } else {
+                    AlphaModeIr::Opaque
+                };
                 materials.push(MaterialIr {
                     name: part.name.clone(),
                     base_color_factor: [1.0, 1.0, 1.0, 1.0],
@@ -446,7 +457,14 @@ pub fn assemble_skinned_character(
                     unresolved_texture: None,
                 });
             } else if let Ok((_hdr, tex_ir)) = decode_jit_file(tpath) {
-                let alpha_mode = resolve_msh_alpha(detect_alpha_mode(&tex_ir.rgba8));
+                let alpha_mode = if is_face_or_hair_part(&part.name) {
+                    match resolve_msh_alpha(detect_alpha_mode(&tex_ir.rgba8)) {
+                        AlphaModeIr::Blend => AlphaModeIr::Mask { cutoff: 0.5 },
+                        other => other,
+                    }
+                } else {
+                    AlphaModeIr::Opaque
+                };
                 let tidx = textures.len();
                 textures.push(tex_ir);
                 tex_cache.insert(tpath.clone(), tidx);
@@ -944,15 +962,42 @@ pub fn load_character_from_target(
                             .ok()
                             .and_then(|bp| fs::read(bp).ok())
                             .and_then(|b| parse_bon(&b).ok());
-                        let tex = resolve_msh_texture(&msh_stem, tex_resolver);
+                        let tex = if it.texture_id > 0 && msh_stem.len() >= 10 {
+                            let tex_stem = format!("{}{:02}", &msh_stem[..msh_stem.len() - 2], it.texture_id);
+                            tex_resolver
+                                .resolve_slot(&tex_stem)
+                                .map(|p| p.to_path_buf())
+                                .or_else(|| resolve_msh_texture(&msh_stem, tex_resolver))
+                        } else {
+                            resolve_msh_texture(&msh_stem, tex_resolver)
+                        };
+                        let mut parts = vec![SkinnedPartInput {
+                            name: msh_stem.clone(),
+                            msh,
+                            texture_path: tex.clone(),
+                        }];
+                        // Chest armor (item_type == 3 -> slot 04) often has companion pants/skirt meshes (slots 05/06)
+                        if it.item_type == 3 && msh_stem.len() >= 10 {
+                            let skel_prefix = &msh_stem[..4];
+                            let var_suffix = &msh_stem[6..8];
+                            for sub_slot in ["05", "06"] {
+                                let sub_stem = format!("{skel_prefix}{sub_slot}{var_suffix}01");
+                                let sub_path = client_dir.join("Mesh").join(format!("{sub_stem}.msh"));
+                                if let Ok(sub_raw) = fs::read(&sub_path) {
+                                    if let Ok(sub_msh) = parse_msh_with_profile(&sub_raw, profile) {
+                                        parts.push(SkinnedPartInput {
+                                            name: sub_stem,
+                                            msh: sub_msh,
+                                            texture_path: tex.clone(),
+                                        });
+                                    }
+                                }
+                            }
+                        }
                         return Ok((
                             format!("item_{item_id}_{msh_stem}"),
                             bon,
-                            vec![SkinnedPartInput {
-                                name: msh_stem,
-                                msh,
-                                texture_path: tex,
-                            }],
+                            parts,
                         ));
                     }
                 }
@@ -1047,6 +1092,24 @@ fn resolve_msh_texture(msh_stem: &str, resolver: &TextureResolver) -> Option<Pat
         let base = format!("{}01", &msh_stem[..msh_stem.len() - 2]);
         if let Some(p) = resolver.resolve_slot(&base) {
             return Some(p.to_path_buf());
+        }
+        // Player pants/lower slots (05/06) share the chest (04) texture.
+        let upper = msh_stem.to_ascii_uppercase();
+        if upper.starts_with("CH") && matches!(&upper[4..6], "05" | "06") {
+            let chest_base = format!("{}04{}01", &upper[..4], &upper[6..8]);
+            if let Some(p) = resolver.resolve_slot(&chest_base) {
+                return Some(p.to_path_buf());
+            }
+        } else if !upper.starts_with("CH") && &upper[4..6] != "01" {
+            // Non-CH multi-part skeletons (e.g. MT01020101) share the primary part 01 texture.
+            let part01_var = format!("{}01{}01", &upper[..4], &upper[6..8]);
+            if let Some(p) = resolver.resolve_slot(&part01_var) {
+                return Some(p.to_path_buf());
+            }
+            let part01_base = format!("{}010101", &upper[..4]);
+            if let Some(p) = resolver.resolve_slot(&part01_base) {
+                return Some(p.to_path_buf());
+            }
         }
     }
     None
