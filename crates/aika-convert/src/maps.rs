@@ -398,7 +398,22 @@ pub fn bake_akm_splat_texture(
     for ty in 0..AKM_TILE_DIM {
         for tx in 0..AKM_TILE_DIM {
             let cell = &akm.tiles[ty * AKM_TILE_DIM + tx];
-            let t0 = cache.get(&cell.layer0_tile_id).and_then(|o| o.as_ref());
+            let mut t0 = cache.get(&cell.layer0_tile_id).and_then(|o| o.as_ref());
+            if t0.is_none() {
+                'neighbor_search: for r in 1..=3isize {
+                    for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)] {
+                        let nx = tx as isize + dx;
+                        let ny = ty as isize + dy;
+                        if nx >= 0 && ny >= 0 && (nx as usize) < AKM_TILE_DIM && (ny as usize) < AKM_TILE_DIM {
+                            let ncell = &akm.tiles[ny as usize * AKM_TILE_DIM + nx as usize];
+                            if let Some(nt) = cache.get(&ncell.layer0_tile_id).and_then(|o| o.as_ref()) {
+                                t0 = Some(nt);
+                                break 'neighbor_search;
+                            }
+                        }
+                    }
+                }
+            }
             let t1 = if cell.layer1_tile_id != 0 {
                 cache.get(&cell.layer1_tile_id).and_then(|o| o.as_ref())
             } else {
@@ -407,13 +422,14 @@ pub fn bake_akm_splat_texture(
 
             for py in 0..tile_px {
                 let gy = ty * tile_px + py;
+                let sample_py = (tile_px - 1) - py;
                 for px in 0..tile_px {
                     let gx = tx * tile_px + px;
                     let c0 = t0
-                        .map(|t| sample_tile_rotated(t, tile_px, px, py, cell.layer0_rot))
+                        .map(|t| sample_tile_rotated(t, tile_px, px, sample_py, cell.layer0_rot))
                         .unwrap_or([96, 108, 92, 255]);
                     let final_rgb = if let Some(t1_buf) = t1 {
-                        let c1 = sample_tile_rotated(t1_buf, tile_px, px, py, cell.layer1_rot);
+                        let c1 = sample_tile_rotated(t1_buf, tile_px, px, sample_py, cell.layer1_rot);
                         let alpha1 = c1[3] as f32 / 255.0;
                         let inv = 1.0 - alpha1;
                         [
