@@ -81,17 +81,29 @@ pub fn infer_clip_name(stem: &str) -> String {
         let action = &upper[6..8];
         let label = match action {
             "01" => Some("idle"),
-            "02" => Some("idle_alt"),
-            "03" => Some("walk"),
-            "04" => Some("run"),
-            "05" => Some("combat_idle"),
+            "02" => Some("idle_fidget"),
+            "03" => Some("combat_idle"),
+            "04" => Some("walk"),
+            "05" => Some("run"),
             "06" => Some("attack_1"),
             "07" => Some("attack_2"),
             "08" => Some("attack_3"),
-            "09" => Some("hit"),
-            "10" => Some("death"),
-            "11" => Some("skill_1"),
-            "12" => Some("skill_2"),
+            "09" => Some("attack_4"),
+            "10" => Some("skill_1"),
+            "11" => Some("skill_2"),
+            "12" => Some("skill_3"),
+            "13" => Some("skill_4"),
+            "14" => Some("cast_start"),
+            "15" => Some("cast_loop"),
+            "16" => Some("cast_end"),
+            "24" => Some("jump"),
+            "26" => Some("block"),
+            "27" => Some("hit"),
+            "30" => Some("knockdown"),
+            "31" => Some("death"),
+            "32" => Some("dead"),
+            "33" => Some("getup"),
+            "35" => Some("stun"),
             _ => None,
         };
         if let Some(cat) = label {
@@ -251,24 +263,34 @@ pub fn find_skeleton_an2_files(
         }
     }
 
-    if !include_all && paths.len() > 6 {
-        // Default compact set: pick up to 6 key clips (idle, walk, run, attack_1, hit, death)
-        // or the first 6 clips if standard action codes are not present.
-        let priority_suffixes = ["0101", "0103", "0104", "0106", "0109", "0110"];
-        let mut chosen = Vec::new();
-        for suf in priority_suffixes {
-            if let Some(p) = paths.iter().find(|p| {
-                p.file_stem()
-                    .is_some_and(|s| s.to_string_lossy().to_ascii_uppercase().ends_with(suf))
-            }) {
-                chosen.push(p.clone());
+    if !include_all && paths.len() > 13 {
+        // Group by weapon-set (2 digits before 2-digit action code) and pick the single best set
+        let action_codes = ["01", "03", "04", "05", "06", "07", "08", "10", "11", "27", "30", "31", "32"];
+        let mut by_set: std::collections::BTreeMap<String, Vec<PathBuf>> = std::collections::BTreeMap::new();
+        for p in &paths {
+            let stem = p.file_stem().map(|s| s.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
+            let set_id = if stem.len() >= 4 { stem[..stem.len() - 2].to_string() } else { stem.clone() };
+            by_set.entry(set_id).or_default().push(p.clone());
+        }
+        let mut best_chosen: Vec<PathBuf> = Vec::new();
+        for (_set_id, set_paths) in by_set {
+            let mut chosen = Vec::new();
+            for code in action_codes {
+                if let Some(p) = set_paths.iter().find(|p| {
+                    p.file_stem().is_some_and(|s| s.to_string_lossy().to_ascii_uppercase().ends_with(code))
+                }) {
+                    chosen.push(p.clone());
+                }
+            }
+            if chosen.len() > best_chosen.len() {
+                best_chosen = chosen;
             }
         }
-        if chosen.is_empty() {
-            paths.truncate(6);
-            return Ok(paths);
+        if !best_chosen.is_empty() {
+            return Ok(best_chosen);
         }
-        return Ok(chosen);
+        paths.truncate(6);
+        return Ok(paths);
     }
 
     Ok(paths)
