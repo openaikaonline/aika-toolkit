@@ -220,6 +220,11 @@ pub struct SkillRecord {
     pub mp_cost: i32,
     pub cooldown_ms: i32,
     pub cast_time_ms: i32,
+    pub impact_delay_ms: i32,
+    pub projectile_speed: i32,
+    pub effect_id: i32,
+    pub target_effect_id: i32,
+    pub buff_effect_id: i32,
     pub description: String,
 }
 
@@ -295,6 +300,11 @@ pub fn parse_skill_data_with_policy(
             mp_cost: rd_i32(rec, 172),
             cooldown_ms: rd_i32(rec, 184),
             cast_time_ms: rd_i32(rec, 320),
+            impact_delay_ms: rd_i32(rec, 324),
+            projectile_speed: rd_i32(rec, 328),
+            effect_id: rd_i32(rec, 356),
+            target_effect_id: rd_i32(rec, 360),
+            buff_effect_id: rd_i32(rec, 408),
             description,
         });
     }
