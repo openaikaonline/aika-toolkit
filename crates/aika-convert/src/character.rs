@@ -1018,8 +1018,14 @@ pub fn load_character_from_target(
         }
     }
 
-    // 3. Skeleton / Character / Mob / NPC prefix (e.g. `CH01`, `MT01`, `NP01`, `PR01`, `BD01`)
-    let bon_path = resolve_bon_path(target, Some(client_dir))?;
+    // 3. Skeleton / Character / Mob / NPC prefix (e.g. `CH01`, `MT01`, `MT05:02`, `PR01`, `BD01`)
+    let (base_target, variant_opt): (&str, Option<String>) =
+        if let Some((b, v)) = target.split_once(':') {
+            (b.trim(), Some(format!("{:0>2}", v.trim())))
+        } else {
+            (target, None)
+        };
+    let bon_path = resolve_bon_path(base_target, Some(client_dir))?;
     let skel_name = bon_path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -1065,14 +1071,45 @@ pub fn load_character_from_target(
 
     let mut parts = Vec::new();
     for (_part_key, candidates) in by_part {
+        // If a `:VAR` suffix was requested (e.g. `MT05:02`), prefer `*01.msh` matching that 2-digit style variant.
+        let variant_match = variant_opt.as_deref().and_then(|var| {
+            candidates
+                .iter()
+                .find(|p| {
+                    p.file_stem().is_some_and(|s| {
+                        let st = s.to_string_lossy();
+                        st.len() >= 8
+                            && &st[6..8] == var
+                            && st.ends_with("01")
+                            && resolve_msh_texture(&st, tex_resolver).is_some()
+                    })
+                })
+                .or_else(|| {
+                    candidates.iter().find(|p| {
+                        p.file_stem().is_some_and(|s| {
+                            let st = s.to_string_lossy();
+                            st.len() >= 8 && &st[6..8] == var && st.ends_with("01")
+                        })
+                    })
+                })
+                .or_else(|| {
+                    candidates.iter().find(|p| {
+                        p.file_stem().is_some_and(|s| {
+                            let st = s.to_string_lossy();
+                            st.len() >= 8 && &st[6..8] == var
+                        })
+                    })
+                })
+        });
         // Prefer first `*01.msh` (LOD 0) that has a resolvable texture (avoids dummy cubes like CH05020101.msh),
         // falling back to first `*01.msh`, then first candidate.
-        let chosen = candidates
-            .iter()
-            .find(|p| {
-                p.file_stem().is_some_and(|s| {
-                    let st = s.to_string_lossy();
-                    st.ends_with("01") && resolve_msh_texture(&st, tex_resolver).is_some()
+        let chosen = variant_match
+            .or_else(|| {
+                candidates.iter().find(|p| {
+                    p.file_stem().is_some_and(|s| {
+                        let st = s.to_string_lossy();
+                        st.ends_with("01") && resolve_msh_texture(&st, tex_resolver).is_some()
+                    })
                 })
             })
             .or_else(|| {
