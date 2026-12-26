@@ -777,6 +777,195 @@ fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32,
     map
 }
 
+fn build_msh_index(client_dir: &Path) -> HashMap<String, PathBuf> {
+    let mut map = HashMap::new();
+    let dir = client_dir.join("Mesh");
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msh")) {
+                if let Some(stem) = p.file_stem() {
+                    map.entry(stem.to_string_lossy().to_ascii_lowercase())
+                        .or_insert(p);
+                }
+            }
+        }
+    }
+    map
+}
+
+fn find_msh_part<'a>(stem: &str, msh_index: &'a HashMap<String, PathBuf>) -> Option<&'a PathBuf> {
+    if let Some(p) = msh_index.get(stem) {
+        return Some(p);
+    }
+    if stem.len() == 10 {
+        let base = format!("{}0101", &stem[..6]);
+        if let Some(p) = msh_index.get(&base) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn load_msh_tree_ir(
+    stem: &str,
+    msh_index: &HashMap<String, PathBuf>,
+    resolver: &TextureResolver,
+    profile: &VersionProfile,
+) -> Option<StaticMeshIr> {
+    let part_stems: Vec<(String, bool)> = if stem.len() == 10
+        && (stem.starts_with("tr") || stem.starts_with("fl") || stem.starts_with("gr"))
+    {
+        ["01", "02", "03", "04"]
+            .iter()
+            .map(|p| {
+                let ps = format!("{}{}{}", &stem[..4], p, &stem[6..]);
+                let is_foliage = *p != "01" || stem.starts_with("fl") || stem.starts_with("gr");
+                (ps, is_foliage)
+            })
+            .collect()
+    } else {
+        vec![(stem.to_string(), stem.starts_with("fl") || stem.starts_with("gr"))]
+    };
+
+    let mut textures = Vec::new();
+    let mut materials = Vec::new();
+    let mut primitives = Vec::new();
+
+    for (pstem, is_foliage) in part_stems {
+        let Some(msh_path) = find_msh_part(&pstem, msh_index) else {
+            continue;
+        };
+        let Ok(raw) = fs::read(msh_path) else { continue };
+        let Ok(msh) = aika_formats::msh::parse_msh_with_profile(&raw, profile) else { continue };
+        if msh.vertices.is_empty() || msh.indices.is_empty() {
+            continue;
+        }
+        let mut positions = Vec::with_capacity(msh.vertices.len());
+        let mut normals = Vec::with_capacity(msh.vertices.len());
+        let mut uvs = Vec::with_capacity(msh.vertices.len());
+        for v in &msh.vertices {
+            positions.push([v.position[0], v.position[1], -v.position[2]]);
+            normals.push([v.normal[0], v.normal[1], -v.normal[2]]);
+            uvs.push(v.uv);
+        }
+        let mut indices = Vec::with_capacity(msh.indices.len());
+        for tri in msh.indices.chunks_exact(3) {
+            indices.push(tri[0] as u32);
+            indices.push(tri[2] as u32);
+            indices.push(tri[1] as u32);
+        }
+
+        let tex_candidates = if pstem.len() == 10 {
+            vec![pstem.clone(), format!("{}0101", &pstem[..6]), stem.to_string()]
+        } else {
+            vec![pstem.clone(), stem.to_string()]
+        };
+        let mut tex_idx = None;
+        for tc in &tex_candidates {
+            if let Some(tp) = resolver.resolve_slot(tc) {
+                if let Ok(traw) = fs::read(tp) {
+                    if let Ok(dec) = aika_formats::jit::decode_jit(&traw) {
+                        let ti = textures.len();
+                        textures.push(TextureIr {
+                            name: tc.clone(),
+                            width: dec.header.width,
+                            height: dec.header.height,
+                            rgba8: dec.rgba,
+                        });
+                        tex_idx = Some(ti);
+                        break;
+                    }
+                }
+            }
+        }
+        let mat_idx = materials.len();
+        materials.push(MaterialIr {
+            name: pstem.clone(),
+            base_color_texture: tex_idx,
+            base_color_factor: [1.0, 1.0, 1.0, 1.0],
+            alpha_mode: if is_foliage { AlphaModeIr::Mask { cutoff: 0.5 } } else { AlphaModeIr::Opaque },
+            double_sided: is_foliage,
+            unresolved_texture: if tex_idx.is_none() { Some(pstem.clone()) } else { None },
+        });
+        primitives.push(aika_ir::MeshPrimitiveIr {
+            positions,
+            normals,
+            uvs,
+            uvs1: None,
+            colors_rgba8: None,
+            indices,
+            material_index: mat_idx,
+        });
+    }
+
+    if primitives.is_empty() {
+        return None;
+    }
+    Some(StaticMeshIr {
+        name: stem.to_string(),
+        primitives,
+        materials,
+        textures,
+    })
+}
+
+fn build_water_plane_ir(mname: &str, resolver: &TextureResolver) -> StaticMeshIr {
+    let mut textures = Vec::new();
+    let mut tex_idx = None;
+    for cand in ["water3", "water00001", "water1", "water"] {
+        if let Some(tp) = resolver.resolve_slot(cand) {
+            if let Ok(raw) = fs::read(tp) {
+                if let Ok(dec) = aika_formats::jit::decode_jit(&raw) {
+                    textures.push(TextureIr {
+                        name: cand.to_string(),
+                        width: dec.header.width,
+                        height: dec.header.height,
+                        rgba8: dec.rgba,
+                    });
+                    tex_idx = Some(0);
+                    break;
+                }
+            }
+        }
+    }
+    if tex_idx.is_none() {
+        textures.push(TextureIr {
+            name: "water_fallback".to_string(),
+            width: 1,
+            height: 1,
+            rgba8: vec![40, 120, 190, 160],
+        });
+        tex_idx = Some(0);
+    }
+    StaticMeshIr {
+        name: mname.to_string(),
+        primitives: vec![aika_ir::MeshPrimitiveIr {
+            positions: vec![
+                [-4.0, 0.0, -4.0],
+                [4.0, 0.0, -4.0],
+                [4.0, 0.0, 4.0],
+                [-4.0, 0.0, 4.0],
+            ],
+            normals: vec![[0.0, 1.0, 0.0]; 4],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            uvs1: None,
+            colors_rgba8: None,
+            indices: vec![0, 2, 1, 0, 3, 2],
+            material_index: 0,
+        }],
+        materials: vec![MaterialIr {
+            name: "water_mat".to_string(),
+            base_color_texture: tex_idx,
+            base_color_factor: [1.0, 1.0, 1.0, 0.85],
+            alpha_mode: AlphaModeIr::Blend,
+            double_sided: true,
+            unresolved_texture: None,
+        }],
+        textures,
+    }
+}
+
 pub fn build_objects_index_public(client_dir: &Path) -> HashMap<String, PathBuf> {
     build_objects_index(client_dir)
 }
@@ -977,6 +1166,7 @@ pub fn assemble_sector_scene(
 
                 let mesh_id_map = load_mesh_id_map(client_dir, profile);
                 let obj_files = build_objects_index(client_dir);
+                let msh_files = build_msh_index(client_dir);
                 let resolver = TextureResolver::from_client_dir(client_dir);
                 let mut loaded_mesh_idx: HashMap<u32, Option<(usize, bool)>> = HashMap::new();
                 let mut tex_by_name: HashMap<String, usize> = HashMap::new();
@@ -1012,11 +1202,19 @@ pub fn assemble_sector_scene(
                         mesh_name,
                         translation: [obj.pos_x, obj.pos_y, -obj.pos_z],
                         rotation_xyzw: d3d9_euler_to_gltf_quat(obj.rot_rad),
-                        scale: [
-                            (obj.scale_xz * scl_mul_x).clamp(0.001, 100.0),
-                            obj.scale_y.clamp(0.001, 100.0),
-                            (obj.scale_xz * scl_mul_z).clamp(0.001, 100.0),
-                        ],
+                        scale: if is_water {
+                            [
+                                (obj.scale_xz.abs() * scl_mul_x).clamp(0.001, 500.0),
+                                1.0,
+                                (obj.scale_y.abs() * scl_mul_z).clamp(0.001, 500.0),
+                            ]
+                        } else {
+                            [
+                                (obj.scale_xz * scl_mul_x).clamp(0.001, 100.0),
+                                obj.scale_y.clamp(0.001, 100.0),
+                                (obj.scale_xz * scl_mul_z).clamp(0.001, 100.0),
+                            ]
+                        },
                     };
 
                     let mesh_idx_opt = if let Some(&cached) = loaded_mesh_idx.get(&obj.mesh_id) {
@@ -1027,11 +1225,20 @@ pub fn assemble_sector_scene(
                                 .file_stem()
                                 .map(|s| s.to_string_lossy().to_ascii_lowercase())
                                 .unwrap_or_else(|| mname.to_ascii_lowercase());
-                            if let Some(ms3_path) = obj_files.get(&key) {
+                            let ir_opt = if let Some(ms3_path) = obj_files.get(&key) {
                                 let ms3_raw = fs::read(ms3_path).ok()?;
                                 let ms3 = parse_ms3_with_profile(&ms3_raw, profile).ok()?;
                                 let (ir, _nan_uvs, _unresolved) =
                                     ms3_to_static_ir(&ms3, mname, &resolver);
+                                Some(ir)
+                            } else if is_water {
+                                Some(build_water_plane_ir(mname, &resolver))
+                            } else if find_msh_part(&key, &msh_files).is_some() {
+                                load_msh_tree_ir(&key, &msh_files, &resolver, profile)
+                            } else {
+                                None
+                            };
+                            if let Some(ir) = ir_opt {
 
                                 // Merge textures (deduplicated by name) & materials into scene arrays.
                                 let mut local_tex_map: Vec<usize> =
@@ -1650,6 +1857,7 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
     // Objects-on-terrain + orphan check.
     let mesh_id_map = load_mesh_id_map(client_dir, profile);
     let obj_files = build_objects_index(client_dir);
+    let msh_files = build_msh_index(client_dir);
     let mut orphan_ids: BTreeSet<u32> = BTreeSet::new();
     let mut offsets: Vec<f32> = Vec::new();
     for ((sx, sy), zd) in &zdats {
@@ -1662,6 +1870,12 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                     .map(|s| s.to_string_lossy().to_ascii_lowercase())
                     .unwrap_or_else(|| mname.to_ascii_lowercase());
                 obj_files.contains_key(&key)
+                    || obj.mesh_id == 5202
+                    || obj.mesh_id == 5203
+                    || mname.to_ascii_uppercase().contains("WATER")
+                    || find_msh_part(&key, &msh_files).is_some()
+                    || (key.starts_with("gr")
+                        && client_dir.join("Texture").join(format!("{key}.jit")).is_file())
             });
             if resolved {
                 rep.resolved_placed_objects += 1;
