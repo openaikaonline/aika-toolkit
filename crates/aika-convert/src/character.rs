@@ -972,6 +972,14 @@ pub fn load_character_from_target(
                             tex_resolver
                                 .resolve_slot(&tex_stem)
                                 .map(|p| p.to_path_buf())
+                                .or_else(|| {
+                                    if it.item_type == 1 && &msh_stem[4..8] == "0211" {
+                                        let alt = format!("{}0201{:02}", &msh_stem[..4], it.texture_id);
+                                        tex_resolver.resolve_slot(&alt).map(|p| p.to_path_buf())
+                                    } else {
+                                        None
+                                    }
+                                })
                                 .or_else(|| resolve_msh_texture(&msh_stem, tex_resolver))
                         } else {
                             resolve_msh_texture(&msh_stem, tex_resolver)
@@ -1057,12 +1065,21 @@ pub fn load_character_from_target(
 
     let mut parts = Vec::new();
     for (_part_key, candidates) in by_part {
-        // Pick first `*01.msh` (LOD 0), falling back to first candidate.
+        // Prefer first `*01.msh` (LOD 0) that has a resolvable texture (avoids dummy cubes like CH05020101.msh),
+        // falling back to first `*01.msh`, then first candidate.
         let chosen = candidates
             .iter()
             .find(|p| {
-                p.file_stem()
-                    .is_some_and(|s| s.to_string_lossy().ends_with("01"))
+                p.file_stem().is_some_and(|s| {
+                    let st = s.to_string_lossy();
+                    st.ends_with("01") && resolve_msh_texture(&st, tex_resolver).is_some()
+                })
+            })
+            .or_else(|| {
+                candidates.iter().find(|p| {
+                    p.file_stem()
+                        .is_some_and(|s| s.to_string_lossy().ends_with("01"))
+                })
             })
             .unwrap_or(&candidates[0]);
         let stem = chosen
@@ -1104,6 +1121,19 @@ fn resolve_msh_texture(msh_stem: &str, resolver: &TextureResolver) -> Option<Pat
             let chest_base = format!("{}04{}01", &upper[..4], &upper[6..8]);
             if let Some(p) = resolver.resolve_slot(&chest_base) {
                 return Some(p.to_path_buf());
+            }
+        } else if upper.starts_with("CH") && &upper[4..6] == "02" {
+            if &upper[7..8] == "2" {
+                let alt = format!("{}02{}101", &upper[..4], &upper[6..7]);
+                if let Some(p) = resolver.resolve_slot(&alt) {
+                    return Some(p.to_path_buf());
+                }
+            }
+            if matches!(&upper[6..8], "11" | "12") {
+                let alt = format!("{}020101", &upper[..4]);
+                if let Some(p) = resolver.resolve_slot(&alt) {
+                    return Some(p.to_path_buf());
+                }
             }
         } else if !upper.starts_with("CH") && &upper[4..6] != "01" {
             // Non-CH multi-part skeletons (e.g. MT01020101) share the primary part 01 texture.
