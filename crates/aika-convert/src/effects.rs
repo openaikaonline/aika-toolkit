@@ -78,6 +78,7 @@ pub struct ExportedEffectJson {
     pub cull_distance: f32,
     pub keyframe_count: u32,
     pub offset_xyz: [f32; 3],
+    pub timing_ms: [u32; 3],
     pub keyframes: Vec<ExportedEffectKeyframe>,
     pub approximation_note: String,
 }
@@ -422,6 +423,7 @@ pub fn export_mesh_effect(
             channels: kf.channels.to_vec(),
         })
         .collect();
+    let first_rgba = kfs.first().map(|k| k.color_rgba).unwrap_or([1.0, 1.0, 1.0, 1.0]);
     let json = ExportedEffectJson {
         kind: "mesh_effect".into(),
         id: rec.id,
@@ -433,6 +435,7 @@ pub fn export_mesh_effect(
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         offset_xyz: rec.offset_xyz,
+        timing_ms: rec.offset_xyz.map(f32::to_bits),
         keyframes: kfs,
         approximation_note: "Static mesh geometry with effect texture override and alpha classification; 14-channel keyframe curves and additive shader pass stored in JSON sidecar.".into(),
     };
@@ -467,6 +470,9 @@ pub fn export_mesh_effect(
                             mat.base_color_texture = Some(ti);
                             mat.alpha_mode = cls.mode;
                             mat.double_sided = true;
+                            if first_rgba[0] + first_rgba[1] + first_rgba[2] > 0.05 {
+                                mat.base_color_factor = [first_rgba[0], first_rgba[1], first_rgba[2], 1.0];
+                            }
                         }
                     }
                 }
@@ -507,6 +513,7 @@ pub fn export_bill_effect(
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         offset_xyz: rec.offset_xyz,
+        timing_ms: rec.offset_xyz.map(f32::to_bits),
         keyframes: kfs,
         approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; 9-channel keyframe curves and additive/billboard facing behavior stored in JSON sidecar.".into(),
     };
@@ -697,6 +704,13 @@ pub fn export_effect_samples(
         if let Ok(recs) = parse_part_effects(&raw) {
             if let Ok(jt) = serde_json::to_string_pretty(&recs) {
                 let _ = fs::write(out_dir.join("part_effects.json"), jt);
+            }
+        }
+    }
+    if let Ok(raw) = fs::read(eff.join("SkillEffect.bin")) {
+        if let Ok(recs) = parse_skill_effects(&raw) {
+            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
+                let _ = fs::write(out_dir.join("skill_effects.json"), jt);
             }
         }
     }
