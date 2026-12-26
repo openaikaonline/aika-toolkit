@@ -622,7 +622,7 @@ pub fn export_effect_samples(
                 if let Some(glb) = glb_opt {
                     let stem = format!("mesh_fx_{:04}", r.id);
                     manifest.register_path(
-                        &format!("MeshEffects_{:04}.glb", r.id),
+                        &format!("mesh_fx_{:04}.glb", r.id),
                         Some("glb"),
                         "effect",
                     );
@@ -655,7 +655,7 @@ pub fn export_effect_samples(
                 if let Some(glb) = glb_opt {
                     let stem = format!("bill_fx_{:04}", r.id);
                     manifest.register_path(
-                        &format!("BillEffect_{:04}.glb", r.id),
+                        &format!("bill_fx_{:04}.glb", r.id),
                         Some("glb"),
                         "effect",
                     );

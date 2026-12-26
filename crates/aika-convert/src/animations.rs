@@ -107,10 +107,10 @@ pub fn infer_clip_name(stem: &str) -> String {
             _ => None,
         };
         if let Some(cat) = label {
-            return format!("{cat}_{stance}_{upper}");
+            return aika_formats::naming::to_snake_case(&format!("{cat}_{stance}_{upper}"));
         }
     }
-    upper
+    aika_formats::naming::to_snake_case(&upper)
 }
 
 /// Converts a parsed [`An2File`] into a right-handed glTF [`AnimationClipIr`] at `AN2_DEFAULT_FPS`.
