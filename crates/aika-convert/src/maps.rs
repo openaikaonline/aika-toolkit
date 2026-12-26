@@ -287,20 +287,32 @@ pub fn d3d9_euler_to_gltf_quat(rot_rad: [f32; 3]) -> [f32; 4] {
     }
 }
 
-/// Loads a downsampled `(tile_px x tile_px)` RGB8 tile from `Env/MTile`, `Env/STile`, or `Env/LTile`.
+/// Loads a downsampled `(tile_px x tile_px)` RGBA8 tile from `Env/LTile`, `Env/MTile`, or `Env/STile`.
+///
+/// Matches `AIKA.exe`:
+/// - Layer 0 (`is_layer1 == false`, `FUN_004636d0`): `Tile%02d%02d%d.jit` (fallback `MTile`).
+/// - Layer 1 (`is_layer1 == true`, `FUN_004639c0`): `MTile%02d%02d%d.jit` only (alpha-masked overlay).
+/// - Samples the `[0.1, 0.9] x [0.1, 0.9]` UV inset from `DAT_00712390`.
 fn load_tile_rgba<'a>(
     env_dir: &Path,
     tile_id: u16,
+    is_layer1: bool,
     tile_px: usize,
-    cache: &'a mut HashMap<u16, Option<Vec<[u8; 4]>>>,
+    cache: &'a mut HashMap<(u16, bool), Option<Vec<[u8; 4]>>>,
     missing: &mut BTreeSet<String>,
 ) -> Option<&'a Vec<[u8; 4]>> {
-    if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(tile_id) {
+    if let std::collections::hash_map::Entry::Vacant(e) = cache.entry((tile_id, is_layer1)) {
         let loaded = decode_akm_tile_id(tile_id).and_then(|(aa, bb, v)| {
-            let candidates = [
+            let l0_candidates = [
                 format!("tile{aa:02}{bb:02}{v}.jit"),
                 format!("MTile{aa:02}{bb:02}{v}.jit"),
             ];
+            let l1_candidates = [format!("MTile{aa:02}{bb:02}{v}.jit")];
+            let candidates: &[String] = if is_layer1 {
+                &l1_candidates
+            } else {
+                &l0_candidates
+            };
             let dir_order: [&str; 3] = if tile_px > 8 {
                 ["LTile", "MTile", "STile"]
             } else {
@@ -308,7 +320,7 @@ fn load_tile_rgba<'a>(
             };
             for dir_name in dir_order {
                 let dir = env_dir.join(dir_name);
-                for cname in &candidates {
+                for cname in candidates {
                     let p = dir.join(cname);
                     if p.is_file() {
                         if let Ok(raw) = fs::read(&p) {
@@ -317,11 +329,15 @@ fn load_tile_rgba<'a>(
                                 let h = dec.header.height as usize;
                                 let mut out = Vec::with_capacity(tile_px * tile_px);
                                 for py in 0..tile_px {
-                                    let y0 = (py * h) / tile_px;
-                                    let y1 = (((py + 1) * h) / tile_px).max(y0 + 1).min(h);
+                                    let v0 = 0.1 + 0.8 * (py as f32 / tile_px as f32);
+                                    let v1 = 0.1 + 0.8 * ((py + 1) as f32 / tile_px as f32);
+                                    let y0 = ((v0 * h as f32).floor() as usize).min(h - 1);
+                                    let y1 = ((v1 * h as f32).ceil() as usize).max(y0 + 1).min(h);
                                     for px in 0..tile_px {
-                                        let x0 = (px * w) / tile_px;
-                                        let x1 = (((px + 1) * w) / tile_px).max(x0 + 1).min(w);
+                                        let u0 = 0.1 + 0.8 * (px as f32 / tile_px as f32);
+                                        let u1 = 0.1 + 0.8 * ((px + 1) as f32 / tile_px as f32);
+                                        let x0 = ((u0 * w as f32).floor() as usize).min(w - 1);
+                                        let x1 = ((u1 * w as f32).ceil() as usize).max(x0 + 1).min(w);
                                         let mut sum = [0u32; 4];
                                         let mut cnt = 0u32;
                                         for sy in y0..y1 {
@@ -348,25 +364,28 @@ fn load_tile_rgba<'a>(
                     }
                 }
             }
-            missing.insert(format!("tile{aa:02}{bb:02}{v} (id={tile_id})"));
+            missing.insert(format!(
+                "{}{aa:02}{bb:02}{v} (id={tile_id})",
+                if is_layer1 { "MTile" } else { "tile" }
+            ));
             None
         });
         e.insert(loaded);
     }
-    cache.get(&tile_id).and_then(|o| o.as_ref())
+    cache.get(&(tile_id, is_layer1)).and_then(|o| o.as_ref())
 }
 
 fn sample_tile_rotated(tile: &[[u8; 4]], tile_px: usize, x: usize, y: usize, rot: u8) -> [u8; 4] {
     let m = tile_px - 1;
     let (rx, ry) = match rot & 7 {
         0 => (x, y),
-        1 => (m - x, y),
-        2 => (x, m - y),
-        3 => (m - x, m - y),
+        1 => (m - y, x),
+        2 => (m - x, m - y),
+        3 => (y, m - x),
         4 => (y, x),
-        5 => (m - y, x),
-        6 => (y, m - x),
-        _ => (m - y, m - x),
+        5 => (x, m - y),
+        6 => (m - y, m - x),
+        _ => (m - x, y),
     };
     tile[ry * tile_px + rx]
 }
@@ -383,7 +402,7 @@ pub fn bake_akm_splat_texture(
     let env_dir = client_dir.join("Env");
     let tex_dim = AKM_TILE_DIM * tile_px;
     let mut rgba = vec![0u8; tex_dim * tex_dim * 4];
-    let mut cache: HashMap<u16, Option<Vec<[u8; 4]>>> = HashMap::new();
+    let mut cache: HashMap<(u16, bool), Option<Vec<[u8; 4]>>> = HashMap::new();
     let mut missing: BTreeSet<String> = BTreeSet::new();
 
     // Preload all referenced tile IDs first so we can borrow `cache` immutably in the inner loop.
@@ -392,6 +411,7 @@ pub fn bake_akm_splat_texture(
             let _ = load_tile_rgba(
                 &env_dir,
                 cell.layer0_tile_id,
+                false,
                 tile_px,
                 &mut cache,
                 &mut missing,
@@ -401,6 +421,7 @@ pub fn bake_akm_splat_texture(
             let _ = load_tile_rgba(
                 &env_dir,
                 cell.layer1_tile_id,
+                true,
                 tile_px,
                 &mut cache,
                 &mut missing,
@@ -411,7 +432,7 @@ pub fn bake_akm_splat_texture(
     for ty in 0..AKM_TILE_DIM {
         for tx in 0..AKM_TILE_DIM {
             let cell = &akm.tiles[ty * AKM_TILE_DIM + tx];
-            let mut t0 = cache.get(&cell.layer0_tile_id).and_then(|o| o.as_ref());
+            let mut t0 = cache.get(&(cell.layer0_tile_id, false)).and_then(|o| o.as_ref());
             if t0.is_none() {
                 'neighbor_search: for r in 1..=3isize {
                     for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)] {
@@ -419,7 +440,7 @@ pub fn bake_akm_splat_texture(
                         let ny = ty as isize + dy;
                         if nx >= 0 && ny >= 0 && (nx as usize) < AKM_TILE_DIM && (ny as usize) < AKM_TILE_DIM {
                             let ncell = &akm.tiles[ny as usize * AKM_TILE_DIM + nx as usize];
-                            if let Some(nt) = cache.get(&ncell.layer0_tile_id).and_then(|o| o.as_ref()) {
+                            if let Some(nt) = cache.get(&(ncell.layer0_tile_id, false)).and_then(|o| o.as_ref()) {
                                 t0 = Some(nt);
                                 break 'neighbor_search;
                             }
@@ -428,21 +449,20 @@ pub fn bake_akm_splat_texture(
                 }
             }
             let t1 = if cell.layer1_tile_id != 0 {
-                cache.get(&cell.layer1_tile_id).and_then(|o| o.as_ref())
+                cache.get(&(cell.layer1_tile_id, true)).and_then(|o| o.as_ref())
             } else {
                 None
             };
 
             for py in 0..tile_px {
                 let gy = ty * tile_px + py;
-                let sample_py = (tile_px - 1) - py;
                 for px in 0..tile_px {
                     let gx = tx * tile_px + px;
                     let c0 = t0
-                        .map(|t| sample_tile_rotated(t, tile_px, px, sample_py, cell.layer0_rot))
+                        .map(|t| sample_tile_rotated(t, tile_px, px, py, cell.layer0_rot))
                         .unwrap_or([96, 108, 92, 255]);
                     let final_rgb = if let Some(t1_buf) = t1 {
-                        let c1 = sample_tile_rotated(t1_buf, tile_px, px, sample_py, cell.layer1_rot);
+                        let c1 = sample_tile_rotated(t1_buf, tile_px, px, py, cell.layer1_rot);
                         let alpha1 = c1[3] as f32 / 255.0;
                         let inv = 1.0 - alpha1;
                         [
@@ -458,52 +478,6 @@ pub fn bake_akm_splat_texture(
                     rgba[out_i + 1] = final_rgb[1];
                     rgba[out_i + 2] = final_rgb[2];
                     rgba[out_i + 3] = 255;
-                }
-            }
-        }
-    }
-
-    // Smooth tile-boundary feathering to eliminate harsh 2m×2m grid seams without blurring tile interiors.
-    let br = (tile_px / 6).max(1);
-    let src = rgba.clone();
-    for ty in 0..AKM_TILE_DIM {
-        for tx in 0..AKM_TILE_DIM {
-            let cur_id = akm.tiles[ty * AKM_TILE_DIM + tx].layer0_tile_id;
-            let diff_l = tx > 0 && akm.tiles[ty * AKM_TILE_DIM + (tx - 1)].layer0_tile_id != cur_id;
-            let diff_r = tx + 1 < AKM_TILE_DIM && akm.tiles[ty * AKM_TILE_DIM + (tx + 1)].layer0_tile_id != cur_id;
-            let diff_u = ty > 0 && akm.tiles[(ty - 1) * AKM_TILE_DIM + tx].layer0_tile_id != cur_id;
-            let diff_d = ty + 1 < AKM_TILE_DIM && akm.tiles[(ty + 1) * AKM_TILE_DIM + tx].layer0_tile_id != cur_id;
-            if !diff_l && !diff_r && !diff_u && !diff_d {
-                continue;
-            }
-            for py in 0..tile_px {
-                let near_u = diff_u && py < br;
-                let near_d = diff_d && py >= tile_px - br;
-                let gy = ty * tile_px + py;
-                for px in 0..tile_px {
-                    let near_l = diff_l && px < br;
-                    let near_r = diff_r && px >= tile_px - br;
-                    if !near_u && !near_d && !near_l && !near_r {
-                        continue;
-                    }
-                    let gx = tx * tile_px + px;
-                    let mut sum = [0u32; 3];
-                    let mut cnt = 0u32;
-                    for dy in -1isize..=1 {
-                        let ny = (gy as isize + dy).clamp(0, tex_dim as isize - 1) as usize;
-                        for dx in -1isize..=1 {
-                            let nx = (gx as isize + dx).clamp(0, tex_dim as isize - 1) as usize;
-                            let si = (ny * tex_dim + nx) * 4;
-                            sum[0] += src[si] as u32;
-                            sum[1] += src[si + 1] as u32;
-                            sum[2] += src[si + 2] as u32;
-                            cnt += 1;
-                        }
-                    }
-                    let oi = (gy * tex_dim + gx) * 4;
-                    rgba[oi] = (sum[0] / cnt) as u8;
-                    rgba[oi + 1] = (sum[1] / cnt) as u8;
-                    rgba[oi + 2] = (sum[2] / cnt) as u8;
                 }
             }
         }
@@ -2011,4 +1985,32 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
     }
 
     rep
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_tile_rotated_matches_aika_dat_00712390() {
+        // 2x2 tile with distinct corners: TL=1, TR=2, BL=3, BR=4
+        let tile = [[1, 0, 0, 255], [2, 0, 0, 255], [3, 0, 0, 255], [4, 0, 0, 255]];
+        let expected: [(u8, [u8; 4]); 8] = [
+            (0, [1, 3, 2, 4]), // identity
+            (1, [2, 1, 4, 3]), // 90 deg CCW
+            (2, [4, 2, 3, 1]), // 180 deg
+            (3, [3, 4, 1, 2]), // 270 deg CCW
+            (4, [1, 2, 3, 4]), // transpose
+            (5, [3, 1, 4, 2]), // 90 deg CW + flip
+            (6, [4, 3, 2, 1]), // anti-transpose
+            (7, [2, 4, 1, 3]), // H-flip
+        ];
+        for (rot, exp) in expected {
+            let v00 = sample_tile_rotated(&tile, 2, 0, 0, rot)[0];
+            let v01 = sample_tile_rotated(&tile, 2, 0, 1, rot)[0];
+            let v10 = sample_tile_rotated(&tile, 2, 1, 0, rot)[0];
+            let v11 = sample_tile_rotated(&tile, 2, 1, 1, rot)[0];
+            assert_eq!([v00, v01, v10, v11], exp, "mismatch for rot={rot}");
+        }
+    }
 }
