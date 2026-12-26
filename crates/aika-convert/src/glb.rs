@@ -120,6 +120,56 @@ pub fn classify_texture_alpha(rgba: &[u8]) -> AlphaClassification {
     }
 }
 
+fn has_specular_alpha_variation(rgba: &[u8]) -> bool {
+    if rgba.len() < 4 {
+        return false;
+    }
+    let mut min_a = u8::MAX;
+    let mut max_a = u8::MIN;
+    for px in rgba.as_chunks::<4>().0 {
+        let a = px[3];
+        if a < min_a {
+            min_a = a;
+        }
+        if a > max_a {
+            max_a = a;
+        }
+        if min_a < 245 && max_a > min_a.saturating_add(10) {
+            return true;
+        }
+    }
+    false
+}
+
+fn encode_metallic_roughness_png(tex: &TextureIr) -> Result<Vec<u8>, GlbError> {
+    let mut buf = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut buf, tex.width, tex.height);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_color(png::ColorType::Rgb);
+        let mut rgb = Vec::with_capacity((tex.width * tex.height * 3) as usize);
+        for px in tex.rgba8.as_chunks::<4>().0 {
+            let a = px[3];
+            rgb.push(255);
+            rgb.push(255u8.saturating_sub(a));
+            rgb.push(a / 2);
+        }
+        let mut writer = encoder
+            .write_header()
+            .map_err(|source| GlbError::PngEncode {
+                name: format!("{}_mr", tex.name),
+                source,
+            })?;
+        writer
+            .write_image_data(&rgb)
+            .map_err(|source| GlbError::PngEncode {
+                name: format!("{}_mr", tex.name),
+                source,
+            })?;
+    }
+    Ok(buf)
+}
+
 fn encode_texture_png(tex: &TextureIr, drop_alpha: bool) -> Result<Vec<u8>, GlbError> {
     let mut buf = Vec::new();
     {
@@ -204,6 +254,7 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
     let mut primitives: Vec<Value> = Vec::new();
 
     // 1. Embed PNG images & textures (dropping alpha channel for OPAQUE textures).
+    let mut tex_mr_map: Vec<Option<usize>> = Vec::with_capacity(mesh.textures.len());
     for (tidx, tex) in mesh.textures.iter().enumerate() {
         let all_opaque = mesh
             .materials
@@ -226,16 +277,43 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
             "sampler": 0,
             "source": img_idx
         }));
+
+        if drop_alpha && has_specular_alpha_variation(&tex.rgba8) {
+            let mr_bytes = encode_metallic_roughness_png(tex)?;
+            let mr_bv = append_buffer_view(&mut bin, &mut buffer_views, &mr_bytes, None);
+            let mr_img_idx = images.len();
+            let mr_name = format!("{tex_snake}_mr");
+            images.push(json!({
+                "name": mr_name,
+                "bufferView": mr_bv,
+                "mimeType": "image/png"
+            }));
+            let mr_tex_idx = textures.len();
+            textures.push(json!({
+                "name": mr_name,
+                "sampler": 0,
+                "source": mr_img_idx
+            }));
+            tex_mr_map.push(Some(mr_tex_idx));
+        } else {
+            tex_mr_map.push(None);
+        }
     }
 
     // 2. Materials.
     for mat in &mesh.materials {
         let mut pbr = Map::new();
         pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
-        pbr.insert("metallicFactor".into(), json!(0.0));
+        let mr_tex = mat
+            .base_color_texture
+            .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
+        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(tex_idx) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
+        }
+        if let Some(mr_idx) = mr_tex {
+            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -515,6 +593,7 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
     let mut primitives: Vec<Value> = Vec::new();
 
     // 1. Embed PNG textures (dropping alpha channel for OPAQUE textures).
+    let mut tex_mr_map: Vec<Option<usize>> = Vec::with_capacity(ch.textures.len());
     for (tidx, tex) in ch.textures.iter().enumerate() {
         let all_opaque = ch
             .materials
@@ -537,16 +616,43 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
             "sampler": 0,
             "source": img_idx
         }));
+
+        if drop_alpha && has_specular_alpha_variation(&tex.rgba8) {
+            let mr_bytes = encode_metallic_roughness_png(tex)?;
+            let mr_bv = append_buffer_view(&mut bin, &mut buffer_views, &mr_bytes, None);
+            let mr_img_idx = images.len();
+            let mr_name = format!("{tex_snake}_mr");
+            images.push(json!({
+                "name": mr_name,
+                "bufferView": mr_bv,
+                "mimeType": "image/png"
+            }));
+            let mr_tex_idx = textures.len();
+            textures.push(json!({
+                "name": mr_name,
+                "sampler": 0,
+                "source": mr_img_idx
+            }));
+            tex_mr_map.push(Some(mr_tex_idx));
+        } else {
+            tex_mr_map.push(None);
+        }
     }
 
     // 2. Materials.
     for mat in &ch.materials {
         let mut pbr = Map::new();
         pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
-        pbr.insert("metallicFactor".into(), json!(0.0));
+        let mr_tex = mat
+            .base_color_texture
+            .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
+        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(tex_idx) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
+        }
+        if let Some(mr_idx) = mr_tex {
+            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -1099,6 +1205,7 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
     let mut materials: Vec<Value> = Vec::new();
 
     // 1. Embed PNG images (stripping alpha channel for OPAQUE textures).
+    let mut tex_mr_map: Vec<Option<usize>> = Vec::with_capacity(scene.textures.len());
     for (ti, tex) in scene.textures.iter().enumerate() {
         let all_opaque = scene
             .materials
@@ -1121,16 +1228,43 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
             "sampler": 0,
             "source": img_idx
         }));
+
+        if drop_alpha && has_specular_alpha_variation(&tex.rgba8) {
+            let mr_bytes = encode_metallic_roughness_png(tex)?;
+            let mr_bv = append_buffer_view(&mut bin, &mut buffer_views, &mr_bytes, None);
+            let mr_img_idx = images.len();
+            let mr_name = format!("{tex_snake}_mr");
+            images.push(json!({
+                "name": mr_name,
+                "mimeType": "image/png",
+                "bufferView": mr_bv
+            }));
+            let mr_tex_idx = textures.len();
+            textures.push(json!({
+                "name": mr_name,
+                "sampler": 0,
+                "source": mr_img_idx
+            }));
+            tex_mr_map.push(Some(mr_tex_idx));
+        } else {
+            tex_mr_map.push(None);
+        }
     }
 
     // 2. Materials.
     for mat in &scene.materials {
         let mut pbr = Map::new();
         pbr.insert("baseColorFactor".into(), json!(mat.base_color_factor));
-        pbr.insert("metallicFactor".into(), json!(0.0));
+        let mr_tex = mat
+            .base_color_texture
+            .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
+        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(ti) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": ti }));
+        }
+        if let Some(mr_idx) = mr_tex {
+            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -1602,5 +1736,53 @@ mod tests {
             "PCMarkSelling.jit"
         );
         assert_eq!(json["textures"][0]["name"], "pc_mark_selling");
+    }
+
+    #[test]
+    fn exports_dxt5_specular_alpha_as_metallic_roughness_texture() {
+        // 2x2 texture with smooth specular alpha variation (20..220), classified as Gloss/Opaque.
+        let tex = TextureIr {
+            name: "ArmorSpec.jit".into(),
+            width: 2,
+            height: 2,
+            rgba8: vec![
+                128, 128, 128, 20,  128, 128, 128, 60,
+                128, 128, 128, 90,  128, 128, 128, 120,
+            ],
+        };
+        let mesh = StaticMeshIr {
+            name: "ArmorPlate".into(),
+            primitives: vec![MeshPrimitiveIr {
+                positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                normals: vec![[0.0, 1.0, 0.0]; 3],
+                uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+                uvs1: None,
+                colors_rgba8: None,
+                indices: vec![0, 1, 2],
+                material_index: 0,
+            }],
+            materials: vec![MaterialIr {
+                name: "ArmorMat".into(),
+                base_color_texture: Some(0),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                alpha_mode: AlphaModeIr::Opaque,
+                double_sided: false,
+                unresolved_texture: None,
+            }],
+            textures: vec![tex],
+        };
+        let glb = write_static_mesh_glb(&mesh).expect("write_static_mesh_glb");
+        let jlen = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+        let json: Value = serde_json::from_slice(&glb[20..20 + jlen]).expect("json");
+        assert_eq!(json["images"].as_array().unwrap().len(), 2);
+        assert_eq!(json["images"][1]["name"], "armor_spec_mr");
+        assert_eq!(
+            json["materials"][0]["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"],
+            1
+        );
+        assert_eq!(
+            json["materials"][0]["pbrMetallicRoughness"]["metallicFactor"],
+            1.0
+        );
     }
 }
