@@ -117,9 +117,9 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                     mesh_list.insert(e.id, e.path.clone());
                 }
                 if let Ok(obj_raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
-                    if let Ok(obj_v) = parse_effect_mesh_list(&obj_raw) {
-                        for e in obj_v {
-                            mesh_list.entry(e.id).or_insert(e.path);
+                    if let Ok(tbl) = aika_formats::table::parse_mesh_list(&obj_raw, "MeshList") {
+                        for e in tbl.records {
+                            mesh_list.entry(e.id as usize).or_insert(e.path);
                         }
                     }
                 }
@@ -600,9 +600,9 @@ fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
         .map(|e| (e.id, e.path))
         .collect();
     if let Ok(raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
-        if let Ok(v) = parse_effect_mesh_list(&raw) {
-            for e in v {
-                map.entry(e.id).or_insert(e.path);
+        if let Ok(tbl) = aika_formats::table::parse_mesh_list(&raw, "MeshList") {
+            for e in tbl.records {
+                map.entry(e.id as usize).or_insert(e.path);
             }
         }
     }
