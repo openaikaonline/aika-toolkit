@@ -988,6 +988,239 @@ pub fn parse_bgm_list(raw: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Decoded record from `UI\SetItem.bin` (216 B stride, 1024 slots, `BIN_KEY_1` + `Sum32` `start_k = 64`, `header_len = 0`).
+#[derive(Debug, Clone, Serialize)]
+pub struct SetItemRecord {
+    pub id: usize,
+    pub name: String,
+    pub name_alt: String,
+    pub piece_count: u16,
+    pub set_effect_id: u16,
+    pub item_ids: [u16; 12],
+    pub bonus_req_pieces: [u16; 6],
+    pub bonus_proc_type: [u16; 6],
+    pub bonus_chance: [u16; 6],
+    pub bonus_effect_ids: [u16; 6],
+    pub bonus_effect_values: [u16; 6],
+}
+
+/// Parses decrypted `UI\SetItem.bin` payload (or raw encrypted file via `decrypt_set_item_bin`).
+pub fn parse_set_item_records(decrypted: &[u8]) -> Vec<SetItemRecord> {
+    let mut out = Vec::new();
+    for (id, c) in decrypted.chunks_exact(216).enumerate() {
+        let piece_count = u16::from_le_bytes([c[0x80], c[0x81]]);
+        let name = decode_cp1252_cstr(&c[0x00..0x40]);
+        if piece_count == 0 && name.is_empty() {
+            continue;
+        }
+        let mut item_ids = [0u16; 12];
+        for i in 0..12 {
+            item_ids[i] = u16::from_le_bytes([c[0x84 + i * 2], c[0x85 + i * 2]]);
+        }
+        let mut bonus_req_pieces = [0u16; 6];
+        let mut bonus_proc_type = [0u16; 6];
+        let mut bonus_chance = [0u16; 6];
+        let mut bonus_effect_ids = [0u16; 6];
+        let mut bonus_effect_values = [0u16; 6];
+        for i in 0..6 {
+            bonus_req_pieces[i] = u16::from_le_bytes([c[0x9C + i * 2], c[0x9D + i * 2]]);
+            bonus_proc_type[i] = u16::from_le_bytes([c[0xA8 + i * 2], c[0xA9 + i * 2]]);
+            bonus_chance[i] = u16::from_le_bytes([c[0xB4 + i * 2], c[0xB5 + i * 2]]);
+            bonus_effect_ids[i] = u16::from_le_bytes([c[0xC0 + i * 2], c[0xC1 + i * 2]]);
+            bonus_effect_values[i] = u16::from_le_bytes([c[0xCC + i * 2], c[0xCD + i * 2]]);
+        }
+        out.push(SetItemRecord {
+            id,
+            name,
+            name_alt: decode_cp1252_cstr(&c[0x40..0x80]),
+            piece_count,
+            set_effect_id: u16::from_le_bytes([c[0x82], c[0x83]]),
+            item_ids,
+            bonus_req_pieces,
+            bonus_proc_type,
+            bonus_chance,
+            bonus_effect_ids,
+            bonus_effect_values,
+        });
+    }
+    out
+}
+
+/// Decoded record from `UI\PackItem.bin` (90 B stride, 5000 slots, raw).
+#[derive(Debug, Clone, Serialize)]
+pub struct PackItemRecord {
+    pub id: usize,
+    pub item_ids: [u16; 15],
+    pub quantities: [u16; 15],
+    pub enchant_min: [u8; 15],
+    pub enchant_max: [u8; 15],
+}
+
+pub fn parse_pack_item_records(raw: &[u8]) -> Vec<PackItemRecord> {
+    let mut out = Vec::new();
+    for (id, c) in raw.chunks_exact(90).enumerate() {
+        let mut item_ids = [0u16; 15];
+        let mut quantities = [0u16; 15];
+        let mut enchant_min = [0u8; 15];
+        let mut enchant_max = [0u8; 15];
+        for i in 0..15 {
+            item_ids[i] = u16::from_le_bytes([c[i * 2], c[i * 2 + 1]]);
+            quantities[i] = u16::from_le_bytes([c[0x1E + i * 2], c[0x1F + i * 2]]);
+            enchant_min[i] = c[0x3C + i];
+            enchant_max[i] = c[0x4B + i];
+        }
+        if item_ids.iter().all(|&x| x == 0) {
+            continue;
+        }
+        out.push(PackItemRecord {
+            id,
+            item_ids,
+            quantities,
+            enchant_min,
+            enchant_max,
+        });
+    }
+    out
+}
+
+/// Decoded record from `UI\RandItem.bin` (180 B stride, 4000 slots, raw).
+#[derive(Debug, Clone, Serialize)]
+pub struct RandItemRecord {
+    pub id: usize,
+    pub item_ids: [u32; 15],
+    pub quantities: [u16; 15],
+    pub weights: [u16; 15],
+    pub enchant_min: [u8; 15],
+    pub enchant_max: [u8; 15],
+    pub announce_flags: [u16; 15],
+}
+
+pub fn parse_rand_item_records(raw: &[u8]) -> Vec<RandItemRecord> {
+    let mut out = Vec::new();
+    for (id, c) in raw.chunks_exact(180).enumerate() {
+        let mut item_ids = [0u32; 15];
+        let mut quantities = [0u16; 15];
+        let mut weights = [0u16; 15];
+        let mut enchant_min = [0u8; 15];
+        let mut enchant_max = [0u8; 15];
+        let mut announce_flags = [0u16; 15];
+        for i in 0..15 {
+            item_ids[i] = u32::from_le_bytes([c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]]);
+            quantities[i] = u16::from_le_bytes([c[0x3C + i * 2], c[0x3D + i * 2]]);
+            weights[i] = u16::from_le_bytes([c[0x5A + i * 2], c[0x5B + i * 2]]);
+            enchant_min[i] = c[0x78 + i];
+            enchant_max[i] = c[0x87 + i];
+            announce_flags[i] = u16::from_le_bytes([c[0x96 + i * 2], c[0x97 + i * 2]]);
+        }
+        if item_ids.iter().all(|&x| x == 0) {
+            continue;
+        }
+        out.push(RandItemRecord {
+            id,
+            item_ids,
+            quantities,
+            weights,
+            enchant_min,
+            enchant_max,
+            announce_flags,
+        });
+    }
+    out
+}
+
+/// Decoded cell from `Env\ZoneConnect01.bin` (16x16 row-major `u8` bitmask).
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct ZoneConnectCell(pub u8);
+
+impl ZoneConnectCell {
+    pub fn north(self) -> bool { (self.0 & 0x01) != 0 }
+    pub fn south(self) -> bool { (self.0 & 0x04) != 0 }
+    pub fn west(self) -> bool { (self.0 & 0x10) != 0 }
+    pub fn east(self) -> bool { (self.0 & 0x40) != 0 }
+}
+
+pub fn parse_zone_connect(raw: &[u8]) -> Vec<ZoneConnectCell> {
+    raw.iter().take(256).copied().map(ZoneConnectCell).collect()
+}
+
+/// Decoded record from `Env\MapAtt01.bin` (16x16 row-major, 16 B/cell).
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct MapAttCell {
+    pub unk_f32_0x00: f32,
+    pub unk_f32_0x04: f32,
+    pub view_or_fog_dist: f32,
+    pub bgm_or_zone_id: u32,
+}
+
+pub fn parse_map_att(raw: &[u8]) -> Vec<MapAttCell> {
+    raw.chunks_exact(16)
+        .take(256)
+        .map(|c| MapAttCell {
+            unk_f32_0x00: f32::from_le_bytes([c[0], c[1], c[2], c[3]]),
+            unk_f32_0x04: f32::from_le_bytes([c[4], c[5], c[6], c[7]]),
+            view_or_fog_dist: f32::from_le_bytes([c[8], c[9], c[10], c[11]]),
+            bgm_or_zone_id: u32::from_le_bytes([c[12], c[13], c[14], c[15]]),
+        })
+        .collect()
+}
+
+/// Decoded record from `Effect\SetitemEffect.bin` (84 B stride, 256 slots, raw).
+#[derive(Debug, Clone, Serialize)]
+pub struct SetitemEffectRecord {
+    pub id: usize,
+    pub layer0_effect_ids: [u16; 4],
+    pub part_effect_ids: [u16; 4],
+    pub mesh_or_bill_effect_ids: [u16; 4],
+    pub layer0_colors_argb: [u32; 4],
+    pub part_colors_argb: [u32; 4],
+    pub mesh_colors_argb: [u32; 4],
+    pub layer0_attach_bones: [u8; 4],
+    pub part_attach_bones: [u8; 4],
+    pub mesh_attach_bones: [u8; 4],
+}
+
+pub fn parse_setitem_effect_records(raw: &[u8]) -> Vec<SetitemEffectRecord> {
+    let mut out = Vec::new();
+    for (id, c) in raw.chunks_exact(84).enumerate() {
+        let mut layer0_effect_ids = [0u16; 4];
+        let mut part_effect_ids = [0u16; 4];
+        let mut mesh_or_bill_effect_ids = [0u16; 4];
+        let mut layer0_colors_argb = [0u32; 4];
+        let mut part_colors_argb = [0u32; 4];
+        let mut mesh_colors_argb = [0u32; 4];
+        let mut layer0_attach_bones = [0u8; 4];
+        let mut part_attach_bones = [0u8; 4];
+        let mut mesh_attach_bones = [0u8; 4];
+        for i in 0..4 {
+            layer0_effect_ids[i] = u16::from_le_bytes([c[i * 2], c[i * 2 + 1]]);
+            part_effect_ids[i] = u16::from_le_bytes([c[0x08 + i * 2], c[0x09 + i * 2]]);
+            mesh_or_bill_effect_ids[i] = u16::from_le_bytes([c[0x10 + i * 2], c[0x11 + i * 2]]);
+            layer0_colors_argb[i] = u32::from_le_bytes([c[0x18 + i * 4], c[0x19 + i * 4], c[0x1A + i * 4], c[0x1B + i * 4]]);
+            part_colors_argb[i] = u32::from_le_bytes([c[0x28 + i * 4], c[0x29 + i * 4], c[0x2A + i * 4], c[0x2B + i * 4]]);
+            mesh_colors_argb[i] = u32::from_le_bytes([c[0x38 + i * 4], c[0x39 + i * 4], c[0x3A + i * 4], c[0x3B + i * 4]]);
+            layer0_attach_bones[i] = c[0x48 + i];
+            part_attach_bones[i] = c[0x4C + i];
+            mesh_attach_bones[i] = c[0x50 + i];
+        }
+        if layer0_effect_ids == [0; 4] && part_effect_ids == [0; 4] && mesh_or_bill_effect_ids == [0; 4] {
+            continue;
+        }
+        out.push(SetitemEffectRecord {
+            id,
+            layer0_effect_ids,
+            part_effect_ids,
+            mesh_or_bill_effect_ids,
+            layer0_colors_argb,
+            part_colors_argb,
+            mesh_colors_argb,
+            layer0_attach_bones,
+            part_attach_bones,
+            mesh_attach_bones,
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod extra_bin_tests {
     use super::*;
@@ -1006,5 +1239,34 @@ mod extra_bin_tests {
         assert_eq!(trees.len(), 1);
         assert_eq!(trees[0].0, "FL01010101");
         assert!((trees[0].1[0] - 3.0).abs() < 1e-6);
+
+        let zc = parse_zone_connect(&[0x55]);
+        assert!(zc[0].north() && zc[0].south() && zc[0].west() && zc[0].east());
+
+        let mut se_buf = vec![0u8; 84];
+        se_buf[0x08..0x0A].copy_from_slice(&2547u16.to_le_bytes());
+        se_buf[0x4C] = 7;
+        let se = parse_setitem_effect_records(&se_buf);
+        assert_eq!(se.len(), 1);
+        assert_eq!(se[0].part_effect_ids[0], 2547);
+        assert_eq!(se[0].part_attach_bones[0], 7);
+    }
+
+    #[test]
+    fn parses_real_br_client_extra_bins_if_present() {
+        let client = std::path::Path::new(r"C:\CBMgames\AikaOnlineBrasil");
+        if !client.is_dir() {
+            return;
+        }
+        let pack = parse_pack_item_records(&std::fs::read(client.join("UI/PackItem.bin")).unwrap());
+        assert_eq!(pack.len(), 4249);
+        let rand = parse_rand_item_records(&std::fs::read(client.join("UI/RandItem.bin")).unwrap());
+        assert_eq!(rand.len(), 2795);
+        let zc = parse_zone_connect(&std::fs::read(client.join("Env/ZoneConnect01.bin")).unwrap());
+        assert_eq!(zc.len(), 256);
+        let ma = parse_map_att(&std::fs::read(client.join("Env/MapAtt01.bin")).unwrap());
+        assert_eq!(ma.len(), 256);
+        let se = parse_setitem_effect_records(&std::fs::read(client.join("Effect/SetitemEffect.bin")).unwrap());
+        assert_eq!(se.len(), 102);
     }
 }
