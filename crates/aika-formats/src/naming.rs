@@ -278,6 +278,38 @@ impl NameRegistry {
     }
 }
 
+/// Folds common Latin/PT-BR diacritics into ASCII letters before `to_snake_case`.
+pub fn fold_ascii_diacritics(input: &str) -> String {
+    input
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' | 'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' | 'Í' | 'Ì' | 'Î' | 'Ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' | 'Ú' | 'Ù' | 'Û' | 'Ü' => 'u',
+            'ç' | 'Ç' => 'c',
+            'ñ' | 'Ñ' => 'n',
+            _ => c,
+        })
+        .collect()
+}
+
+/// Formats an asset filename as `<name_snake>.<code_snake>.<ext>` for alphabetical sorting,
+/// falling back to `<code_snake>.<ext>` when no distinct display name is available.
+pub fn format_named_asset(display_name: Option<&str>, code: &str, ext: &str) -> String {
+    let code_snake = to_snake_case(code);
+    let ext_clean = ext.trim_start_matches('.').to_ascii_lowercase();
+    if let Some(raw_name) = display_name {
+        let folded = fold_ascii_diacritics(raw_name);
+        let name_snake = to_snake_case(&folded);
+        if !name_snake.is_empty() && name_snake != "unnamed" && name_snake != code_snake {
+            return format!("{name_snake}.{code_snake}.{ext_clean}");
+        }
+    }
+    format!("{code_snake}.{ext_clean}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,5 +394,22 @@ mod tests {
         assert!(matches_snake_case("CH01.bon", "ch_01"));
         assert!(!matches_snake_case("CH01.bon", "CH01"));
         assert!(!matches_snake_case("CH01.bon", "ch_02"));
+    }
+
+    #[test]
+    fn named_asset_formats_alphabetical_snake_case() {
+        assert_eq!(
+            format_named_asset(Some("Guerreiro"), "CH01", "glb"),
+            "guerreiro.ch_01.glb"
+        );
+        assert_eq!(
+            format_named_asset(Some("Templária"), "CH02", "glb"),
+            "templaria.ch_02.glb"
+        );
+        assert_eq!(
+            format_named_asset(Some("Ruínas Cahill"), "z010708", "glb"),
+            "ruinas_cahill.z_010708.glb"
+        );
+        assert_eq!(format_named_asset(None, "MT42", "glb"), "mt_42.glb");
     }
 }
