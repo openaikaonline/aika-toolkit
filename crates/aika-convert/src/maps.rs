@@ -390,6 +390,66 @@ fn sample_tile_rotated(tile: &[[u8; 4]], tile_px: usize, x: usize, y: usize, rot
     tile[ry * tile_px + rx]
 }
 
+/// Returns `(u0, v0, u1, v1)` for `DAT_00711450` (`0..97` TTile sub-rect index).
+fn ttile_uv_rect(idx: u8) -> [f32; 4] {
+    let i = idx as usize;
+    let (cols, rows, sub) = if i == 0 {
+        (1, 1, 0)
+    } else if i <= 4 {
+        (2, 2, i - 1)
+    } else if i <= 12 {
+        (2, 4, i - 5)
+    } else if i <= 20 {
+        (4, 2, i - 13)
+    } else if i <= 36 {
+        (4, 4, i - 21)
+    } else if i <= 61 {
+        (5, 5, i - 37)
+    } else if i <= 97 {
+        (6, 6, i - 62)
+    } else {
+        (1, 1, 0)
+    };
+    let c = (sub % cols) as f32;
+    let r = (sub / cols) as f32;
+    [
+        c / cols as f32,
+        r / rows as f32,
+        (c + 1.0) / cols as f32,
+        (r + 1.0) / rows as f32,
+    ]
+}
+
+fn load_ttile_rgba<'a>(
+    env_dir: &Path,
+    ttile_id: u8,
+    tile_px: usize,
+    cache: &'a mut HashMap<u8, Option<(usize, usize, Vec<u8>)>>,
+) -> Option<&'a (usize, usize, Vec<u8>)> {
+    if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(ttile_id) {
+        let dir_order: [&str; 3] = if tile_px > 8 {
+            ["LTile", "MTile", "STile"]
+        } else {
+            ["MTile", "STile", "LTile"]
+        };
+        let fname = format!("TTile{ttile_id:02}.jit");
+        let mut loaded = None;
+        for dir_name in dir_order {
+            let p = env_dir.join(dir_name).join(&fname);
+            if p.is_file() {
+                if let Ok(raw) = fs::read(&p) {
+                    if let Ok(dec) = decode_jit(&raw) {
+                        loaded = Some((dec.header.width as usize, dec.header.height as usize, dec.rgba));
+                        break;
+                    }
+                }
+            }
+        }
+        e.insert(loaded);
+    }
+    cache.get(&ttile_id).and_then(|o| o.as_ref())
+}
+
 /// Bakes the `128 x 128` `.akm` two-layer tile grid into a single per-sector RGBA8 texture.
 ///
 /// Layer 1 overlays layer 0 using the decoded `JT33`/`JT35` texture alpha channel (D3D9
@@ -403,6 +463,7 @@ pub fn bake_akm_splat_texture(
     let tex_dim = AKM_TILE_DIM * tile_px;
     let mut rgba = vec![0u8; tex_dim * tex_dim * 4];
     let mut cache: HashMap<(u16, bool), Option<Vec<[u8; 4]>>> = HashMap::new();
+    let mut ttile_cache: HashMap<u8, Option<(usize, usize, Vec<u8>)>> = HashMap::new();
     let mut missing: BTreeSet<String> = BTreeSet::new();
 
     // Preload all referenced tile IDs first so we can borrow `cache` immutably in the inner loop.
@@ -426,6 +487,9 @@ pub fn bake_akm_splat_texture(
                 &mut cache,
                 &mut missing,
             );
+        }
+        if (1..=39).contains(&cell.pad_0x07) {
+            let _ = load_ttile_rgba(&env_dir, cell.pad_0x07, tile_px, &mut ttile_cache);
         }
     }
 
@@ -453,6 +517,16 @@ pub fn bake_akm_splat_texture(
             } else {
                 None
             };
+            let t2 = if (1..=39).contains(&cell.pad_0x07) {
+                ttile_cache.get(&cell.pad_0x07).and_then(|o| o.as_ref())
+            } else {
+                None
+            };
+            let t2_rect = if t2.is_some() {
+                ttile_uv_rect(cell.pad_0x08)
+            } else {
+                [0.0; 4]
+            };
 
             for py in 0..tile_px {
                 let gy = ty * tile_px + py;
@@ -461,7 +535,7 @@ pub fn bake_akm_splat_texture(
                     let c0 = t0
                         .map(|t| sample_tile_rotated(t, tile_px, px, py, cell.layer0_rot))
                         .unwrap_or([96, 108, 92, 255]);
-                    let final_rgb = if let Some(t1_buf) = t1 {
+                    let mut final_rgb = if let Some(t1_buf) = t1 {
                         let c1 = sample_tile_rotated(t1_buf, tile_px, px, py, cell.layer1_rot);
                         let alpha1 = c1[3] as f32 / 255.0;
                         let inv = 1.0 - alpha1;
@@ -473,6 +547,22 @@ pub fn bake_akm_splat_texture(
                     } else {
                         [c0[0], c0[1], c0[2]]
                     };
+                    if let Some((tw, th, t2_rgba)) = t2 {
+                        let u = t2_rect[0] + (t2_rect[2] - t2_rect[0]) * ((px as f32 + 0.5) / tile_px as f32);
+                        let v = t2_rect[1] + (t2_rect[3] - t2_rect[1]) * ((py as f32 + 0.5) / tile_px as f32);
+                        let sx = ((u * *tw as f32).floor() as usize).min(tw.saturating_sub(1));
+                        let sy = ((v * *th as f32).floor() as usize).min(th.saturating_sub(1));
+                        let ti = (sy * *tw + sx) * 4;
+                        let alpha2 = t2_rgba[ti + 3] as f32 / 255.0;
+                        if alpha2 > 0.0 {
+                            let inv2 = 1.0 - alpha2;
+                            final_rgb = [
+                                (final_rgb[0] as f32 * inv2 + t2_rgba[ti] as f32 * alpha2).round() as u8,
+                                (final_rgb[1] as f32 * inv2 + t2_rgba[ti + 1] as f32 * alpha2).round() as u8,
+                                (final_rgb[2] as f32 * inv2 + t2_rgba[ti + 2] as f32 * alpha2).round() as u8,
+                            ];
+                        }
+                    }
                     let out_i = (gy * tex_dim + gx) * 4;
                     rgba[out_i] = final_rgb[0];
                     rgba[out_i + 1] = final_rgb[1];
@@ -2012,5 +2102,18 @@ mod tests {
             let v11 = sample_tile_rotated(&tile, 2, 1, 1, rot)[0];
             assert_eq!([v00, v01, v10, v11], exp, "mismatch for rot={rot}");
         }
+    }
+
+    #[test]
+    fn ttile_uv_rect_matches_aika_dat_00711450() {
+        assert_eq!(ttile_uv_rect(0), [0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(ttile_uv_rect(1), [0.0, 0.0, 0.5, 0.5]);
+        assert_eq!(ttile_uv_rect(5), [0.0, 0.0, 0.5, 0.25]);
+        assert_eq!(ttile_uv_rect(13), [0.0, 0.0, 0.25, 0.5]);
+        assert_eq!(ttile_uv_rect(21), [0.0, 0.0, 0.25, 0.25]);
+        assert_eq!(ttile_uv_rect(37), [0.0, 0.0, 0.2, 0.2]);
+        assert_eq!(ttile_uv_rect(62), [0.0, 0.0, 1.0 / 6.0, 1.0 / 6.0]);
+        let r97 = ttile_uv_rect(97);
+        assert!((r97[0] - 5.0 / 6.0).abs() < 1e-5 && (r97[2] - 1.0).abs() < 1e-5);
     }
 }
