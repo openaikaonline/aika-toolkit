@@ -52,6 +52,21 @@ pub struct ClientEffectAuditReport {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ExportedEffectKeyframe {
+    pub time: f32,
+    pub color_rgba: [f32; 4],
+    pub channels: Vec<f32>,
+}
+
+fn argb_u32_to_rgba_f32(argb: u32) -> [f32; 4] {
+    let a = ((argb >> 24) & 0xFF) as f32 / 255.0;
+    let r = ((argb >> 16) & 0xFF) as f32 / 255.0;
+    let g = ((argb >> 8) & 0xFF) as f32 / 255.0;
+    let b = (argb & 0xFF) as f32 / 255.0;
+    [r, g, b, a]
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ExportedEffectJson {
     pub kind: String,
     pub id: usize,
@@ -63,6 +78,7 @@ pub struct ExportedEffectJson {
     pub cull_distance: f32,
     pub keyframe_count: u32,
     pub offset_xyz: [f32; 3],
+    pub keyframes: Vec<ExportedEffectKeyframe>,
     pub approximation_note: String,
 }
 
@@ -396,6 +412,16 @@ pub fn export_mesh_effect(
     let mesh_path = mesh_list.get(&(rec.mesh_id as usize)).cloned();
     let tex_path = tex_list.get(&(rec.texture_id as usize)).cloned();
 
+    let kfs: Vec<ExportedEffectKeyframe> = rec
+        .keyframes
+        .iter()
+        .take((rec.keyframe_count as usize).max(1).min(rec.keyframes.len()))
+        .map(|kf| ExportedEffectKeyframe {
+            time: kf.time,
+            color_rgba: argb_u32_to_rgba_f32(kf.color_argb),
+            channels: kf.channels.to_vec(),
+        })
+        .collect();
     let json = ExportedEffectJson {
         kind: "mesh_effect".into(),
         id: rec.id,
@@ -407,6 +433,7 @@ pub fn export_mesh_effect(
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         offset_xyz: rec.offset_xyz,
+        keyframes: kfs,
         approximation_note: "Static mesh geometry with effect texture override and alpha classification; 14-channel keyframe curves and additive shader pass stored in JSON sidecar.".into(),
     };
 
@@ -458,6 +485,17 @@ pub fn export_bill_effect(
     tex_list: &HashMap<usize, String>,
 ) -> Result<(ExportedEffectJson, Option<Vec<u8>>), ConvertError> {
     let tex_path = tex_list.get(&(rec.texture_id as usize)).cloned();
+    let kfs: Vec<ExportedEffectKeyframe> = rec
+        .keyframes
+        .iter()
+        .take((rec.keyframe_count as usize).max(1).min(rec.keyframes.len()))
+        .map(|kf| ExportedEffectKeyframe {
+            time: kf.time,
+            color_rgba: argb_u32_to_rgba_f32(kf.color_argb),
+            channels: kf.channels.to_vec(),
+        })
+        .collect();
+    let first_rgba = kfs.first().map(|k| k.color_rgba).unwrap_or([1.0, 1.0, 1.0, 1.0]);
     let json = ExportedEffectJson {
         kind: "billboard_effect".into(),
         id: rec.id,
@@ -469,6 +507,7 @@ pub fn export_bill_effect(
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         offset_xyz: rec.offset_xyz,
+        keyframes: kfs,
         approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; 9-channel keyframe curves and additive/billboard facing behavior stored in JSON sidecar.".into(),
     };
 
@@ -507,7 +546,11 @@ pub fn export_bill_effect(
             }],
             materials: vec![MaterialIr {
                 name: format!("bill_fx_{:04}_mat", rec.id),
-                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                base_color_factor: if first_rgba[0] + first_rgba[1] + first_rgba[2] > 0.05 {
+                    [first_rgba[0], first_rgba[1], first_rgba[2], 1.0]
+                } else {
+                    [1.0, 1.0, 1.0, 1.0]
+                },
                 base_color_texture: Some(0),
                 double_sided: true,
                 alpha_mode: if matches!(cls.mode, AlphaModeIr::Opaque) {
