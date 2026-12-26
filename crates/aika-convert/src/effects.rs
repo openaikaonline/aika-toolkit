@@ -116,6 +116,13 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 for e in &v {
                     mesh_list.insert(e.id, e.path.clone());
                 }
+                if let Ok(obj_raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
+                    if let Ok(obj_v) = parse_effect_mesh_list(&obj_raw) {
+                        for e in obj_v {
+                            mesh_list.entry(e.id).or_insert(e.path);
+                        }
+                    }
+                }
                 rep.tables.push(EffectTableAudit {
                     file: "EffectMeshList.bin".into(),
                     bytes: raw.len(),
@@ -345,7 +352,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
         ("ContainEffect.bin", 320),
         ("MobEffect.bin", 64),
         ("ObjEffect.bin", 48),
-        ("SetitemEffect.bin", 64),
+        ("SetitemEffect.bin", 84),
         ("SkinEffect.bin", 200),
         ("Swing.bin", 24),
         ("WeaponEff.bin", 84),
@@ -584,6 +591,24 @@ pub fn export_bill_effect(
     Ok((json, glb_opt))
 }
 
+fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
+    let mut map: HashMap<usize, String> = fs::read(client_dir.join("Effect").join("EffectMeshList.bin"))
+        .ok()
+        .and_then(|r| parse_effect_mesh_list(&r).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| (e.id, e.path))
+        .collect();
+    if let Ok(raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
+        if let Ok(v) = parse_effect_mesh_list(&raw) {
+            for e in v {
+                map.entry(e.id).or_insert(e.path);
+            }
+        }
+    }
+    map
+}
+
 /// Exports up to `limit` resolved mesh & billboard effects (JSON + `.glb`) into `out_dir`.
 pub fn export_effect_samples(
     client_dir: &Path,
@@ -599,13 +624,7 @@ pub fn export_effect_samples(
     let obj_idx = build_objects_index_public(client_dir);
     let resolver = TextureResolver::from_client_dir(client_dir);
 
-    let mesh_list: HashMap<usize, String> = fs::read(eff.join("EffectMeshList.bin"))
-        .ok()
-        .and_then(|r| parse_effect_mesh_list(&r).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|e| (e.id, e.path))
-        .collect();
+    let mesh_list: HashMap<usize, String> = load_effect_mesh_map(client_dir);
     let tex_list: HashMap<usize, String> = fs::read(eff.join("EffectTextureList.bin"))
         .ok()
         .and_then(|r| parse_effect_texture_list(&r, "EffectTextureList.bin").ok())
