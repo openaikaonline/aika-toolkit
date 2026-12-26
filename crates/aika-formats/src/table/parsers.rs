@@ -943,3 +943,68 @@ pub fn parse_an2_info(raw: &[u8]) -> Result<An2InfoTable, TableError> {
         records,
     })
 }
+
+
+// ---------------------------------------------------------------------------
+// 13. UI/Mapname0601.bin, Ani/TreeScale.bin, bgm/bgmlist.bin
+// ---------------------------------------------------------------------------
+
+/// Parses `UI/Mapname0601.bin` (256 slots × 64 B CP1252) into `(sector_x, sector_y, name)`.
+pub fn parse_map_names(raw: &[u8]) -> Vec<(u8, u8, String)> {
+    let mut out = Vec::new();
+    for (i, chunk) in raw.chunks_exact(64).enumerate() {
+        let name = decode_cp1252_cstr(chunk);
+        if !name.is_empty() && !name.to_ascii_lowercase().starts_with("zone") {
+            out.push(((i % 16) as u8, (i / 16) as u8, name));
+        }
+    }
+    out
+}
+
+/// Parses `Ani/TreeScale.bin` (140 slots × 32 B: `char[16]` code + `[f32; 4]` params).
+pub fn parse_tree_scales(raw: &[u8]) -> Vec<(String, [f32; 4])> {
+    let mut out = Vec::new();
+    for chunk in raw.chunks_exact(32) {
+        let code = decode_cp1252_cstr(&chunk[0..16]);
+        if code.is_empty() {
+            continue;
+        }
+        let params = [
+            f32::from_le_bytes([chunk[16], chunk[17], chunk[18], chunk[19]]),
+            f32::from_le_bytes([chunk[20], chunk[21], chunk[22], chunk[23]]),
+            f32::from_le_bytes([chunk[24], chunk[25], chunk[26], chunk[27]]),
+            f32::from_le_bytes([chunk[28], chunk[29], chunk[30], chunk[31]]),
+        ];
+        out.push((code, params));
+    }
+    out
+}
+
+/// Parses `bgm/bgmlist.bin` (fixed 64-byte ASCII/CP1252 track paths).
+pub fn parse_bgm_list(raw: &[u8]) -> Vec<String> {
+    raw.chunks_exact(64)
+        .map(decode_cp1252_cstr)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+#[cfg(test)]
+mod extra_bin_tests {
+    use super::*;
+
+    #[test]
+    fn parses_map_names_and_tree_scales() {
+        let mut map_buf = vec![0u8; 128];
+        map_buf[64..72].copy_from_slice(b"Alcatraz");
+        let maps = parse_map_names(&map_buf);
+        assert_eq!(maps, vec![(1, 0, "Alcatraz".to_string())]);
+
+        let mut tree_buf = vec![0u8; 32];
+        tree_buf[0..10].copy_from_slice(b"FL01010101");
+        tree_buf[16..20].copy_from_slice(&3.0f32.to_le_bytes());
+        let trees = parse_tree_scales(&tree_buf);
+        assert_eq!(trees.len(), 1);
+        assert_eq!(trees[0].0, "FL01010101");
+        assert!((trees[0].1[0] - 3.0).abs() < 1e-6);
+    }
+}
