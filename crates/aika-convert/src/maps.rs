@@ -463,6 +463,52 @@ pub fn bake_akm_splat_texture(
         }
     }
 
+    // Smooth tile-boundary feathering to eliminate harsh 2m×2m grid seams without blurring tile interiors.
+    let br = (tile_px / 6).max(1);
+    let src = rgba.clone();
+    for ty in 0..AKM_TILE_DIM {
+        for tx in 0..AKM_TILE_DIM {
+            let cur_id = akm.tiles[ty * AKM_TILE_DIM + tx].layer0_tile_id;
+            let diff_l = tx > 0 && akm.tiles[ty * AKM_TILE_DIM + (tx - 1)].layer0_tile_id != cur_id;
+            let diff_r = tx + 1 < AKM_TILE_DIM && akm.tiles[ty * AKM_TILE_DIM + (tx + 1)].layer0_tile_id != cur_id;
+            let diff_u = ty > 0 && akm.tiles[(ty - 1) * AKM_TILE_DIM + tx].layer0_tile_id != cur_id;
+            let diff_d = ty + 1 < AKM_TILE_DIM && akm.tiles[(ty + 1) * AKM_TILE_DIM + tx].layer0_tile_id != cur_id;
+            if !diff_l && !diff_r && !diff_u && !diff_d {
+                continue;
+            }
+            for py in 0..tile_px {
+                let near_u = diff_u && py < br;
+                let near_d = diff_d && py >= tile_px - br;
+                let gy = ty * tile_px + py;
+                for px in 0..tile_px {
+                    let near_l = diff_l && px < br;
+                    let near_r = diff_r && px >= tile_px - br;
+                    if !near_u && !near_d && !near_l && !near_r {
+                        continue;
+                    }
+                    let gx = tx * tile_px + px;
+                    let mut sum = [0u32; 3];
+                    let mut cnt = 0u32;
+                    for dy in -1isize..=1 {
+                        let ny = (gy as isize + dy).clamp(0, tex_dim as isize - 1) as usize;
+                        for dx in -1isize..=1 {
+                            let nx = (gx as isize + dx).clamp(0, tex_dim as isize - 1) as usize;
+                            let si = (ny * tex_dim + nx) * 4;
+                            sum[0] += src[si] as u32;
+                            sum[1] += src[si + 1] as u32;
+                            sum[2] += src[si + 2] as u32;
+                            cnt += 1;
+                        }
+                    }
+                    let oi = (gy * tex_dim + gx) * 4;
+                    rgba[oi] = (sum[0] / cnt) as u8;
+                    rgba[oi + 1] = (sum[1] / cnt) as u8;
+                    rgba[oi + 2] = (sum[2] / cnt) as u8;
+                }
+            }
+        }
+    }
+
     let resolved_count = cache.values().filter(|v| v.is_some()).count();
     let tex = TextureIr {
         name: format!("{}_splat", format_sector_name(akm.sector_x, akm.sector_y)),
