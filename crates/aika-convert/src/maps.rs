@@ -317,15 +317,28 @@ fn load_tile_rgba<'a>(
                                 let h = dec.header.height as usize;
                                 let mut out = Vec::with_capacity(tile_px * tile_px);
                                 for py in 0..tile_px {
-                                    let sy = (py * h) / tile_px;
+                                    let y0 = (py * h) / tile_px;
+                                    let y1 = (((py + 1) * h) / tile_px).max(y0 + 1).min(h);
                                     for px in 0..tile_px {
-                                        let sx = (px * w) / tile_px;
-                                        let idx = (sy * w + sx) * 4;
+                                        let x0 = (px * w) / tile_px;
+                                        let x1 = (((px + 1) * w) / tile_px).max(x0 + 1).min(w);
+                                        let mut sum = [0u32; 4];
+                                        let mut cnt = 0u32;
+                                        for sy in y0..y1 {
+                                            for sx in x0..x1 {
+                                                let idx = (sy * w + sx) * 4;
+                                                sum[0] += dec.rgba[idx] as u32;
+                                                sum[1] += dec.rgba[idx + 1] as u32;
+                                                sum[2] += dec.rgba[idx + 2] as u32;
+                                                sum[3] += dec.rgba[idx + 3] as u32;
+                                                cnt += 1;
+                                            }
+                                        }
                                         out.push([
-                                            dec.rgba[idx],
-                                            dec.rgba[idx + 1],
-                                            dec.rgba[idx + 2],
-                                            dec.rgba[idx + 3],
+                                            (sum[0] / cnt) as u8,
+                                            (sum[1] / cnt) as u8,
+                                            (sum[2] / cnt) as u8,
+                                            (sum[3] / cnt) as u8,
                                         ]);
                                     }
                                 }
