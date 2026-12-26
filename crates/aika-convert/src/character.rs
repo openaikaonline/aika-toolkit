@@ -438,8 +438,13 @@ pub fn assemble_skinned_character(
             }
         };
         if let Some(ref tpath) = part.texture_path {
+            let is_cutout = is_face_or_hair_part(&part.name) || {
+                let u = part.name.to_ascii_uppercase();
+                u.starts_with("GR") || u.starts_with("FL") || u.starts_with("TR")
+                    || u.starts_with("GT") || u.starts_with("EF") || u.starts_with("BX")
+            };
             if let Some(&existing_tex) = tex_cache.get(tpath) {
-                let alpha_mode = if is_face_or_hair_part(&part.name) {
+                let alpha_mode = if is_cutout {
                     match resolve_msh_alpha(detect_alpha_mode(&textures[existing_tex].rgba8)) {
                         AlphaModeIr::Blend => AlphaModeIr::Mask { cutoff: 0.5 },
                         other => other,
@@ -457,7 +462,7 @@ pub fn assemble_skinned_character(
                     unresolved_texture: None,
                 });
             } else if let Ok((_hdr, tex_ir)) = decode_jit_file(tpath) {
-                let alpha_mode = if is_face_or_hair_part(&part.name) {
+                let alpha_mode = if is_cutout {
                     match resolve_msh_alpha(detect_alpha_mode(&tex_ir.rgba8)) {
                         AlphaModeIr::Blend => AlphaModeIr::Mask { cutoff: 0.5 },
                         other => other,
