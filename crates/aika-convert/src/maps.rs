@@ -468,7 +468,7 @@ pub fn bake_akm_splat_texture(
 
     // Preload all referenced tile IDs first so we can borrow `cache` immutably in the inner loop.
     for cell in &akm.tiles {
-        if cell.layer0_tile_id != 0 {
+        if cell.layer0_tile_id < 4095 {
             let _ = load_tile_rgba(
                 &env_dir,
                 cell.layer0_tile_id,

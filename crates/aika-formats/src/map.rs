@@ -460,7 +460,7 @@ impl AkmFile {
 ///
 /// Returns `None` for `0` (unused) or `>= 4095` (void sentinel `(39, 39, 0/1)`).
 pub fn decode_akm_tile_id(tile_id: u16) -> Option<(u8, u8, u8)> {
-    if tile_id == 0 || tile_id >= AKM_VOID_TILE_BASE {
+    if tile_id >= AKM_VOID_TILE_BASE {
         return None;
     }
     let pair_idx = (tile_id as usize) / AKM_TILE_VARIANTS;
@@ -817,7 +817,7 @@ mod tests {
 
     #[test]
     fn parses_synthetic_akm_and_decodes_triangular_tile_ids() {
-        assert_eq!(decode_akm_tile_id(0), None);
+        assert_eq!(decode_akm_tile_id(0), Some((0, 0, 0)));
         assert_eq!(decode_akm_tile_id(4095), None);
         assert_eq!(decode_akm_tile_id(1), Some((0, 0, 1)));
         assert_eq!(decode_akm_tile_id(200), Some((1, 1, 0)));
