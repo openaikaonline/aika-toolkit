@@ -1,10 +1,6 @@
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"
 
-[target.x86_64-unknown-linux-gnu]
-linker = "clang"
-rustflags = ["-C", "link-arg=-fuse-ld=mold"]
-
 # 32-bit runtime DLLs ship next to the game executable: no VC++ redist can be assumed, so link the CRT statically.
 # /MAP generates <dll>.map next to the binary to symbolize crash reports (BugTrap only logs EIP).
 [target.i686-pc-windows-msvc]

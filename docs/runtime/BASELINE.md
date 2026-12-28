@@ -1,5 +1,7 @@
 # Phase 0 - Environment Baseline
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 Recorded when the AIKA Runtime work started on branch `feature/aika-runtime`.
 
 ## Toolchain

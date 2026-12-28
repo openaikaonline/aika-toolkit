@@ -14,6 +14,7 @@ use crate::error::ScriptError;
 use crate::event::{Direction, Event, EventBus, EventId, EventPayload, ThreadSource};
 use crate::logging::Logger;
 use crate::net::ordinals;
+use crate::net::protocol::KeyTable;
 use crate::net::stream::PacketStreamDecoder;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -209,11 +210,15 @@ unsafe extern "system" fn close_detour(socket: usize) -> i32 {
 #[derive(Default)]
 pub struct NetworkInstrumentor {
     hooks: Vec<ImportHook>,
+    keys: KeyTable,
 }
 
 impl NetworkInstrumentor {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(keys: KeyTable) -> Self {
+        Self {
+            hooks: Vec::new(),
+            keys,
+        }
     }
 }
 
@@ -231,9 +236,9 @@ impl Instrumentor for NetworkInstrumentor {
         *DECODERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Decoders {
             // The client prefixes its send stream with the magic and marks its
             // receive parser as "magic already seen", so the server stream has
-            // no magic (LoginServer/PacketHandler never send it).
-            recv: PacketStreamDecoder::new_without_magic(),
-            send: PacketStreamDecoder::new(),
+            // no magic.
+            recv: PacketStreamDecoder::new_without_magic(self.keys.clone()),
+            send: PacketStreamDecoder::new(self.keys.clone()),
         });
         ACTIVE.store(true, Ordering::SeqCst);
 
@@ -356,18 +361,25 @@ mod tests {
             .unwrap();
         }
 
+        let keys = KeyTable::from_bytes(std::array::from_fn(|i| {
+            (i.wrapping_mul(37).wrapping_add(13)) as u8
+        }));
         *BUS.lock().unwrap() = Some(Arc::clone(&bus));
         *DECODERS.lock().unwrap() = Some(Decoders {
-            recv: PacketStreamDecoder::new(),
-            send: PacketStreamDecoder::new_without_magic(),
+            recv: PacketStreamDecoder::new(keys.clone()),
+            send: PacketStreamDecoder::new_without_magic(keys.clone()),
         });
         ACTIVE.store(true, Ordering::SeqCst);
 
-        let recv_stream = build_stream(&[(1, 0x0301, &[1, 2, 3, 4]), (2, 0x0410, &[9; 8])], 5);
+        let recv_stream = build_stream(
+            &[(1, 0x0301, &[1, 2, 3, 4]), (2, 0x0410, &[9; 8])],
+            5,
+            &keys,
+        );
         for chunk in recv_stream.chunks(5) {
             observe(Direction::Recv, chunk);
         }
-        let send_stream = build_stream(&[(9, 0x0BB8, &[7; 4])], 6);
+        let send_stream = build_stream(&[(9, 0x0BB8, &[7; 4])], 6, &keys);
         // The send stream has no leading magic.
         observe(Direction::Send, &send_stream[4..]);
 

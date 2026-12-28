@@ -1,5 +1,7 @@
 # AIKA Runtime - Module System
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 Implemented in `crates/aika-runtime/src/modules/` (`manifest.rs`,
 `graph.rs`, `manager.rs`).
 

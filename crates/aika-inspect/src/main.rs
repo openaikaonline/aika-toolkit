@@ -453,6 +453,23 @@ fn read_head(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
     Ok(buf)
 }
 
+fn resolve_relative_to_client(
+    path: PathBuf,
+    client_dir: Option<&Path>,
+    client_name: Option<&str>,
+    config: Option<&Path>,
+) -> PathBuf {
+    if !path.exists() {
+        if let Ok(resolved) = resolve_client(client_dir, client_name, config) {
+            let candidate = resolved.path.join(&path);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    path
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let res = match cli.command {
@@ -463,7 +480,12 @@ fn main() -> ExitCode {
             summary,
         } => {
             let target = match dir {
-                Some(p) => Ok(p),
+                Some(p) => Ok(resolve_relative_to_client(
+                    p,
+                    cli.client_dir.as_deref(),
+                    cli.client.as_deref(),
+                    cli.config.as_deref(),
+                )),
                 None => resolve_client(
                     cli.client_dir.as_deref(),
                     cli.client.as_deref(),
@@ -475,7 +497,15 @@ fn main() -> ExitCode {
             target.and_then(|root| cmd_list(root, ext, depth, summary))
         }
         Commands::Info { path } => match path {
-            Some(p) => cmd_info(p, cli.profile.as_deref(), None),
+            Some(p) => {
+                let p = resolve_relative_to_client(
+                    p,
+                    cli.client_dir.as_deref(),
+                    cli.client.as_deref(),
+                    cli.config.as_deref(),
+                );
+                cmd_info(p, cli.profile.as_deref(), None)
+            }
             None => resolve_client(
                 cli.client_dir.as_deref(),
                 cli.client.as_deref(),
@@ -487,7 +517,15 @@ fn main() -> ExitCode {
                 cmd_info(r.path, prof, r.extra_profiles_dir.as_deref())
             }),
         },
-        Commands::Hex { file, offset, len } => cmd_hex(file, &offset, &len),
+        Commands::Hex { file, offset, len } => {
+            let file = resolve_relative_to_client(
+                file,
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            );
+            cmd_hex(file, &offset, &len)
+        }
         Commands::Profile {
             explain,
             render_docs,

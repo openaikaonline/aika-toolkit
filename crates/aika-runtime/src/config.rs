@@ -87,6 +87,8 @@ pub struct InstrumentationSection {
     pub tick: bool,
     pub frame: bool,
     pub network: bool,
+    /// Optional path to a user-supplied 512-byte wire-protocol key table.
+    pub network_key_table: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

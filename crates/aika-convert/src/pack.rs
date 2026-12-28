@@ -260,6 +260,28 @@ pub fn convert_client_to_pack(
     resume: bool,
     content_version: &str,
 ) -> Result<PackReport, ConvertError> {
+    convert_client_to_pack_with_policy(
+        client_dir,
+        profile,
+        out_root,
+        jobs,
+        resume,
+        content_version,
+        ChecksumPolicy::Required,
+    )
+}
+
+/// Converts every supported asset kind of a client into a runtime pack using an
+/// explicit [`ChecksumPolicy`] for binary tables.
+pub fn convert_client_to_pack_with_policy(
+    client_dir: &Path,
+    profile: &VersionProfile,
+    out_root: &Path,
+    jobs: usize,
+    resume: bool,
+    content_version: &str,
+    table_policy: ChecksumPolicy,
+) -> Result<PackReport, ConvertError> {
     let kinds = [
         BatchKind::Textures,
         BatchKind::Tables,
@@ -280,7 +302,7 @@ pub fn convert_client_to_pack(
             out_root,
             jobs,
             resume,
-            ChecksumPolicy::Warn,
+            table_policy,
         )?);
     }
 

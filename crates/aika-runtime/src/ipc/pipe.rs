@@ -20,8 +20,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     FlushFileBuffers, ReadFile, WriteFile, PIPE_ACCESS_DUPLEX,
 };
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_MESSAGE,
-    PIPE_TYPE_MESSAGE, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
+    PIPE_WAIT,
 };
 
 /// Default pipe name for a process.
@@ -160,7 +160,7 @@ fn create_pipe_instance(name_wide: &[u16], max_instances: u32) -> HANDLE {
         let handle = CreateNamedPipeW(
             name_wide.as_ptr(),
             PIPE_ACCESS_DUPLEX,
-            PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
             max_instances,
             65536,
             65536,
@@ -253,6 +253,10 @@ fn connection_loop(handle_raw: usize, commands: CommandQueue, bus: Arc<EventBus>
             )
         };
         if ok == 0 || read == 0 {
+            break;
+        }
+        if buffer.len() + read as usize > super::protocol::MAX_MESSAGE_BYTES + 16 {
+            logger.warn("ipc", "dropping oversized request stream");
             break;
         }
         buffer.extend_from_slice(&chunk[..read as usize]);

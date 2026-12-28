@@ -604,8 +604,8 @@ pub use imp::{presents_count, DeviceSource, PresentInstrumentor, PresentStatus, 
 
 #[cfg(not(windows))]
 mod stub {
-    use super::{InstrumentationContext, Instrumentor};
     use crate::error::{ErrorKind, ScriptError};
+    use crate::instrumentation::{InstrumentationContext, Instrumentor};
 
     pub fn presents_count() -> u64 {
         0

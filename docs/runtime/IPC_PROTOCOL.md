@@ -1,5 +1,7 @@
 # AIKA Runtime - IPC Protocol
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 Implemented in `crates/aika-runtime/src/ipc/` (`protocol.rs`, `service.rs`,
 `pipe.rs`, `client.rs`) and consumed by `crates/aika-runtime-host`.
 

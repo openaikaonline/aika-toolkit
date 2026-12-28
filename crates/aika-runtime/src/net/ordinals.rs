@@ -1,18 +1,15 @@
 //! WSOCK32 ordinal mapping for the AIKA client.
 //!
-//! The client imports Winsock 1 by ordinal only. The mapping below is not a
-//! guess: it was derived by scanning the executable for `call [IAT]` sites and
-//! correlating them with static call-site analysis of the reference client
-//! executable, cross-checked against the classic `wsock32.def` ordinal ordering:
+//! The client imports Winsock 1 by ordinal only. The mapping below is derived
+//! from PE import-table inspection of the reference client executable and
+//! cross-checked against the standard `wsock32.def` ordinal ordering:
 //!
-//! - ordinal 16 is called from `FUN_00464bf0` (AIKA.c:81509 `recv(...)`),
-//! - ordinal 10 (`inet_addr`) is called in `FUN_00697ac0` right before the
-//!   `connect` to `127.0.0.1:8888` (AIKA.c:442165),
-//! - ordinal 4 (`connect`) is called from the server-connection helpers
-//!   (AIKA.c:81352, 81479),
-//! - ordinal 9 (`htons`) precedes `inet_addr` in the same helpers,
-//! - ordinal 3 (`closesocket`) appears in every socket teardown,
-//! - ordinal 23 (`socket`) creates the sockets those helpers use.
+//! - ordinal 16 (`recv`)
+//! - ordinal 10 (`inet_addr`)
+//! - ordinal 4 (`connect`)
+//! - ordinal 9 (`htons`)
+//! - ordinal 3 (`closesocket`)
+//! - ordinal 23 (`socket`)
 //!
 //! Modern `wsock32.dll` stubs are real functions (not `jmp` thunks), so the
 //! mapping cannot be recovered by reading forwarders at runtime - the static
@@ -33,7 +30,7 @@ pub const HTONS: u16 = 9;
 pub const INET_ADDR: u16 = 10;
 /// `listen`.
 pub const LISTEN: u16 = 13;
-/// `recv` (called by `FUN_00464bf0`).
+/// `recv`.
 pub const RECV: u16 = 16;
 /// `send`.
 pub const SEND: u16 = 19;

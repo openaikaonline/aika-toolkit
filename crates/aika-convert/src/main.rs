@@ -4,9 +4,9 @@ use aika_convert::{
     assemble_sector_scene, assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
     audit_client_effects, audit_client_maps, build_animation_filmstrip,
     build_character_contact_sheet, build_contact_sheet, build_events_sidecar,
-    build_mesh_contact_sheet, build_world_map_sheet, convert_client_to_pack, convert_jit_to_png,
-    convert_ms3_batch, convert_texture_dir, default_test_pose_rotations, discover_sectors,
-    evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
+    build_mesh_contact_sheet, build_world_map_sheet, convert_client_to_pack_with_policy,
+    convert_jit_to_png, convert_ms3_batch, convert_texture_dir, default_test_pose_rotations,
+    discover_sectors, evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
     export_effect_samples, export_table_json_with_policy, export_ui_assets,
     extract_audio_and_inventory, load_animations_for_character,
     load_animations_for_character_with_fps, load_character_from_target, lock_root_clips,
@@ -81,9 +81,9 @@ enum Commands {
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
 
-        /// Output PNG path (default: `out/textures/contact_sheet.png`).
-        #[arg(short, long, default_value = "out/textures/contact_sheet.png")]
-        out: PathBuf,
+        /// Output PNG path (default: `<output_dir>/textures/contact_sheet.png`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of grid columns.
         #[arg(long, default_value_t = 6)]
@@ -142,9 +142,9 @@ enum Commands {
         #[arg(required = true)]
         inputs: Vec<String>,
 
-        /// Output PNG path (default: `out/meshes/contact_sheet_m2.png`).
-        #[arg(short, long, default_value = "out/meshes/contact_sheet_m2.png")]
-        out: PathBuf,
+        /// Output PNG path (default: `<output_dir>/meshes/contact_sheet_m2.png`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of mesh columns (each tile renders Front | Side | Top side-by-side).
         #[arg(long, default_value_t = 3)]
@@ -238,9 +238,9 @@ enum Commands {
         #[arg(required = true)]
         inputs: Vec<String>,
 
-        /// Output PNG path (default: `out/animations/filmstrip_m4.png`).
-        #[arg(short, long, default_value = "out/animations/filmstrip_m4.png")]
-        out: PathBuf,
+        /// Output PNG path (default: `<output_dir>/animations/filmstrip_m4.png`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of evenly sampled frames per clip row.
         #[arg(long, default_value_t = 6)]
@@ -268,9 +268,9 @@ enum Commands {
         #[arg(required = true)]
         inputs: Vec<String>,
 
-        /// Output PNG path (default: `out/characters/contact_sheet_m3.png`).
-        #[arg(short, long, default_value = "out/characters/contact_sheet_m3.png")]
-        out: PathBuf,
+        /// Output PNG path (default: `<output_dir>/characters/contact_sheet_m3.png`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of character columns.
         #[arg(long, default_value_t = 3)]
@@ -317,9 +317,9 @@ enum Commands {
 
     /// Render a world overview PNG of all 16x16 sectors (shaded heightmap + attribute overlay).
     MapSheet {
-        /// Output PNG path (default: `out/maps/world_map_sheet.png`).
-        #[arg(short, long, default_value = "out/maps/world_map_sheet.png")]
-        out: PathBuf,
+        /// Output PNG path (default: `<output_dir>/maps/world_map_sheet.png`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Pixels per sector tile (default: 128 -> 2048x2048 overview).
         #[arg(long, default_value_t = 128)]
@@ -392,6 +392,10 @@ enum Commands {
         /// Content version recorded in the pack manifest.
         #[arg(long, default_value = "dev")]
         content_version: String,
+
+        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        #[arg(long)]
+        warn_checksum: bool,
     },
 
     /// Parallel, resumable full-client batch conversion across one or more asset kinds.
@@ -426,6 +430,18 @@ fn base_output_dir(resolved: Option<&ResolvedClient>) -> PathBuf {
     resolved
         .and_then(|r| r.output_dir.clone())
         .unwrap_or_else(|| PathBuf::from("out"))
+}
+
+fn resolve_relative_input(path: PathBuf, resolved: Option<&ResolvedClient>) -> PathBuf {
+    if !path.exists() {
+        if let Some(rc) = resolved {
+            let candidate = rc.path.join(&path);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    path
 }
 
 fn effective_profile_override<'a>(
@@ -493,7 +509,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             .ok();
             let base_out = base_output_dir(resolved_client.as_ref());
             let input_path = match input {
-                Some(p) => p,
+                Some(p) => resolve_relative_input(p, resolved_client.as_ref()),
                 None => {
                     resolve_client(
                         cli.client_dir.as_deref(),
@@ -588,9 +604,21 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             cols,
             tile_size,
         } => {
+            let resolved_client = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )
+            .ok();
+            let out = out.unwrap_or_else(|| {
+                base_output_dir(resolved_client.as_ref())
+                    .join("textures")
+                    .join("contact_sheet.png")
+            });
             let labeled: Vec<(String, PathBuf)> = inputs
                 .into_iter()
                 .map(|p| {
+                    let p = resolve_relative_input(p, resolved_client.as_ref());
                     let lbl = p
                         .file_name()
                         .map(|s| s.to_string_lossy().into_owned())
@@ -710,7 +738,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     write_raw(&dst, &json_bytes)?;
                 }
                 println!(
-                    "OK: {} -> {} (profile={}, slots={}, active={}, rec={}B, csum={}, rt={})",
+                    "OK: {} -> {} (profile={}, slots={}, active={}, rec={}B, csum={}{}, rt={})",
                     full_path.display(),
                     if dry_run {
                         "<dry-run>".to_string()
@@ -722,6 +750,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     meta.active_records,
                     meta.record_size,
                     meta.checksum_hex.as_deref().unwrap_or("none"),
+                    if meta.checksum_ok { "" } else { " (WARN)" },
                     if meta.roundtrip_ok { "OK" } else { "FAIL" }
                 );
             }
@@ -936,6 +965,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     "no renderable .MS3 meshes found for contact sheet".into(),
                 ));
             }
+            let out = out.unwrap_or_else(|| {
+                base_output_dir(resolved_client.as_ref())
+                    .join("meshes")
+                    .join("contact_sheet_m2.png")
+            });
             build_mesh_contact_sheet(&meshes, &out, cols, view_size)?;
             println!(
                 "Wrote mesh contact sheet ({} meshes, Front|Side|Top) -> {}",
@@ -1192,6 +1226,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 );
                 pairs.push((rest, posed));
             }
+            let out = out.unwrap_or_else(|| {
+                base_output_dir(Some(&resolved))
+                    .join("characters")
+                    .join("contact_sheet_m3.png")
+            });
             build_character_contact_sheet(&pairs, &out, cols, view_size)?;
             println!(
                 "Wrote character contact sheet ({} assets, Bind|Posed) -> {}",
@@ -1406,6 +1445,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 }
             }
 
+            let out = out.unwrap_or_else(|| {
+                base_output_dir(Some(&resolved))
+                    .join("animations")
+                    .join("filmstrip_m4.png")
+            });
             build_animation_filmstrip(&rows, &out, frame_size)?;
             println!(
                 "Wrote animation filmstrip ({} rows x {} frames) -> {}",
@@ -1549,6 +1593,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 cli.client.as_deref(),
                 cli.config.as_deref(),
             )?;
+            let out = out.unwrap_or_else(|| {
+                base_output_dir(Some(&resolved))
+                    .join("maps")
+                    .join("world_map_sheet.png")
+            });
             let (w, h, count) = build_world_map_sheet(&resolved.path, &out, sector_px)?;
             println!(
                 "Wrote world map overview ({w}x{h}, {count} sectors) -> {}",
@@ -1761,6 +1810,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             jobs,
             resume,
             content_version,
+            warn_checksum,
         } => {
             let resolved = resolve_client(
                 cli.client_dir.as_deref(),
@@ -1778,13 +1828,19 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     .unwrap_or(4)
             });
             let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("pack"));
-            let report = convert_client_to_pack(
+            let policy = if warn_checksum {
+                ChecksumPolicy::Warn
+            } else {
+                ChecksumPolicy::Required
+            };
+            let report = convert_client_to_pack_with_policy(
                 &resolved.path,
                 &profile,
                 &out,
                 workers,
                 resume,
                 &content_version,
+                policy,
             )?;
             println!(
                 "Runtime pack written to {}: {} assets, {} failures, content hash {}",
@@ -1908,5 +1964,29 @@ mod tests {
             err.to_string().trim(),
             format!("aika-convert {}", env!("CARGO_PKG_VERSION"))
         );
+    }
+
+    #[test]
+    fn parses_sheet_and_convert_warn_checksum_flags() {
+        assert!(Cli::try_parse_from(["aika-convert", "contact-sheet", "a.jit"]).is_ok());
+        assert!(Cli::try_parse_from(["aika-convert", "map-sheet"]).is_ok());
+        assert!(Cli::try_parse_from(["aika-convert", "convert", "--warn-checksum"]).is_ok());
+    }
+
+    #[test]
+    fn resolve_relative_input_falls_back_to_client_dir() {
+        let base = std::env::temp_dir().join(format!("aika-cli-rel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("UI")).unwrap();
+        fs::write(base.join("UI").join("Logo.jit"), b"stub").unwrap();
+        let rc = ResolvedClient {
+            path: base.clone(),
+            profile_hint: None,
+            extra_profiles_dir: None,
+            output_dir: None,
+        };
+        let resolved = resolve_relative_input(PathBuf::from("UI/Logo.jit"), Some(&rc));
+        assert_eq!(resolved, base.join("UI/Logo.jit"));
+        let _ = fs::remove_dir_all(&base);
     }
 }

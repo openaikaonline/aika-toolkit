@@ -1,5 +1,7 @@
 # AIKA Runtime - Developer Console (Runtime Host)
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 The external console is `crates/aika-runtime-host`, a thin CLI over the IPC
 protocol. All state lives in the runtime process; the host only renders and
 forwards commands (no logic duplication).

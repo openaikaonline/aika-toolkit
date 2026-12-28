@@ -69,8 +69,8 @@ impl PipeClient {
         Self::connect(&default_pipe_name(pid), timeout)
     }
 
-    /// Send one request and read its response (message-mode pipe: one frame
-    /// per message, read in chunks up to `MAX_MESSAGE_BYTES`).
+    /// Send one length-prefixed request frame and read its response over the
+    /// byte-mode named pipe (up to `MAX_MESSAGE_BYTES`).
     pub fn request(&mut self, request: &Request) -> Result<Response, ScriptError> {
         let frame = encode_request(request)
             .map_err(|e| ScriptError::new(ErrorKind::Ipc, format!("cannot encode request: {e}")))?;

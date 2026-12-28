@@ -1,17 +1,16 @@
 //! Stream reassembly + packet decoding for the AIKA wire protocol.
 //!
-//! The client receive path (decompiled `FUN_00464c30`) expects the stream to
-//! start with a 4-byte magic (`0x1F11F311`) followed by packets framed by
-//! their 12-byte header (`size` is plaintext, the rest is ciphered). This
-//! decoder mirrors that logic without ever touching the game's buffers: it
-//! works on copies and only produces observations.
+//! The client receive path expects the stream to start with a 4-byte magic
+//! (`0x1F11F311`) followed by packets framed by their 12-byte header (`size`
+//! is plaintext, the rest is ciphered). This decoder mirrors that logic
+//! without ever touching the game's buffers: it works on copies and only
+//! produces observations.
 
-use super::protocol::{self, PacketHeader, HEADER_SIZE};
+use super::protocol::{self, KeyTable, PacketHeader, HEADER_SIZE};
 
 /// Stream prefix observed at the start of the client connection.
 pub const STREAM_MAGIC: u32 = 0x1F11F311;
-/// Minimum and maximum accepted packet sizes (from the decompiled bounds
-/// `size - 0xC < 0x5FF5`).
+/// Minimum and maximum accepted packet sizes (`size - 0xC < 0x5FF5`).
 pub const MIN_PACKET: usize = HEADER_SIZE;
 pub const MAX_PACKET: usize = 0x6000;
 /// Hard cap on buffered bytes when the stream cannot be resynchronized.
@@ -42,27 +41,31 @@ pub enum StreamIssue {
 }
 
 /// Incremental decoder: feed arbitrary TCP chunks, get packets back.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PacketStreamDecoder {
     buffer: Vec<u8>,
     synced: bool,
     expect_magic: bool,
+    keys: KeyTable,
 }
 
 impl PacketStreamDecoder {
-    pub fn new() -> Self {
+    pub fn new(keys: KeyTable) -> Self {
         Self {
+            buffer: Vec::new(),
+            synced: false,
             expect_magic: true,
-            ..Self::default()
+            keys,
         }
     }
 
     /// Decoder for streams that do not start with the magic (send direction).
-    pub fn new_without_magic() -> Self {
+    pub fn new_without_magic(keys: KeyTable) -> Self {
         Self {
+            buffer: Vec::new(),
             synced: true,
             expect_magic: false,
-            ..Self::default()
+            keys,
         }
     }
 
@@ -121,7 +124,7 @@ impl PacketStreamDecoder {
                 break;
             }
             let mut packet: Vec<u8> = self.buffer[..size].to_vec();
-            match protocol::decrypt(&mut packet) {
+            match protocol::decrypt(&mut packet, &self.keys) {
                 Ok(header) => {
                     packets.push(DecodedPacket {
                         opcode: header.code,
@@ -163,7 +166,7 @@ impl PacketStreamDecoder {
 }
 
 /// Build a decodable stream for tests/tools: magic + encrypted packets.
-pub fn build_stream(packets: &[(u16, u16, &[u8])], key_seed: u8) -> Vec<u8> {
+pub fn build_stream(packets: &[(u16, u16, &[u8])], key_seed: u8, keys: &KeyTable) -> Vec<u8> {
     let mut stream = STREAM_MAGIC.to_le_bytes().to_vec();
     for (index, opcode, body) in packets {
         let mut packet = vec![0u8; HEADER_SIZE + body.len()];
@@ -177,7 +180,7 @@ pub fn build_stream(packets: &[(u16, u16, &[u8])], key_seed: u8) -> Vec<u8> {
         };
         header.write(&mut packet);
         packet[HEADER_SIZE..].copy_from_slice(body);
-        protocol::encrypt(&mut packet, key_seed, 1234).expect("aligned packet");
+        protocol::encrypt(&mut packet, key_seed, 1234, keys).expect("aligned packet");
         stream.extend_from_slice(&packet);
     }
     stream
@@ -187,21 +190,31 @@ pub fn build_stream(packets: &[(u16, u16, &[u8])], key_seed: u8) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn sample_stream() -> Vec<u8> {
-        build_stream(
+    fn synthetic_keys() -> KeyTable {
+        KeyTable::from_bytes(std::array::from_fn(|i| {
+            (i.wrapping_mul(37).wrapping_add(13)) as u8
+        }))
+    }
+
+    fn sample_stream() -> (KeyTable, Vec<u8>) {
+        let keys = synthetic_keys();
+        let stream = build_stream(
             &[
                 (1, 0x0301, &[0xAA; 8]),
                 (2, 0x0410, &[0xBB; 16]),
                 (3, 0x7535, &[]),
             ],
             7,
-        )
+            &keys,
+        );
+        (keys, stream)
     }
 
     #[test]
     fn decodes_whole_stream_at_once() {
-        let mut decoder = PacketStreamDecoder::new();
-        let (packets, issues) = decoder.feed(&sample_stream());
+        let (keys, stream) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
+        let (packets, issues) = decoder.feed(&stream);
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(packets.len(), 3);
         assert_eq!(packets[0].opcode, 0x0301);
@@ -214,8 +227,8 @@ mod tests {
 
     #[test]
     fn decodes_arbitrary_chunking() {
-        let stream = sample_stream();
-        let mut decoder = PacketStreamDecoder::new();
+        let (keys, stream) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
         let mut collected = Vec::new();
         for chunk in stream.chunks(7) {
             let (packets, issues) = decoder.feed(chunk);
@@ -228,9 +241,10 @@ mod tests {
 
     #[test]
     fn resyncs_after_garbage_before_magic() {
-        let mut decoder = PacketStreamDecoder::new();
+        let (keys, sample) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
         let mut stream = vec![0xDE, 0xAD, 0xBE, 0xEF, 0x00];
-        stream.extend_from_slice(&sample_stream());
+        stream.extend_from_slice(&sample);
         let (packets, issues) = decoder.feed(&stream);
         assert!(issues.is_empty());
         assert_eq!(packets.len(), 3);
@@ -238,10 +252,11 @@ mod tests {
 
     #[test]
     fn rejects_invalid_size_and_resyncs() {
-        let mut decoder = PacketStreamDecoder::new();
+        let (keys, sample) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
         let mut stream = STREAM_MAGIC.to_le_bytes().to_vec();
         stream.extend_from_slice(&[0xFF, 0xFF, 0, 0]); // absurd size
-        stream.extend_from_slice(&sample_stream()[4..]);
+        stream.extend_from_slice(&sample[4..]);
         let (packets, issues) = decoder.feed(&stream);
         assert_eq!(
             packets.len(),
@@ -255,8 +270,8 @@ mod tests {
 
     #[test]
     fn corrupt_checksum_is_reported_not_crashing() {
-        let mut decoder = PacketStreamDecoder::new();
-        let mut stream = sample_stream();
+        let (keys, mut stream) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
         // Corrupt the key byte of the first packet (after magic).
         stream[4 + 3] = stream[4 + 3].wrapping_add(1);
         let (packets, issues) = decoder.feed(&stream);
@@ -272,8 +287,8 @@ mod tests {
 
     #[test]
     fn partial_stream_waits_for_more_data() {
-        let stream = sample_stream();
-        let mut decoder = PacketStreamDecoder::new();
+        let (keys, stream) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
         let (packets, _) = decoder.feed(&stream[..10]);
         assert!(packets.is_empty());
         let (packets, _) = decoder.feed(&stream[10..]);
@@ -282,8 +297,9 @@ mod tests {
 
     #[test]
     fn reset_clears_state() {
-        let mut decoder = PacketStreamDecoder::new();
-        decoder.feed(&sample_stream());
+        let (keys, stream) = sample_stream();
+        let mut decoder = PacketStreamDecoder::new(keys);
+        decoder.feed(&stream);
         decoder.reset();
         assert!(!decoder.is_synced());
         assert_eq!(decoder.buffered(), 0);

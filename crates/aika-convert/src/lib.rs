@@ -75,8 +75,9 @@ pub use meshes::{
     resolve_mesh_target, MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver,
 };
 pub use pack::{
-    build_pack_manifest, content_hash, convert_client_to_pack, sha256_hex, write_pack_manifest,
-    PackAsset, PackFailure, PackManifest, PackReport, PACK_FORMAT_VERSION, PACK_MANIFEST_FILE,
+    build_pack_manifest, content_hash, convert_client_to_pack, convert_client_to_pack_with_policy,
+    sha256_hex, write_pack_manifest, PackAsset, PackFailure, PackManifest, PackReport,
+    PACK_FORMAT_VERSION, PACK_MANIFEST_FILE,
 };
 pub use render::{
     build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,

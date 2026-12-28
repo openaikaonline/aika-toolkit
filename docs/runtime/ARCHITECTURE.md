@@ -1,5 +1,7 @@
 # AIKA Runtime - Architecture
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 The runtime is an in-process extensibility platform for the 32-bit AIKA
 Online client. It is organized in layers that only talk to their neighbours
 through versioned contracts.
@@ -25,8 +27,7 @@ AIKA.exe (x86)
 - Every FFI boundary is panic-safe (`catch_unwind` in `aika-runtime::ffi`).
 - Initialization is lazy and never happens inside `DllMain`.
 - Client build differences are data (profiles), not `if` branches.
-- Nothing modifies the game executable; loading uses the documented DLL
-  search order and removing `dinput8.dll` reverts everything.
+- The default `dinput8.dll` proxy never modifies the game executable; loading uses the documented DLL search order and removing `dinput8.dll` reverts everything. The optional `d3d9p.dll` frame-capture proxy (`tools/deploy/patch_d3d9_import.py`) uses a reversible import-name redirect in a development copy.
 
 ## Crates
 

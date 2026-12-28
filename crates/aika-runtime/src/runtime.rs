@@ -127,8 +127,29 @@ impl Runtime {
         #[cfg(windows)]
         {
             if config.instrumentation.network {
+                let net_keys = config
+                    .instrumentation
+                    .network_key_table
+                    .as_deref()
+                    .and_then(|rel| {
+                        let path = base_dir.join(rel);
+                        match crate::net::protocol::KeyTable::from_file(&path) {
+                            Ok(k) => Some(k),
+                            Err(err) => {
+                                logger.warn(
+                                    "instrumentation",
+                                    format!(
+                                        "cannot load network_key_table {}: {err}; using built-in default",
+                                        path.display()
+                                    ),
+                                );
+                                None
+                            }
+                        }
+                    })
+                    .unwrap_or_default();
                 if let Err(err) =
-                    instrumentation.start(Box::new(NetworkInstrumentor::new()), &instr_ctx)
+                    instrumentation.start(Box::new(NetworkInstrumentor::new(net_keys)), &instr_ctx)
                 {
                     logger.warn(
                         "instrumentation",

@@ -1,5 +1,7 @@
 # AIKA Runtime - Lua Runtime
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 Implemented in `crates/aika-runtime/src/lua/` (`mod.rs`, `api.rs`, `budget.rs`,
 `convert.rs`) with Lua 5.4 via `mlua` (`lua54`, `vendored`, `send`).
 
@@ -21,10 +23,10 @@ Implemented in `crates/aika-runtime/src/lua/` (`mod.rs`, `api.rs`, `budget.rs`,
 
 | Namespace | API | Stability |
 | --- | --- | --- |
-| `Events` | `on(name, fn[, once])`, `once(name, fn)`, `off(token)`, `emit(name[, payload])` | Stable for registered events |
-| `Logger` | `debug/info/warn/error(...)` | Stable |
-| `Runtime` | `get_status()` -> `{ version, api_version, observers, events_published, events_dispatched }` | Stable |
-| `Diagnostics` | `memory_usage()`, `event_stats()` | Stable |
+| `Events` | `on(name, fn[, once])`, `once(name, fn)`, `off(token)`, `emit(name[, payload])` | Experimental (0.1) |
+| `Logger` | `debug/info/warn/error(...)` | Experimental (0.1) |
+| `Runtime` | `get_status()` -> `{ version, api_version, observers, events_published, events_dispatched }` | Experimental (0.1) |
+| `Diagnostics` | `memory_usage()`, `event_stats()` | Experimental (0.1) |
 
 `Client`, `UI`, `Input`, `Render`, `Modules` and `Observers` are deliberately
 **not exposed yet**: they are only added once their instrumentation is

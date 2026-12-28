@@ -27,4 +27,6 @@ wininet = true
 tick = true
 frame = false
 network = true
+# Optional override path (relative to the client dir) for a custom 512-byte key table:
+# network_key_table = "key_table.bin"
 

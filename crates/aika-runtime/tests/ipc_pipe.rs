@@ -186,3 +186,36 @@ fn events_tail_streams_through_the_pipe() {
     pump_stop.store(true, std::sync::atomic::Ordering::SeqCst);
     pump_thread.join().unwrap();
 }
+
+#[test]
+fn ipc_handles_large_request_and_response_over_20kib() {
+    let (runtime, _pid) = boot();
+    let pump_stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let pump_thread = {
+        let runtime = Arc::clone(&runtime);
+        let pump_stop = Arc::clone(&pump_stop);
+        std::thread::spawn(move || {
+            while !pump_stop.load(std::sync::atomic::Ordering::SeqCst) {
+                runtime.pump(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        })
+    };
+
+    let mut client = connect(&runtime);
+    let padding = "x".repeat(20_000);
+    let code = format!("-- {padding}\nreturn string.rep('A', 24000)");
+    let resp = request(&mut client, 1, "lua.eval", json!({ "code": code }));
+    let output = resp
+        .result
+        .expect("large eval succeeds")
+        .get("output")
+        .and_then(Value::as_str)
+        .expect("output string")
+        .to_string();
+    assert_eq!(output.len(), 24_000);
+    assert!(output.bytes().all(|b| b == b'A'));
+
+    pump_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_thread.join().unwrap();
+}

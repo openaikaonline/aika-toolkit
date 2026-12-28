@@ -1,5 +1,7 @@
 # AIKA Runtime - Real Client Integration Status
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 Updated after the integration work on `feature/aika-runtime`.
 
 ## Validated inside the real `AIKA.exe` (elevated shell required)
@@ -33,9 +35,9 @@ INFO lua.runtime-diagnostics: diag: lua=54KB/24576KB events=1069 dispatched=1068
 | Item | Status |
 | --- | --- |
 | `window.message` / `input.*` payloads during interaction | Mechanically active (subclass installed); idle sessions produce few messages beyond the filtered WM_TIMER heartbeat. Needs an interactive session to observe typing/clicking. |
-| `frame.present` | `PresentInstrumentor` integrated (registry, `instrumentation.frame`, diagnostics in `runtime.status`), validated on a real D3D9 device and through MCP in `examples/present_demo.rs` / `present_runtime_demo.rs`. The client has no authorized device provider yet, so no `frame.present` is produced in-game. |
-| Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism tested; the WSOCK32 ordinal→function mapping and in-game validation are pending. |
-| `Network.send(name, payload)` from Lua | Protocol codec and stream decoder done and tested (`src/net/protocol.rs`, `src/net/stream.rs`). Live sending needs an authenticated server session to confirm delivery, plus the opcode catalog from `Packets.pas`. |
+| `frame.present` | `PresentInstrumentor` integrated (registry, `instrumentation.frame`, diagnostics in `runtime.status`), validated on a real D3D9 device and through MCP in `examples/present_demo.rs` / `present_runtime_demo.rs`. Optional `aika-runtime-d3d9-proxy` (`d3d9p.dll`) provides the device, but in-game validation is pending. |
+| Network bridge (`net.send/recv` from game sockets) | IAT hook mechanism and `WSOCK32` ordinal mapping (`net::ordinals`) implemented and unit tested (default key table in `net::key_table`, overridable via `instrumentation.network_key_table`); in-game validation is pending. |
+| `Network.send(name, payload)` from Lua | Protocol codec and stream decoder done and tested (`src/net/protocol.rs`, `src/net/stream.rs`) using external key tables. Live sending needs an authenticated server session to confirm delivery and a user-supplied opcode catalog. |
 
 ## How to run
 
@@ -52,7 +54,7 @@ aika-runtime-host --pid <pid> events tail --pattern client.tick --duration-ms 20
 ## Reverting everything
 
 ```powershell
-powershell -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir C:\path\to\Client
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir C:\path\to\Client
 ```
 
 Restores any pre-existing files from the recorded backup and removes all

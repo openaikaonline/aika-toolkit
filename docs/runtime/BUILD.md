@@ -1,5 +1,7 @@
 # AIKA Runtime - Build Guide
 
+> **Experimental (Windows 32-bit only):** The `aika-runtime*` crates (`publish = false`) are experimental in-process tooling and are not part of the stable asset-conversion releases.
+
 ## Requirements
 
 - Rust stable with the `i686-pc-windows-msvc` target:
@@ -29,9 +31,9 @@ Artifacts land in `target\i686-pc-windows-msvc\runtime\`:
 For reversible deployment into a client copy, use `tools\deploy\deploy-runtime.ps1`:
 
 ```powershell
-powershell -File tools\deploy\deploy-runtime.ps1 -Action install -ClientDir "C:\path\to\Client"
-powershell -File tools\deploy\deploy-runtime.ps1 -Action verify  -ClientDir "C:\path\to\Client"
-powershell -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir "C:\path\to\Client"
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy-runtime.ps1 -Action install -ClientDir "C:\path\to\Client"
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy-runtime.ps1 -Action verify  -ClientDir "C:\path\to\Client"
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir "C:\path\to\Client"
 ```
 
 ## Proxy smoke test (no game required)
@@ -47,7 +49,9 @@ target\i686-pc-windows-msvc\runtime\proxy_smoke.exe $dir
 
 The harness loads the proxy, calls the forwarded `DirectInput8Create` and
 checks that the runtime booted and wrote
-`aika-runtime-data\logs\aika-runtime.log`.
+`aika-runtime-data\logs\aika-runtime.log`. (Note: on some restricted Windows
+hosts, unsigned standalone harnesses may receive `0x80004005` from
+DirectInput8.)
 
 ## Tests
 
