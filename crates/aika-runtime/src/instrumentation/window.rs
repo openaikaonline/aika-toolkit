@@ -9,6 +9,7 @@
 use super::{InstrumentationContext, Instrumentor};
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{Event, EventBus, EventId, EventPayload};
+use crate::logging::Logger;
 use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -50,6 +51,18 @@ struct HookState {
 unsafe impl Send for HookState {}
 
 static HOOK: Mutex<Option<HookState>> = Mutex::new(None);
+static WIN_LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
+
+/// Log one UI command line (application-defined messages only).
+fn log_win(message: impl AsRef<str>) {
+    if let Some(logger) = WIN_LOGGER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
+        logger.info("win", message);
+    }
+}
 
 /// Instrumentor owning the subclass.
 #[derive(Default)]
@@ -99,6 +112,13 @@ unsafe extern "system" fn subclass_proc(
         let payload = window_payload(hwnd, msg, wparam, lparam);
         // WM_TIMER is the pump heartbeat; do not flood the message stream.
         if msg != WM_TIMER {
+            // Application-defined messages carry the UI command ids in wparam
+            // (WM_COMMAND and WM_USER and above); log them for the login flow.
+            if msg == 0x0111 || msg >= 0x0400 {
+                log_win(format!(
+                    "window msg=0x{msg:04X} wparam=0x{wparam:X} lparam=0x{lparam:X}"
+                ));
+            }
             bus.publish(Event::new(EventId::new("window.message"), payload.clone()));
         }
         match msg {
@@ -208,6 +228,7 @@ impl WindowInstrumentor {
         unsafe {
             SetTimer(hwnd, PUMP_TIMER_ID, PUMP_TIMER_MS, None);
         }
+        *WIN_LOGGER.lock().unwrap_or_else(|e| e.into_inner()) = Some(context.logger.clone());
         *hook = Some(HookState {
             bus: Some(Arc::clone(&context.bus)),
             hwnd,
@@ -234,6 +255,7 @@ impl Instrumentor for WindowInstrumentor {
                 set_wndproc(state.hwnd, state.original_proc);
             }
         }
+        *WIN_LOGGER.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 

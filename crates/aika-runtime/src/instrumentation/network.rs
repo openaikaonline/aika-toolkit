@@ -12,6 +12,7 @@ use super::iat::ImportHook;
 use super::{InstrumentationContext, Instrumentor};
 use crate::error::ScriptError;
 use crate::event::{Direction, Event, EventBus, EventId, EventPayload, ThreadSource};
+use crate::logging::Logger;
 use crate::net::ordinals;
 use crate::net::stream::PacketStreamDecoder;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,12 +33,41 @@ struct Decoders {
 
 static BUS: Mutex<Option<Arc<EventBus>>> = Mutex::new(None);
 static DECODERS: Mutex<Option<Decoders>> = Mutex::new(None);
+static NET_LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static ORIGINAL_RECV: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_SEND: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_CONNECT: AtomicUsize = AtomicUsize::new(0);
 static ORIGINAL_CLOSE: AtomicUsize = AtomicUsize::new(0);
 static FIRST_CONNECT: AtomicBool = AtomicBool::new(true);
+
+/// Hex dump capped at `limit` bytes, with the total size when truncated.
+fn hex(bytes: &[u8], limit: usize) -> String {
+    use std::fmt::Write as _;
+    let shown = bytes.len().min(limit);
+    let mut out = String::with_capacity(shown * 3 + 24);
+    for (i, b) in bytes[..shown].iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let _ = write!(out, "{b:02X}");
+    }
+    if bytes.len() > shown {
+        let _ = write!(out, " ... ({} bytes)", bytes.len());
+    }
+    out
+}
+
+/// Log one raw traffic line; safe from the network threads.
+fn log_net(message: impl AsRef<str>) {
+    if let Some(logger) = NET_LOGGER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
+        logger.info("net", message);
+    }
+}
 
 fn publish(bus: &EventBus, id: &str, payload: EventPayload) {
     // The detours run on the client's network threads: stamping the thread id
@@ -64,8 +94,14 @@ fn observe(direction: Direction, chunk: &[u8]) {
         Direction::Recv => &mut decoders.recv,
         Direction::Send => &mut decoders.send,
     };
+    log_net(format!(
+        "tcp {direction:?} {} bytes: {}",
+        chunk.len(),
+        hex(chunk, MAX_EVENT_BYTES)
+    ));
     let (packets, issues) = decoder.feed(chunk);
     for issue in issues {
+        log_net(format!("tcp {direction:?} issue: {issue:?}"));
         publish(
             &bus,
             "net.protocol_issue",
@@ -73,6 +109,11 @@ fn observe(direction: Direction, chunk: &[u8]) {
         );
     }
     for packet in packets {
+        log_net(format!(
+            "tcp {direction:?} opcode=0x{:04X} payload: {}",
+            packet.opcode,
+            hex(&packet.payload, MAX_EVENT_BYTES)
+        ));
         let data: Arc<[u8]> = if packet.payload.len() > MAX_EVENT_BYTES {
             Arc::from(&packet.payload[..MAX_EVENT_BYTES])
         } else {
@@ -122,10 +163,26 @@ unsafe extern "system" fn send_detour(
     original(socket, buffer, len, flags)
 }
 
+/// Render a `sockaddr_in` as `a.b.c.d:port` (AF_INET only).
+fn sockaddr_text(name: *const u8, namelen: i32) -> String {
+    if name.is_null() || namelen < 8 {
+        return "?".to_string();
+    }
+    let raw = unsafe { std::slice::from_raw_parts(name, namelen as usize) };
+    let family = u16::from_le_bytes([raw[0], raw[1]]);
+    if family != 2 {
+        return format!("family={family}");
+    }
+    let port = u16::from_be_bytes([raw[2], raw[3]]);
+    format!("{}.{}.{}.{}:{port}", raw[4], raw[5], raw[6], raw[7])
+}
+
 unsafe extern "system" fn connect_detour(socket: usize, name: *const u8, namelen: i32) -> i32 {
     super::log_first_invocation(&FIRST_CONNECT, "wsock32 connect");
+    let target = sockaddr_text(name, namelen);
     let original: ConnectFn = std::mem::transmute(ORIGINAL_CONNECT.load(Ordering::SeqCst));
     let result = original(socket, name, namelen);
+    log_net(format!("connect -> {target} result={result}"));
     if result == 0 {
         if let Some(bus) = BUS.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             publish(&bus, "net.connect", EventPayload::Empty);
@@ -165,9 +222,13 @@ impl Instrumentor for NetworkInstrumentor {
 
         let module = crate::instrumentation::host_module();
         *BUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&context.bus));
+        *NET_LOGGER.lock().unwrap_or_else(|e| e.into_inner()) = Some(context.logger.clone());
         *DECODERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Decoders {
-            recv: PacketStreamDecoder::new(),
-            send: PacketStreamDecoder::new_without_magic(),
+            // The client prefixes its send stream with the magic and marks its
+            // receive parser as "magic already seen", so the server stream has
+            // no magic (LoginServer/PacketHandler never send it).
+            recv: PacketStreamDecoder::new_without_magic(),
+            send: PacketStreamDecoder::new(),
         });
         ACTIVE.store(true, Ordering::SeqCst);
 
@@ -247,6 +308,7 @@ impl Instrumentor for NetworkInstrumentor {
         self.hooks.clear(); // ImportHook restores each IAT slot on drop
         *DECODERS.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *BUS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *NET_LOGGER.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
