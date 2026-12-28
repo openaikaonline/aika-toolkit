@@ -68,6 +68,7 @@ pub(crate) struct HostShared {
     pub limits: LuaLimits,
     callbacks: Mutex<HashMap<u64, RegistryKey>>,
     handles: Mutex<HashMap<u64, SubscriptionHandle>>,
+    token_owners: Mutex<HashMap<u64, String>>,
     pending: Mutex<Vec<PendingOp>>,
     overruns: Mutex<HashMap<u64, u32>>,
     disabled: Mutex<Vec<u64>>,
@@ -122,6 +123,7 @@ impl LuaHost {
             limits,
             callbacks: Mutex::new(HashMap::new()),
             handles: Mutex::new(HashMap::new()),
+            token_owners: Mutex::new(HashMap::new()),
             pending: Mutex::new(Vec::new()),
             overruns: Mutex::new(HashMap::new()),
             disabled: Mutex::new(Vec::new()),
@@ -251,6 +253,18 @@ impl LuaHost {
     fn release_module_artifacts(&self, state: &mut LuaState, module: &str) {
         state.modules.remove(module);
         self.shared.bus.revoke_owner(module);
+        let mut token_owners = self
+            .shared
+            .token_owners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let tokens: Vec<u64> = token_owners
+            .iter()
+            .filter_map(|(&token, owner)| (owner == module).then_some(token))
+            .collect();
+        if tokens.is_empty() {
+            return;
+        }
         let mut callbacks = self
             .shared
             .callbacks
@@ -261,12 +275,24 @@ impl LuaHost {
             .handles
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let tokens: Vec<u64> = handles.keys().copied().collect();
+        let mut overruns = self
+            .shared
+            .overruns
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut disabled = self
+            .shared
+            .disabled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         for token in tokens {
+            token_owners.remove(&token);
             if let Some(key) = callbacks.remove(&token) {
                 let _ = state.lua.remove_registry_value(key);
             }
             handles.remove(&token);
+            overruns.remove(&token);
+            disabled.retain(|&t| t != token);
         }
     }
 
@@ -362,6 +388,11 @@ impl LuaHost {
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
                                 .insert(token, key);
+                            self.shared
+                                .token_owners
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(token, owner);
                         }
                         Err(err) => {
                             let _ = state.lua.remove_registry_value(key);
@@ -393,6 +424,11 @@ impl LuaHost {
                     {
                         let _ = state.lua.remove_registry_value(key);
                     }
+                    self.shared
+                        .token_owners
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&token);
                 }
             }
         }
@@ -731,6 +767,34 @@ mod tests {
         assert!(
             messages.iter().any(|m| m.contains("ping received: hello")),
             "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn loading_and_unloading_one_module_preserves_other_modules_callbacks() {
+        let (bus, host, logger) = setup();
+        host.load_module(
+            "mod-a",
+            "init.lua",
+            r#"Events.on("test.event", function() Logger.info("hit:a") end)"#,
+        )
+        .unwrap();
+        host.load_module(
+            "mod-b",
+            "init.lua",
+            r#"Events.on("test.event", function() Logger.info("hit:b") end)"#,
+        )
+        .unwrap();
+        host.unload_module("mod-a");
+        publish_and_pump(&bus);
+        let messages: Vec<String> = logger.recent(50).into_iter().map(|e| e.message).collect();
+        assert!(
+            !messages.iter().any(|m| m.contains("hit:a")),
+            "mod-a must be silent after unload: {messages:?}"
+        );
+        assert!(
+            messages.iter().any(|m| m.contains("hit:b")),
+            "mod-b must keep firing after mod-a unload: {messages:?}"
         );
     }
 }

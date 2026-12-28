@@ -84,7 +84,7 @@ unsafe extern "system" fn open_url_detour(
     let result = original(internet, url, headers, headers_length, flags, context);
     let tid = GetCurrentThreadId();
     let sanitized = if url.is_null() {
-        "(nula)".to_string()
+        "(null)".to_string()
     } else {
         sanitize_url(&CStr::from_ptr(url as *const i8).to_string_lossy())
     };

@@ -337,6 +337,7 @@ mod tests {
             limits: Default::default(),
             callbacks: Default::default(),
             handles: Default::default(),
+            token_owners: Default::default(),
             pending: Default::default(),
             overruns: Default::default(),
             disabled: Default::default(),

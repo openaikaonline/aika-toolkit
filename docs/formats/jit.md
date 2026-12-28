@@ -13,7 +13,7 @@ Every `.jit` file begins with a 4-byte ASCII magic (`"JT.."`). No encryption or 
 | **`JT31`** | **BC1 (DXT1)**, 8 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT41`** | **BC1 (DXT1)**, 8 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT33`** | **BC2 (DXT3)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
-| **`JT35`** | **BC3 (DXT5)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
+| **`JT35` / `JT45`** | **BC3 (DXT5)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT20`** | **TGA True-Color** (24/32-bit, raw type `2` or RLE type `10`) | `4 B` (`"JT20"`) + full TGA stream **without** the 18-byte TGA footer | **`[CONFIRMED]`** |
 | **`JT30`** | **DDS DX10** (`DDS_HEADER_DXT10` + `DXGI_FORMAT_BC7_UNORM = 98`) | `12 B` (`"JT30" + u32 W + u32 H`) + `20 B` `DDS_HEADER_DXT10` + BC7 mip chain | **`[CONFIRMED]`** |
 | **`JT3\0`** | Corrupted 4,096 B dev file (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`) | Invalid header (`4A 54 33 00` followed by uninitialized bytes) | **`[CONFIRMED]`** *(corrupt upstream)* |
@@ -69,7 +69,7 @@ Offset  Size     Type      Field
 
 ### 2.3 Special / Non-Standard Files
 
-- **`JT30` (`<client>/Effect/S_DecalValhallaCircle.jit` and `<client>/Effect/STextures/S_DecalValhallaCircle.jit`, `87,440 B`) `[CONFIRMED]`**: `12 B` header (`"JT30"`, `256 x 256`) + `20 B` `DDS_HEADER_DXT10` (`DXGI_FORMAT_BC7_UNORM = 98`) + full BC7 mip chain (`87,408 B`). Reported cleanly as `JitError::UnsupportedDx10`.
+- **`JT30` (`<client>/Effect/S_DecalValhallaCircle.jit` and `<client>/Effect/STextures/S_DecalValhallaCircle.jit`, `87,440 B`) `[CONFIRMED]`**: `12 B` header (`"JT30"`, `256 x 256`) + `20 B` `DDS_HEADER_DXT10` (`DXGI_FORMAT_BC7_UNORM = 98`) + full BC7 mip chain (`87,408 B`). `DXGI_FORMAT_BC7_UNORM` is decoded in pure Rust via `bc7.rs`; non-BC7 DXGI formats return `JitError::UnsupportedDx10`.
 - **`JT3\0` (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`, `4,096 B`) `[CONFIRMED]`**: corrupt file shipped upstream. Reported cleanly as `JitError::UnsupportedMagic`.
 
 ---

@@ -96,7 +96,7 @@ impl ImportHook {
         Self::install_inner(module, library, Some(function), None, detour, None)
     }
 
-    /// Like [Self::install], but publishes the original pointer into original_sink**before** the IAT is patched, so a detour running on another thread never sees a null original.
+    /// Like [Self::install], but publishes the original pointer into `original_sink` **before** the IAT is patched, so a detour running on another thread never sees a null original.
     ///
     /// # Safety
     /// Same requirements as [Self::install].
@@ -217,9 +217,9 @@ impl ImportHook {
                     if matched {
                         let slot_offset = (descriptor.first_thunk + i * entry_size) as usize;
                         let slot = (view.base + slot_offset) as *mut usize;
-                        // O original precisa estar publicado ANTES do patch:
-                        // outra thread pode chamar pela IAT assim que o slot
-                        // apontar para o detour.
+                        // The original must be published BEFORE patching:
+                        // another thread can call through the IAT as soon as
+                        // the slot points to the detour.
                         let original = *slot;
                         if let Some(sink) = original_sink {
                             sink.store(original, std::sync::atomic::Ordering::SeqCst);

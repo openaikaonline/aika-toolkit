@@ -84,6 +84,7 @@ pub struct ResolvedClient {
     pub path: PathBuf,
     pub profile_hint: Option<String>,
     pub extra_profiles_dir: Option<PathBuf>,
+    pub output_dir: Option<PathBuf>,
 }
 
 /// Resolves the client directory using the strict precedence order:
@@ -106,12 +107,16 @@ pub fn resolve_client(
     let extra_profiles_dir = loaded_cfg
         .as_ref()
         .and_then(|(_, cfg)| cfg.extra_profiles_dir.clone());
+    let output_dir = loaded_cfg
+        .as_ref()
+        .and_then(|(_, cfg)| cfg.output_dir.clone());
 
     if let Some(dir) = cli_dir {
         return Ok(ResolvedClient {
             path: dir.to_path_buf(),
             profile_hint: None,
             extra_profiles_dir,
+            output_dir,
         });
     }
 
@@ -122,6 +127,7 @@ pub fn resolve_client(
             path: entry.path.clone(),
             profile_hint: entry.profile.clone().filter(|p| p != "auto"),
             extra_profiles_dir,
+            output_dir,
         });
     }
 
@@ -131,6 +137,7 @@ pub fn resolve_client(
                 path: PathBuf::from(val),
                 profile_hint: None,
                 extra_profiles_dir,
+                output_dir,
             });
         }
     }
@@ -141,6 +148,7 @@ pub fn resolve_client(
             path: entry.path.clone(),
             profile_hint: entry.profile.clone().filter(|p| p != "auto"),
             extra_profiles_dir,
+            output_dir,
         });
     }
 

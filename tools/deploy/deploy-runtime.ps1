@@ -13,6 +13,7 @@
 param(
     [Parameter(Mandatory = $true)][ValidateSet("install", "uninstall", "verify")][string]$Action,
     [Parameter(Mandatory = $true)][string]$ClientDir,
+    [string]$ExeName = "",
     [string]$BuiltDir = "",
     [string]$ScriptsDir = ""
 )
@@ -43,8 +44,13 @@ switch ($Action) {
             if (-not (Test-Path -LiteralPath $artifact)) { throw "missing build artifact: $artifact (build the runtime first)" }
             Assert-X86 $artifact
         }
-        $exe = Join-Path $ClientDir "AIKA.exe"
-        if (-not (Test-Path -LiteralPath $exe)) { throw "AIKA.exe not found in $ClientDir" }
+        if ($ExeName) {
+            $exe = Join-Path $ClientDir $ExeName
+            if (-not (Test-Path -LiteralPath $exe)) { throw "$ExeName not found in $ClientDir" }
+        } else {
+            $foundExe = @("AIKA.exe", "AIKABR.exe") | Where-Object { Test-Path -LiteralPath (Join-Path $ClientDir $_) } | Select-Object -First 1
+            if (-not $foundExe) { throw "AIKA.exe or AIKABR.exe not found in $ClientDir (pass -ExeName to override)" }
+        }
 
         $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
         $backupDir = Join-Path $ClientDir "aika-runtime-backup-$timestamp"
@@ -65,18 +71,22 @@ switch ($Action) {
             Copy-Item -LiteralPath $item.Source -Destination $dest -Force
             $installed.Add([pscustomobject]@{ name = $item.Name; backup = $backup })
         }
-        # Script modules (each its own directory).
+        # Script modules (each its own directory directly under <ClientDir>\scripts\<id>).
         $scriptsTarget = Join-Path $ClientDir "scripts"
         if (Test-Path -LiteralPath $ScriptsDir) {
             New-Item -ItemType Directory -Force -Path $scriptsTarget | Out-Null
             foreach ($moduleDir in (Get-ChildItem -LiteralPath $ScriptsDir -Directory -Recurse | Where-Object { Test-Path (Join-Path $_.FullName "manifest.toml") })) {
-                $relative = $moduleDir.FullName.Substring($ScriptsDir.Length).TrimStart('\')
-                $destDir = Join-Path $scriptsTarget $relative
+                $modName = $moduleDir.Name
+                $destDir = Join-Path $scriptsTarget $modName
+                $backupPath = $null
                 if (Test-Path -LiteralPath $destDir) {
-                    Copy-Item -LiteralPath $destDir -Destination $backupDir -Recurse
+                    $scriptsBackupRoot = Join-Path $backupDir "scripts"
+                    New-Item -ItemType Directory -Force -Path $scriptsBackupRoot | Out-Null
+                    $backupPath = Join-Path $scriptsBackupRoot $modName
+                    Copy-Item -LiteralPath $destDir -Destination $backupPath -Recurse
                 }
                 Copy-Item -LiteralPath $moduleDir.FullName -Destination $scriptsTarget -Recurse -Force
-                $installed.Add([pscustomobject]@{ name = "scripts\$relative"; backup = if (Test-Path (Join-Path $backupDir $relative)) { Join-Path $backupDir $relative } else { $null } })
+                $installed.Add([pscustomobject]@{ name = "scripts\$modName"; backup = $backupPath })
             }
         }
         [pscustomobject]@{
@@ -112,6 +122,8 @@ switch ($Action) {
                 Write-Output "$name : absent"
             }
         }
+        Write-Output "aika-runtime.toml: $(if (Test-Path -LiteralPath (Join-Path $ClientDir 'aika-runtime.toml')) { 'present' } else { 'absent' })"
+        Write-Output "scripts: $(if (Test-Path -LiteralPath (Join-Path $ClientDir 'scripts')) { 'present' } else { 'absent' })"
         Write-Output "manifest: $(if (Test-Path -LiteralPath $manifestPath) { 'present' } else { 'absent' })"
     }
 }

@@ -307,13 +307,19 @@ pub fn write_static_mesh_glb(mesh: &StaticMeshIr) -> Result<Vec<u8>, GlbError> {
         let mr_tex = mat
             .base_color_texture
             .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
-        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
+        pbr.insert(
+            "metallicFactor".into(),
+            json!(if mr_tex.is_some() { 1.0 } else { 0.0 }),
+        );
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(tex_idx) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
         }
         if let Some(mr_idx) = mr_tex {
-            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
+            pbr.insert(
+                "metallicRoughnessTexture".into(),
+                json!({ "index": mr_idx }),
+            );
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -646,13 +652,19 @@ pub fn write_skinned_character_glb(ch: &SkinnedCharacterIr) -> Result<Vec<u8>, G
         let mr_tex = mat
             .base_color_texture
             .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
-        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
+        pbr.insert(
+            "metallicFactor".into(),
+            json!(if mr_tex.is_some() { 1.0 } else { 0.0 }),
+        );
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(tex_idx) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": tex_idx }));
         }
         if let Some(mr_idx) = mr_tex {
-            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
+            pbr.insert(
+                "metallicRoughnessTexture".into(),
+                json!({ "index": mr_idx }),
+            );
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -1258,13 +1270,19 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
         let mr_tex = mat
             .base_color_texture
             .and_then(|ti| tex_mr_map.get(ti).copied().flatten());
-        pbr.insert("metallicFactor".into(), json!(if mr_tex.is_some() { 1.0 } else { 0.0 }));
+        pbr.insert(
+            "metallicFactor".into(),
+            json!(if mr_tex.is_some() { 1.0 } else { 0.0 }),
+        );
         pbr.insert("roughnessFactor".into(), json!(1.0));
         if let Some(ti) = mat.base_color_texture {
             pbr.insert("baseColorTexture".into(), json!({ "index": ti }));
         }
         if let Some(mr_idx) = mr_tex {
-            pbr.insert("metallicRoughnessTexture".into(), json!({ "index": mr_idx }));
+            pbr.insert(
+                "metallicRoughnessTexture".into(),
+                json!({ "index": mr_idx }),
+            );
         }
         let mut m = Map::new();
         m.insert("name".into(), json!(to_snake_case(&mat.name)));
@@ -1746,8 +1764,7 @@ mod tests {
             width: 2,
             height: 2,
             rgba8: vec![
-                128, 128, 128, 20,  128, 128, 128, 60,
-                128, 128, 128, 90,  128, 128, 128, 120,
+                128, 128, 128, 20, 128, 128, 128, 60, 128, 128, 128, 90, 128, 128, 128, 120,
             ],
         };
         let mesh = StaticMeshIr {

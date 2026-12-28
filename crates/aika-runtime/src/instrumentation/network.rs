@@ -58,14 +58,18 @@ fn hex(bytes: &[u8], limit: usize) -> String {
     out
 }
 
-/// Log one raw traffic line; safe from the network threads.
+/// Log one connection/issue line; safe from the network threads.
 fn log_net(message: impl AsRef<str>) {
-    if let Some(logger) = NET_LOGGER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-    {
+    if let Some(logger) = NET_LOGGER.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         logger.info("net", message);
+    }
+}
+
+/// Log raw traffic at debug level only so default INFO logs never record raw
+/// session/credential bytes.
+fn log_net_debug(message: impl AsRef<str>) {
+    if let Some(logger) = NET_LOGGER.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        logger.debug("net", message);
     }
 }
 
@@ -94,10 +98,10 @@ fn observe(direction: Direction, chunk: &[u8]) {
         Direction::Recv => &mut decoders.recv,
         Direction::Send => &mut decoders.send,
     };
-    log_net(format!(
+    log_net_debug(format!(
         "tcp {direction:?} {} bytes: {}",
         chunk.len(),
-        hex(chunk, MAX_EVENT_BYTES)
+        hex(chunk, 64)
     ));
     let (packets, issues) = decoder.feed(chunk);
     for issue in issues {
@@ -109,10 +113,10 @@ fn observe(direction: Direction, chunk: &[u8]) {
         );
     }
     for packet in packets {
-        log_net(format!(
+        log_net_debug(format!(
             "tcp {direction:?} opcode=0x{:04X} payload: {}",
             packet.opcode,
-            hex(&packet.payload, MAX_EVENT_BYTES)
+            hex(&packet.payload, 64)
         ));
         let data: Arc<[u8]> = if packet.payload.len() > MAX_EVENT_BYTES {
             Arc::from(&packet.payload[..MAX_EVENT_BYTES])
@@ -154,13 +158,14 @@ unsafe extern "system" fn send_detour(
     flags: i32,
 ) -> i32 {
     let original: SendFn = std::mem::transmute(ORIGINAL_SEND.load(Ordering::SeqCst));
-    if len > 0 && !buffer.is_null() {
+    let result = original(socket, buffer, len, flags);
+    if result > 0 && !buffer.is_null() {
         observe(
             Direction::Send,
-            std::slice::from_raw_parts(buffer, len as usize),
+            std::slice::from_raw_parts(buffer, result as usize),
         );
     }
-    original(socket, buffer, len, flags)
+    result
 }
 
 /// Render a `sockaddr_in` as `a.b.c.d:port` (AF_INET only).

@@ -1,7 +1,8 @@
-﻿# AIKA Runtime - Instrumentation
+# AIKA Runtime - Instrumentation
 
 Implemented in `crates/aika-runtime/src/instrumentation/` (`mod.rs`,
-`lifecycle.rs`, `tick.rs`, `window.rs`, `present.rs`, `iat.rs`, `protect.rs`).
+`lifecycle.rs`, `tick.rs`, `window.rs`, `message.rs`, `present.rs`,
+`network.rs`, `wininet.rs`, `iat.rs`, `protect.rs`).
 
 Instrumentation is a set of independent sources that only publish events on
 the bus. They never call Lua or IPC, and removing one never affects the others.
@@ -27,10 +28,10 @@ discarded.
 | lifecycle | `Runtime::boot` / shutdown | `client.startup`, `client.shutdown` | Implemented, unit tested |
 | tick | `Runtime::pump` (message loop / Present caller) | `client.tick` (coalesced) | Implemented, unit tested |
 | window | `SetWindowLongPtr(GWLP_WNDPROC)` on class `"AikaClient Window"` (confirmed in `AIKA.c:4988`) | `window.message`, `input.key` | Implemented, tested against a synthetic window of the same class; real-client validation pending |
-| present | `IDirect3DDevice9` vtable index 17 | `frame.present` | Mechanism implemented and tested with a synthetic vtable; device acquisition + in-game validation pending |
-| network | IAT patch of the game's `WSOCK32` thunks (`ImportHook`, ordinals via `install_ordinal`) | `net.connect/send/recv/close` | Mechanism implemented and tested against a real import; ordinalâ†’function mapping and in-game validation pending |
-
-| present | `IDirect3DDevice9` vtable index 17 through `PresentInstrumentor` (`instrumentation.frame`) | `frame.present` | Mechanism validated on a real D3D9 device (`examples/present_demo.rs`) and through MCP (`examples/present_runtime_demo.rs`); the client has **no device provider** yet, so the hook never installs there |
+| present | `IDirect3DDevice9` vtable index 17 through `PresentInstrumentor` (`instrumentation.frame`) | `frame.present` | Mechanism validated on a real D3D9 device (`examples/present_demo.rs`) and through MCP (`examples/present_runtime_demo.rs`); optional `aika-runtime-d3d9-proxy` (`d3d9p.dll`) provides the device |
+| message | IAT patch of `USER32.dll` (`PeekMessageA`, `GetMessageA`, `DispatchMessageA`) | `ui.message` (mouse only) | Implemented and unit tested |
+| wininet | IAT patch of `WININET.dll` (`InternetOpenUrlA`, `HttpSendRequestA`, `InternetReadFile`) | `http.open_url`, `http.send_request`, `http.read` | Implemented and unit tested (query/fragment stripped) |
+| network | IAT patch of `WSOCK32.dll` (`ImportHook`, evidence-backed ordinals in `net::ordinals`) | `net.connect`, `net.send`, `net.recv`, `net.close`, `net.protocol_issue` | Mechanism implemented and unit tested; in-game validation pending |
 
 ## Safety rules
 

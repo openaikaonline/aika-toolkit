@@ -279,18 +279,26 @@ pub fn validate_cross_references(
     client_root: &Path,
     profile: &VersionProfile,
 ) -> Result<Vec<RefCheckSummary>, ConvertError> {
+    validate_cross_references_with_policy(client_root, profile, ChecksumPolicy::Required)
+}
+
+/// Cross-reference audit with an explicit [`ChecksumPolicy`] for `ItemList`.
+pub fn validate_cross_references_with_policy(
+    client_root: &Path,
+    profile: &VersionProfile,
+    policy: ChecksumPolicy,
+) -> Result<Vec<RefCheckSummary>, ConvertError> {
     let read_file = |rel: PathBuf| -> Result<Vec<u8>, ConvertError> {
         let full = client_root.join(&rel);
         fs::read(&full).map_err(|source| ConvertError::Io { path: full, source })
     };
 
     let item_path = TableKind::ItemList.resolve_path(client_root, profile);
-    let item_list = parse_item_list(&read_file(item_path.clone())?, profile).map_err(|source| {
-        ConvertError::Table {
+    let item_list = parse_item_list_with_policy(&read_file(item_path.clone())?, profile, policy)
+        .map_err(|source| ConvertError::Table {
             path: client_root.join(&item_path),
             source,
-        }
-    })?;
+        })?;
 
     let mesh_list_path = TableKind::MeshList.resolve_path(client_root, profile);
     let mesh_list =

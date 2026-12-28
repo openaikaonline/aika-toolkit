@@ -13,9 +13,10 @@ use crate::logging::Logger;
 use std::sync::{Arc, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, EnumWindows, GetClassNameW, KillTimer, SetTimer, WM_ACTIVATE, WM_CLOSE,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    CallWindowProcW, EnumWindows, GetClassNameW, GetWindowThreadProcessId, KillTimer, SetTimer,
+    WM_ACTIVATE, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
+    WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SIZE,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 #[cfg(target_pointer_width = "32")]
 use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowLongW, GWL_WNDPROC};
@@ -55,11 +56,7 @@ static WIN_LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
 
 /// Log one UI command line (application-defined messages only).
 fn log_win(message: impl AsRef<str>) {
-    if let Some(logger) = WIN_LOGGER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-    {
+    if let Some(logger) = WIN_LOGGER.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         logger.info("win", message);
     }
 }
@@ -166,6 +163,11 @@ unsafe extern "system" fn enum_callback(
     hwnd: HWND,
     lparam: LPARAM,
 ) -> windows_sys::Win32::Foundation::BOOL {
+    let mut pid: u32 = 0;
+    GetWindowThreadProcessId(hwnd, &mut pid);
+    if pid != std::process::id() {
+        return 1;
+    }
     let context = &mut *(lparam as *mut EnumContext);
     let mut buffer = [0u16; 128];
     let len = GetClassNameW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);

@@ -70,60 +70,77 @@ impl PipeClient {
     }
 
     /// Send one request and read its response (message-mode pipe: one frame
-    /// per read).
+    /// per message, read in chunks up to `MAX_MESSAGE_BYTES`).
     pub fn request(&mut self, request: &Request) -> Result<Response, ScriptError> {
         let frame = encode_request(request)
             .map_err(|e| ScriptError::new(ErrorKind::Ipc, format!("cannot encode request: {e}")))?;
-        let mut written: u32 = 0;
-        let ok = unsafe {
-            WriteFile(
-                self.handle,
-                frame.as_ptr(),
-                frame.len() as u32,
-                &mut written,
-                std::ptr::null_mut(),
-            )
-        };
-        if ok == 0 || written as usize != frame.len() {
-            return Err(ScriptError::new(
-                ErrorKind::Ipc,
-                format!("write failed: {}", std::io::Error::last_os_error()),
-            ));
+        let mut offset = 0usize;
+        while offset < frame.len() {
+            let mut written: u32 = 0;
+            let ok = unsafe {
+                WriteFile(
+                    self.handle,
+                    frame[offset..].as_ptr(),
+                    (frame.len() - offset) as u32,
+                    &mut written,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 || written == 0 {
+                return Err(ScriptError::new(
+                    ErrorKind::Ipc,
+                    format!("write failed: {}", std::io::Error::last_os_error()),
+                ));
+            }
+            offset += written as usize;
         }
 
-        let mut buffer = vec![0u8; super::protocol::MAX_MESSAGE_BYTES];
-        let mut read: u32 = 0;
-        let ok = unsafe {
-            ReadFile(
-                self.handle,
-                buffer.as_mut_ptr(),
-                buffer.len() as u32,
-                &mut read,
-                std::ptr::null_mut(),
-            )
-        };
-        if ok == 0 || read == 0 {
-            return Err(ScriptError::new(
-                ErrorKind::Ipc,
-                format!("read failed: {}", std::io::Error::last_os_error()),
-            ));
-        }
-        let mut frame_buffer = buffer[..read as usize].to_vec();
-        match decode_frame(&mut frame_buffer) {
-            Ok(Some((KIND_RESPONSE, payload))) => serde_json::from_slice::<Response>(&payload)
-                .map_err(|e| ScriptError::new(ErrorKind::Ipc, format!("invalid response: {e}"))),
-            Ok(Some((kind, _))) => Err(ScriptError::new(
-                ErrorKind::Ipc,
-                format!("unexpected frame kind: {kind}"),
-            )),
-            Ok(None) => Err(ScriptError::new(
-                ErrorKind::Ipc,
-                "incomplete response frame",
-            )),
-            Err(err) => Err(ScriptError::new(
-                ErrorKind::Ipc,
-                format!("framing error: {err}"),
-            )),
+        let mut frame_buffer = Vec::new();
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            let mut read: u32 = 0;
+            let ok = unsafe {
+                ReadFile(
+                    self.handle,
+                    chunk.as_mut_ptr(),
+                    chunk.len() as u32,
+                    &mut read,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 || read == 0 {
+                return Err(ScriptError::new(
+                    ErrorKind::Ipc,
+                    format!("read failed: {}", std::io::Error::last_os_error()),
+                ));
+            }
+            if frame_buffer.len() + read as usize > super::protocol::MAX_MESSAGE_BYTES + 16 {
+                return Err(ScriptError::new(
+                    ErrorKind::Ipc,
+                    "response exceeded maximum message size",
+                ));
+            }
+            frame_buffer.extend_from_slice(&chunk[..read as usize]);
+            match decode_frame(&mut frame_buffer) {
+                Ok(Some((KIND_RESPONSE, payload))) => {
+                    return serde_json::from_slice::<Response>(&payload).map_err(|e| {
+                        ScriptError::new(ErrorKind::Ipc, format!("invalid response: {e}"))
+                    });
+                }
+                Ok(Some((kind, _))) => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Ipc,
+                        format!("unexpected frame kind: {kind}"),
+                    ));
+                }
+                Ok(None) => continue,
+                Err(err) => {
+                    return Err(ScriptError::new(
+                        ErrorKind::Ipc,
+                        format!("framing error: {err}"),
+                    ));
+                }
+            }
         }
     }
 }

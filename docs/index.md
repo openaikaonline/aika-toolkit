@@ -22,7 +22,17 @@ Complete reference documentation for `aika-toolkit`.
 - [Global Navigation Mesh (`NaviMeshData.nvi`)](formats/nvi.md)
 - [Visual Effects (`Effect/*.bin`, `JT30` BC7)](formats/effects.md)
 - [UI Assets, Icons, Strings & Audio (`UI/*`, `Sound/*`, `Shader/*`)](formats/ui.md)
-- [Runtime Asset Pack (`aika-pack.json`, our format)](formats/runtime-pack.md)
+- [Runtime Asset Pack (`aika-pack.json`, our format)](formats/runtime-pack.md) ([Pack Report](PACK_REPORT.md))
+
+## AIKA Runtime (Experimental)
+- [Runtime Architecture](runtime/ARCHITECTURE.md) — in-process extensibility overview and crate layout.
+- [Build Guide](runtime/BUILD.md) — building 32-bit DLLs, host CLI, MCP adapter, and proxy smoke tests.
+- [Event System](runtime/EVENT_SYSTEM.md) — event bus, catalog, backpressure, and observer registry.
+- [Lua Runtime](runtime/LUA_RUNTIME.md) — sandboxed Lua 5.4 host and resource budgets.
+- [Module System](runtime/MODULE_SYSTEM.md) — manifests, dependency graph, and hot-reload rollback.
+- [Instrumentation](runtime/INSTRUMENTATION.md) — lifecycle, tick, WndProc, UI message, WinINet, D3D9 Present, and Winsock sources.
+- [IPC Protocol](runtime/IPC_PROTOCOL.md) & [Developer Console](runtime/DEVELOPER_CONSOLE.md) — named-pipe protocol and `aika-runtime-host`.
+- [Integration Status](runtime/INTEGRATION_STATUS.md) & [Baseline](runtime/BASELINE.md) — real-client validation status.
 
 ## Verification, Coverage & Reference
 - [Coverage & Verification Status](status.md)

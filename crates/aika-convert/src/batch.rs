@@ -105,9 +105,14 @@ fn is_nonempty_file(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn run_parallel<T, F>(items: &[T], jobs: usize, f: F) -> (usize, usize, Vec<BatchFailure>)
+fn run_parallel<T, F>(
+    items: &[T],
+    jobs: usize,
+    label_of: impl Fn(&T) -> String + Sync,
+    f: F,
+) -> (usize, usize, Vec<BatchFailure>)
 where
-    T: Sync + ToString,
+    T: Sync,
     F: Fn(&T) -> Result<bool, String> + Sync,
 {
     let workers = jobs.max(1).min(items.len().max(1));
@@ -134,7 +139,7 @@ where
                     Err(err) => {
                         if let Ok(mut guard) = failures.lock() {
                             guard.push(BatchFailure {
-                                item: item.to_string(),
+                                item: label_of(item),
                                 error: err,
                             });
                         }
@@ -186,18 +191,21 @@ pub fn run_batch_kind(
                     })
                 })
                 .collect();
-            let item_labels: Vec<String> = items.iter().map(|(o, _)| o.clone()).collect();
-            let (c, s, f) = run_parallel(&item_labels, jobs, |rel| {
-                let idx = item_labels.binary_search(rel).unwrap_or(0);
-                let dst = kind_dir.join(&items[idx].1);
-                let src = client_dir.join(rel);
-                if resume && is_nonempty_file(&dst) {
-                    return Ok(false);
-                }
-                convert_jit_to_png(&src, &dst)
-                    .map(|_| true)
-                    .map_err(|e| e.to_string())
-            });
+            let (c, s, f) = run_parallel(
+                &items,
+                jobs,
+                |(rel, _)| rel.clone(),
+                |(rel, exported)| {
+                    let dst = kind_dir.join(exported);
+                    let src = client_dir.join(rel);
+                    if resume && is_nonempty_file(&dst) {
+                        return Ok(false);
+                    }
+                    convert_jit_to_png(&src, &dst)
+                        .map(|_| true)
+                        .map_err(|e| e.to_string())
+                },
+            );
             let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
@@ -216,22 +224,28 @@ pub fn run_batch_kind(
                     cname.to_string()
                 })
                 .collect();
-            let (c, s, f) = run_parallel(&items, jobs, |name| {
-                let Some(tk) = TableKind::ALL.iter().find(|k| k.canonical_name() == name) else {
-                    return Err(format!("unknown table {name}"));
-                };
-                let dst = kind_dir.join(format!("{name}.json"));
-                if resume && is_nonempty_file(&dst) {
-                    return Ok(false);
-                }
-                let src = client_dir.join(tk.resolve_path(client_dir, profile));
-                let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
-                let (_meta, bytes) =
-                    export_table_json_with_policy(*tk, &raw, profile, &src, table_policy)
-                        .map_err(|e| e.to_string())?;
-                fs::write(&dst, bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
-                Ok(true)
-            });
+            let (c, s, f) = run_parallel(
+                &items,
+                jobs,
+                |name| name.clone(),
+                |name| {
+                    let Some(tk) = TableKind::ALL.iter().find(|k| k.canonical_name() == name)
+                    else {
+                        return Err(format!("unknown table {name}"));
+                    };
+                    let dst = kind_dir.join(format!("{name}.json"));
+                    if resume && is_nonempty_file(&dst) {
+                        return Ok(false);
+                    }
+                    let src = client_dir.join(tk.resolve_path(client_dir, profile));
+                    let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+                    let (_meta, bytes) =
+                        export_table_json_with_policy(*tk, &raw, profile, &src, table_policy)
+                            .map_err(|e| e.to_string())?;
+                    fs::write(&dst, bytes).map_err(|e| format!("{}: {e}", dst.display()))?;
+                    Ok(true)
+                },
+            );
             let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
@@ -256,32 +270,35 @@ pub fn run_batch_kind(
                     })
                 })
                 .collect();
-            let item_labels: Vec<String> = items.iter().map(|(o, _)| o.clone()).collect();
             let resolver = TextureResolver::from_client_dir(client_dir);
-            let (c, s, f) = run_parallel(&item_labels, jobs, |rel| {
-                let idx = item_labels.binary_search(rel).unwrap_or(0);
-                let src = client_dir.join(rel);
-                let dst = kind_dir.join(&items[idx].1);
-                if resume && is_nonempty_file(&dst) {
-                    return Ok(false);
-                }
-                let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
-                let stem = src
-                    .file_stem()
-                    .map(|x| x.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "mesh".into());
-                let (glb_opt, _rec) =
-                    convert_ms3_bytes_to_glb(&raw, rel, &stem, profile, &resolver)
-                        .map_err(|e| e.to_string())?;
-                let Some(glb) = glb_opt else {
-                    return Ok(false);
-                };
-                if let Some(p) = dst.parent() {
-                    let _ = fs::create_dir_all(p);
-                }
-                fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
-                Ok(true)
-            });
+            let (c, s, f) = run_parallel(
+                &items,
+                jobs,
+                |(rel, _)| rel.clone(),
+                |(rel, exported)| {
+                    let src = client_dir.join(rel);
+                    let dst = kind_dir.join(exported);
+                    if resume && is_nonempty_file(&dst) {
+                        return Ok(false);
+                    }
+                    let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+                    let stem = src
+                        .file_stem()
+                        .map(|x| x.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "mesh".into());
+                    let (glb_opt, _rec) =
+                        convert_ms3_bytes_to_glb(&raw, rel, &stem, profile, &resolver)
+                            .map_err(|e| e.to_string())?;
+                    let Some(glb) = glb_opt else {
+                        return Ok(false);
+                    };
+                    if let Some(p) = dst.parent() {
+                        let _ = fs::create_dir_all(p);
+                    }
+                    fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
+                    Ok(true)
+                },
+            );
             let _ = write_manifest_json(&registry, &kind_dir);
             (items.len(), c, s, f)
         }
@@ -299,48 +316,51 @@ pub fn run_batch_kind(
                 })
                 .collect();
             pairs.sort_by(|a, b| a.0.cmp(&b.0));
-            let item_labels: Vec<String> = pairs.iter().map(|(o, _)| o.clone()).collect();
             let resolver = TextureResolver::from_client_dir(client_dir);
             let with_anims = kind == BatchKind::Animations;
-            let (c, s, f) = run_parallel(&item_labels, jobs, |skel| {
-                let idx = item_labels.binary_search(skel).unwrap_or(0);
-                let dst = kind_dir.join(&pairs[idx].1);
-                if resume && is_nonempty_file(&dst) {
-                    return Ok(false);
-                }
-                let (name, bon, parts) = load_character_from_target(
-                    &to_snake_case(skel),
-                    client_dir,
-                    profile,
-                    &resolver,
-                )
-                .map_err(|e| e.to_string())?;
-                if parts.is_empty() {
-                    return Ok(false);
-                }
-                let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
-                if with_anims {
-                    let prefix = if name.len() >= 4 { &name[..4] } else { &name };
-                    ch.animations = load_animations_for_character(
+            let (c, s, f) = run_parallel(
+                &pairs,
+                jobs,
+                |(skel, _)| skel.clone(),
+                |(skel, exported)| {
+                    let dst = kind_dir.join(exported);
+                    if resume && is_nonempty_file(&dst) {
+                        return Ok(false);
+                    }
+                    let (name, bon, parts) = load_character_from_target(
+                        &to_snake_case(skel),
                         client_dir,
-                        prefix,
                         profile,
-                        ch.bones.len(),
-                        None,
-                        false,
+                        &resolver,
                     )
                     .map_err(|e| e.to_string())?;
-                }
-                let glb = write_skinned_character_glb(&ch).map_err(|e| e.to_string())?;
-                fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
-                if with_anims && !ch.animations.is_empty() {
-                    let ev = build_events_sidecar(&ch.animations);
-                    if let Ok(txt) = serde_json::to_string_pretty(&ev) {
-                        let _ = fs::write(dst.with_extension("events.json"), txt);
+                    if parts.is_empty() {
+                        return Ok(false);
                     }
-                }
-                Ok(true)
-            });
+                    let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
+                    if with_anims {
+                        let prefix = if name.len() >= 4 { &name[..4] } else { &name };
+                        ch.animations = load_animations_for_character(
+                            client_dir,
+                            prefix,
+                            profile,
+                            ch.bones.len(),
+                            None,
+                            false,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    let glb = write_skinned_character_glb(&ch).map_err(|e| e.to_string())?;
+                    fs::write(&dst, glb).map_err(|e| format!("{}: {e}", dst.display()))?;
+                    if with_anims && !ch.animations.is_empty() {
+                        let ev = build_events_sidecar(&ch.animations);
+                        if let Ok(txt) = serde_json::to_string_pretty(&ev) {
+                            let _ = fs::write(dst.with_extension("events.json"), txt);
+                        }
+                    }
+                    Ok(true)
+                },
+            );
             let _ = write_manifest_json(&registry, &kind_dir);
             (pairs.len(), c, s, f)
         }
@@ -354,36 +374,42 @@ pub fn run_batch_kind(
                 })
                 .collect();
             pairs.sort_by(|a, b| a.0.cmp(&b.0));
-            let item_labels: Vec<String> = pairs.iter().map(|(o, _)| o.clone()).collect();
             let opts = SectorExportOptions::default();
-            let (c, s, f) = run_parallel(&item_labels, jobs, |sec_name| {
-                let idx = item_labels.binary_search(sec_name).unwrap_or(0);
-                let out_stem = &pairs[idx].1;
-                let dst = kind_dir.join(format!("{out_stem}.glb"));
-                if resume && is_nonempty_file(&dst) {
-                    return Ok(false);
-                }
-                let Some((sx, sy)) = crate::maps::parse_sector_id(sec_name) else {
-                    return Err(format!("invalid sector {sec_name}"));
-                };
-                let bundle = assemble_sector_scene(client_dir, profile, sx, sy, &opts)
-                    .map_err(|e| e.to_string())?;
-                fs::write(&dst, &bundle.glb_bytes)
-                    .map_err(|e| format!("{}: {e}", dst.display()))?;
-                if let Ok(txt) = serde_json::to_string_pretty(&bundle.objects_json) {
-                    let _ = fs::write(kind_dir.join(format!("{out_stem}_objects.json")), txt);
-                }
-                if let Some(ref att_sum) = bundle.att_summary {
-                    if let Ok(txt) = serde_json::to_string_pretty(att_sum) {
-                        let _ = fs::write(kind_dir.join(format!("{out_stem}_att.json")), txt);
+            let (c, s, f) = run_parallel(
+                &pairs,
+                jobs,
+                |(sec_name, _)| sec_name.clone(),
+                |(sec_name, out_stem)| {
+                    let dst = kind_dir.join(format!("{out_stem}.glb"));
+                    if resume && is_nonempty_file(&dst) {
+                        return Ok(false);
                     }
-                }
-                if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
-                    let _ =
-                        write_rgba_png(&kind_dir.join(format!("{out_stem}_att.png")), w, h, rgba);
-                }
-                Ok(true)
-            });
+                    let Some((sx, sy)) = crate::maps::parse_sector_id(sec_name) else {
+                        return Err(format!("invalid sector {sec_name}"));
+                    };
+                    let bundle = assemble_sector_scene(client_dir, profile, sx, sy, &opts)
+                        .map_err(|e| e.to_string())?;
+                    fs::write(&dst, &bundle.glb_bytes)
+                        .map_err(|e| format!("{}: {e}", dst.display()))?;
+                    if let Ok(txt) = serde_json::to_string_pretty(&bundle.objects_json) {
+                        let _ = fs::write(kind_dir.join(format!("{out_stem}_objects.json")), txt);
+                    }
+                    if let Some(ref att_sum) = bundle.att_summary {
+                        if let Ok(txt) = serde_json::to_string_pretty(att_sum) {
+                            let _ = fs::write(kind_dir.join(format!("{out_stem}_att.json")), txt);
+                        }
+                    }
+                    if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
+                        let _ = write_rgba_png(
+                            &kind_dir.join(format!("{out_stem}_att.png")),
+                            w,
+                            h,
+                            rgba,
+                        );
+                    }
+                    Ok(true)
+                },
+            );
             let _ = write_manifest_json(&registry, &kind_dir);
             (pairs.len(), c, s, f)
         }
@@ -429,6 +455,11 @@ fn collect_ext_files(root: &Path, ext: &str, out: &mut Vec<PathBuf>) {
         for ent in rd.flatten() {
             let p = ent.path();
             if p.is_dir() {
+                if let Some(name) = ent.file_name().to_str() {
+                    if aika_profile::is_skipped_dir_name(name) {
+                        continue;
+                    }
+                }
                 collect_ext_files(&p, ext, out);
             } else if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
                 out.push(p);

@@ -81,7 +81,10 @@ pub use pack::{
 pub use render::{
     build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,
 };
-pub use tables::{export_table_json, validate_cross_references, RefCheckSummary, TableKind};
+pub use tables::{
+    export_table_json, export_table_json_with_policy, validate_cross_references,
+    validate_cross_references_with_policy, RefCheckSummary, TableKind,
+};
 pub use ui::{export_ui_assets, extract_audio_and_inventory, AudioExportReport, UiExportReport};
 
 use aika_profile::is_skipped_dir_name;

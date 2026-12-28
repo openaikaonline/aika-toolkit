@@ -7,16 +7,18 @@ use aika_convert::{
     build_mesh_contact_sheet, build_world_map_sheet, convert_client_to_pack, convert_jit_to_png,
     convert_ms3_batch, convert_texture_dir, default_test_pose_rotations, discover_sectors,
     evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
-    export_effect_samples, export_table_json, export_ui_assets, extract_audio_and_inventory,
-    load_animations_for_character, load_animations_for_character_with_fps,
-    load_character_from_target, lock_root_clips, measure_bind_pose_error,
-    measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
-    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind, to_snake_case,
-    validate_cross_references, write_manifest_json, write_rgba_png, write_skinned_character_glb,
-    BatchKind, ChecksumPolicy, ConvertError, NameRegistry, SectorExportOptions, TableKind,
-    TextureResolver, AN2_DEFAULT_FPS,
+    export_effect_samples, export_table_json_with_policy, export_ui_assets,
+    extract_audio_and_inventory, load_animations_for_character,
+    load_animations_for_character_with_fps, load_character_from_target, lock_root_clips,
+    measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
+    parse_ms3_with_profile, parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind,
+    to_snake_case, validate_cross_references_with_policy, write_manifest_json, write_rgba_png,
+    write_skinned_character_glb, BatchKind, ChecksumPolicy, ConvertError, NameRegistry,
+    SectorExportOptions, TableKind, TextureResolver, AN2_DEFAULT_FPS,
 };
-use aika_profile::{resolve_client, DetectionOutcome, ProfileRegistry, VersionProfile};
+use aika_profile::{
+    resolve_client, DetectionOutcome, ProfileRegistry, ResolvedClient, VersionProfile,
+};
 use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -110,6 +112,10 @@ enum Commands {
         /// Also run cross-reference checks across tables and client asset files.
         #[arg(long)]
         check_refs: bool,
+
+        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        #[arg(long)]
+        warn_checksum: bool,
     },
 
     /// Convert one or more static `.MS3` meshes into glTF 2.0 (`.glb`) with embedded PNG textures.
@@ -329,9 +335,9 @@ enum Commands {
 
     /// Audit and export visual effects (`Effect/*.bin` -> JSON + glTF 2.0 `.glb`).
     Effects {
-        /// Output directory for exported effects (default: `out/effects/`).
-        #[arg(short, long, default_value = "out/effects")]
-        out: PathBuf,
+        /// Output directory for exported effects (default: `<output_dir>/effects/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Maximum number of `.glb` + JSON effect samples to export.
         #[arg(long, default_value_t = 30)]
@@ -348,9 +354,9 @@ enum Commands {
 
     /// Export UI atlases, per-item icon crops, string tables, `.dat` files, and layout previews.
     Ui {
-        /// Output directory (default: `out/ui/`).
-        #[arg(short, long, default_value = "out/ui")]
-        out: PathBuf,
+        /// Output directory (default: `<output_dir>/ui/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Maximum number of individual per-item icon PNG crops to write (contact sheet always has 80).
         #[arg(long, default_value_t = 120)]
@@ -359,9 +365,9 @@ enum Commands {
 
     /// Inventory `Sound/`, `BGM/`, and `Shader/`, and optionally extract/rename raw MP3/WAV files.
     Audio {
-        /// Output directory (default: `out/audio/`).
-        #[arg(short, long, default_value = "out/audio")]
-        out: PathBuf,
+        /// Output directory (default: `<output_dir>/audio/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Inventory only without copying audio files.
         #[arg(long)]
@@ -371,9 +377,9 @@ enum Commands {
     /// Convert the whole client into a versioned runtime asset pack with a
     /// per-file failure report (`aika-pack.json` + `failures.json`).
     Convert {
-        /// Output pack directory (default: `out/pack`).
-        #[arg(short, long, default_value = "out/pack")]
-        out: PathBuf,
+        /// Output pack directory (default: `<output_dir>/pack`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of parallel worker threads (defaults to available CPU count).
         #[arg(long)]
@@ -394,9 +400,9 @@ enum Commands {
         #[arg(long, required = true)]
         kind: Vec<String>,
 
-        /// Output root directory (default: `out/batch/`).
-        #[arg(short, long, default_value = "out/batch")]
-        out: PathBuf,
+        /// Output root directory (default: `<output_dir>/batch/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
 
         /// Number of parallel worker threads (defaults to available CPU count).
         #[arg(long)]
@@ -406,24 +412,39 @@ enum Commands {
         #[arg(long)]
         resume: bool,
 
+        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        #[arg(long)]
+        warn_checksum: bool,
+
         /// Write consolidated JSON batch report to this path.
         #[arg(long)]
         report_json: Option<PathBuf>,
     },
 }
 
-fn default_textures_out() -> PathBuf {
-    PathBuf::from("out").join("textures")
+fn base_output_dir(resolved: Option<&ResolvedClient>) -> PathBuf {
+    resolved
+        .and_then(|r| r.output_dir.clone())
+        .unwrap_or_else(|| PathBuf::from("out"))
 }
 
-fn default_tables_out() -> PathBuf {
-    PathBuf::from("out").join("tables")
+fn effective_profile_override<'a>(
+    cli_profile: Option<&'a str>,
+    resolved: &'a ResolvedClient,
+) -> Option<&'a str> {
+    cli_profile.or(resolved.profile_hint.as_deref())
 }
 
-fn default_meshes_out(base_out: Option<&Path>) -> PathBuf {
-    base_out
-        .map(|p| p.join("meshes"))
-        .unwrap_or_else(|| PathBuf::from("out").join("meshes"))
+fn default_textures_out(base: &Path) -> PathBuf {
+    base.join("textures")
+}
+
+fn default_tables_out(base: &Path) -> PathBuf {
+    base.join("tables")
+}
+
+fn default_meshes_out(base: &Path) -> PathBuf {
+    base.join("meshes")
 }
 
 fn resolve_profile(
@@ -464,6 +485,13 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             dry_run,
             report_json,
         } => {
+            let resolved_client = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )
+            .ok();
+            let base_out = base_output_dir(resolved_client.as_ref());
             let input_path = match input {
                 Some(p) => p,
                 None => {
@@ -485,7 +513,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 let target = match out {
                     Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) => p,
                     Some(dir) => dir.join(format!("{stem}.png")),
-                    None => default_textures_out().join(format!("{stem}.png")),
+                    None => default_textures_out(&base_out).join(format!("{stem}.png")),
                 };
 
                 let hdr = if dry_run {
@@ -515,7 +543,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 );
                 Ok(())
             } else {
-                let out_dir = out.unwrap_or_else(default_textures_out);
+                let out_dir = out.unwrap_or_else(|| default_textures_out(&base_out));
                 let report = convert_texture_dir(&input_path, &out_dir, !dry_run, limit)?;
                 println!(
                     "Directory: {} | Total: {} | OK: {} ({:.2}%) | Failed: {}",
@@ -585,22 +613,29 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             out,
             dry_run,
             check_refs,
+            warn_checksum,
         } => {
             let resolved = resolve_client(
                 cli.client_dir.as_deref(),
                 cli.client.as_deref(),
                 cli.config.as_deref(),
             )?;
-            let prof_override = cli.profile.as_deref().or(resolved.profile_hint.as_deref());
+            let base_out = base_output_dir(Some(&resolved));
+            let prof_override = effective_profile_override(cli.profile.as_deref(), &resolved);
             let profile = resolve_profile(
                 &resolved.path,
                 prof_override,
                 resolved.extra_profiles_dir.as_deref(),
             )?;
+            let policy = if warn_checksum {
+                ChecksumPolicy::Warn
+            } else {
+                ChecksumPolicy::Required
+            };
 
             let target_path = PathBuf::from(&target);
             if target.eq_ignore_ascii_case("all") {
-                let out_dir = out.unwrap_or_else(default_tables_out);
+                let out_dir = out.unwrap_or_else(|| default_tables_out(&base_out));
                 println!(
                     "Client: {} | Profile: {} [{}]",
                     resolved.path.display(),
@@ -614,18 +649,20 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                         path: full.clone(),
                         source,
                     })?;
-                    let (meta, json_bytes) = export_table_json(kind, &raw, &profile, &full)?;
+                    let (meta, json_bytes) =
+                        export_table_json_with_policy(kind, &raw, &profile, &full, policy)?;
                     if !dry_run {
                         let dst = out_dir.join(format!("{}.json", kind.canonical_name()));
                         write_raw(&dst, &json_bytes)?;
                     }
                     println!(
-                        "  {:<18} slots={:>6}  active={:>6}  rec={:>5}B  csum={:<10}  rt={}",
+                        "  {:<18} slots={:>6}  active={:>6}  rec={:>5}B  csum={:<10}{}  rt={}",
                         meta.table,
                         meta.total_slots,
                         meta.active_records,
                         meta.record_size,
                         meta.checksum_hex.as_deref().unwrap_or("none"),
+                        if meta.checksum_ok { "" } else { " (WARN)" },
                         if meta.roundtrip_ok { "OK" } else { "FAIL" }
                     );
                 }
@@ -656,7 +693,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     path: full_path.clone(),
                     source,
                 })?;
-                let (meta, json_bytes) = export_table_json(kind, &raw, &profile, &full_path)?;
+                let (meta, json_bytes) =
+                    export_table_json_with_policy(kind, &raw, &profile, &full_path, policy)?;
                 let dst = match out {
                     Some(p)
                         if p.extension()
@@ -665,7 +703,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                         p
                     }
                     Some(dir) => dir.join(format!("{}.json", kind.canonical_name())),
-                    None => default_tables_out().join(format!("{}.json", kind.canonical_name())),
+                    None => default_tables_out(&base_out)
+                        .join(format!("{}.json", kind.canonical_name())),
                 };
                 if !dry_run {
                     write_raw(&dst, &json_bytes)?;
@@ -689,7 +728,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
 
             if check_refs {
                 println!("\nCross-reference checks:");
-                for c in validate_cross_references(&resolved.path, &profile)? {
+                for c in validate_cross_references_with_policy(&resolved.path, &profile, policy)? {
                     println!(
                         "  {:<62} resolved={:>5}/{:<5}  unresolved={}",
                         c.check, c.resolved, c.total_refs, c.unresolved
@@ -717,7 +756,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let (client_root, profile) = if let Some(ref rc) = resolved_client {
                 let prof = resolve_profile(
                     &rc.path,
-                    cli.profile.as_deref(),
+                    effective_profile_override(cli.profile.as_deref(), rc),
                     rc.extra_profiles_dir.as_deref(),
                 )?;
                 (Some(rc.path.clone()), prof)
@@ -767,7 +806,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .map(TextureResolver::from_client_dir)
                 .unwrap_or_else(TextureResolver::empty);
 
-            let out_dir = out.unwrap_or_else(|| default_meshes_out(None));
+            let base_out = base_output_dir(resolved_client.as_ref());
+            let out_dir = out.unwrap_or_else(|| default_meshes_out(&base_out));
             let report = convert_ms3_batch(
                 &files,
                 client_root.as_deref(),
@@ -847,7 +887,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let (client_root, profile) = if let Some(ref rc) = resolved_client {
                 let prof = resolve_profile(
                     &rc.path,
-                    cli.profile.as_deref(),
+                    effective_profile_override(cli.profile.as_deref(), rc),
                     rc.extra_profiles_dir.as_deref(),
                 )?;
                 (Some(rc.path.clone()), prof)
@@ -927,7 +967,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .unwrap_or_else(|| "skeleton".into());
             let snake_stem = to_snake_case(&stem);
             let out_path = out.unwrap_or_else(|| {
-                PathBuf::from("out")
+                base_output_dir(resolved_client.as_ref())
                     .join("characters")
                     .join(format!("{snake_stem}_skeleton.glb"))
             });
@@ -970,7 +1010,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
@@ -1003,7 +1043,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
                 Some(dir) => dir.join(format!("{snake_name}.glb")),
-                None => PathBuf::from("out")
+                None => base_output_dir(Some(&resolved))
                     .join("characters")
                     .join(format!("{snake_name}.glb")),
             };
@@ -1072,7 +1112,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let rep = audit_client_bon_and_msh(&resolved.path, &profile);
@@ -1124,7 +1164,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
@@ -1175,7 +1215,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
@@ -1205,7 +1245,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
                 Some(dir) => dir.join(format!("{snake_name}.glb")),
-                None => PathBuf::from("out")
+                None => base_output_dir(Some(&resolved))
                     .join("animations")
                     .join(format!("{snake_name}.glb")),
             };
@@ -1245,7 +1285,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let rep = audit_client_an2(&resolved.path, &profile);
@@ -1308,7 +1348,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
@@ -1396,7 +1436,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
 
@@ -1454,7 +1494,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 }
                 Some(dir) => (dir.join(format!("{sec_name}.glb")), dir),
                 None => {
-                    let dir = PathBuf::from("out").join("maps");
+                    let dir = base_output_dir(Some(&resolved)).join("maps");
                     (dir.join(format!("{sec_name}.glb")), dir)
                 }
             };
@@ -1524,7 +1564,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let rep = audit_client_maps(&resolved.path, &profile);
@@ -1620,7 +1660,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let audit = audit_client_effects(&resolved.path);
@@ -1655,6 +1695,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             if let Some(rp) = report_json {
                 write_json(&rp, &audit)?;
             }
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("effects"));
             if !audit_only {
                 let exported = export_effect_samples(&resolved.path, &profile, &out, limit)?;
                 println!(
@@ -1673,9 +1714,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("ui"));
             let rep = export_ui_assets(&resolved.path, &profile, &out, max_icons)?;
             println!(
                 "UI export (profile {}): {} atlases, icons resolved {}/{} (total items={}, crops={}), strdef={}, UITextureList={}, .dat={}, layouts={:?}",
@@ -1699,6 +1741,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 cli.client.as_deref(),
                 cli.config.as_deref(),
             )?;
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("audio"));
             let rep = extract_audio_and_inventory(&resolved.path, &out, !dry_run)?;
             println!(
                 "Audio/Shader inventory: Sound MP3={}, WAV={}, other_skipped={} | BGM MP3={} | Shader .bin={}",
@@ -1726,7 +1769,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             )?;
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let workers = jobs.unwrap_or_else(|| {
@@ -1734,6 +1777,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     .map(|n| n.get())
                     .unwrap_or(4)
             });
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("pack"));
             let report = convert_client_to_pack(
                 &resolved.path,
                 &profile,
@@ -1756,6 +1800,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             out,
             jobs,
             resume,
+            warn_checksum,
             report_json,
         } => {
             let resolved = resolve_client(
@@ -1763,9 +1808,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 cli.client.as_deref(),
                 cli.config.as_deref(),
             )?;
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("batch"));
             let profile = resolve_profile(
                 &resolved.path,
-                cli.profile.as_deref(),
+                effective_profile_override(cli.profile.as_deref(), &resolved),
                 resolved.extra_profiles_dir.as_deref(),
             )?;
             let workers = jobs.unwrap_or_else(|| {
@@ -1773,20 +1819,18 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     .map(|n| n.get())
                     .unwrap_or(4)
             });
+            let policy = if warn_checksum {
+                ChecksumPolicy::Warn
+            } else {
+                ChecksumPolicy::Required
+            };
             let mut reports = Vec::new();
             for kstr in &kind {
                 let bk = BatchKind::parse(kstr).ok_or_else(|| {
                     ConvertError::InvalidArgument(format!("unknown batch kind '{kstr}'"))
                 })?;
-                let rep = run_batch_kind(
-                    bk,
-                    &resolved.path,
-                    &profile,
-                    &out,
-                    workers,
-                    resume,
-                    ChecksumPolicy::Required,
-                )?;
+                let rep =
+                    run_batch_kind(bk, &resolved.path, &profile, &out, workers, resume, policy)?;
                 println!(
                     "Batch [{}] ({} threads): total={} converted={} skipped={} failed={} size={:.2} MiB time={:.2}s",
                     rep.kind,

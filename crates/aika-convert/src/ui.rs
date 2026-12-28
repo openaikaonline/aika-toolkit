@@ -92,7 +92,25 @@ pub fn export_ui_assets(
 
     let il_path = client_dir.join(TableKind::ItemList.resolve_path(client_dir, profile));
     if let Ok(raw) = fs::read(&il_path) {
-        if let Ok(tbl) = parse_item_list(&raw, profile) {
+        let parsed_tbl = parse_item_list(&raw, profile).or_else(|err| {
+            if matches!(
+                err,
+                aika_formats::table::TableError::ChecksumMismatch { .. }
+            ) {
+                eprintln!(
+                    "warning: {} checksum mismatch; falling back to lenient decode",
+                    il_path.display()
+                );
+                aika_formats::table::parse_item_list_with_policy(
+                    &raw,
+                    profile,
+                    aika_formats::table::ChecksumPolicy::Warn,
+                )
+            } else {
+                Err(err)
+            }
+        });
+        if let Ok(tbl) = parsed_tbl {
             items_total = tbl.records.len();
             let icons_dir = out_dir.join("icons");
             fs::create_dir_all(&icons_dir).map_err(|source| ConvertError::Io {

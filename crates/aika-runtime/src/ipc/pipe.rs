@@ -157,7 +157,7 @@ fn create_pipe_instance(name_wide: &[u16], max_instances: u32) -> HANDLE {
             security.lpSecurityDescriptor = descriptor;
             attributes = &mut security;
         }
-        CreateNamedPipeW(
+        let handle = CreateNamedPipeW(
             name_wide.as_ptr(),
             PIPE_ACCESS_DUPLEX,
             PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
@@ -166,7 +166,11 @@ fn create_pipe_instance(name_wide: &[u16], max_instances: u32) -> HANDLE {
             65536,
             0,
             attributes,
-        )
+        );
+        if !descriptor.is_null() {
+            windows_sys::Win32::Foundation::LocalFree(descriptor);
+        }
+        handle
     }
 }
 

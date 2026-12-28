@@ -1,13 +1,13 @@
 # Client Version Matrix & Profiles
 
 Cross-generation comparison of Aika Online client file layouts (2010 through modern releases).
-All profile matching in `aika-profile` is **data-driven** via TOML files in `profiles/` and relies purely on binary signaturesâ€”never on directory names.
+All profile matching in `aika-profile` is **data-driven** via TOML files in `profiles/` and relies purely on binary signatures—never on directory names.
 
 ---
 
 ## 1. Stable Formats vs. Version-Dependent Formats
 
-### 1.1 Formats Stable Across All Generations (2010â€“2026) `[CONFIRMED]`
+### 1.1 Formats Stable Across All Generations (2010–2026) `[CONFIRMED]`
 
 | Asset Type | Extension | Magic / Structure | Notes |
 | :--- | :---: | :--- | :--- |
@@ -27,9 +27,9 @@ All profile matching in `aika-profile` is **data-driven** via TOML files in `pro
 | Profile ID (`profiles/*.toml`) | Era / Generation | 12B Regional Table Header | `ItemList<N>.bin` (Slots x Record B) | `SkillData<N>.bin` (Slots x Record B) | `SL.bin` (Slots x Record B) | `BoneAniList.bin` / `AniTable.bin` |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- |
 | **`noheader_item448_skel160`** | Early 2010 | None | `12,288 x 448 B` or `452 B` + 4B | `8,192 x 672 B` or `676 B` + 4B | `154 x 72 B` (`11,088 B`) | `160` skeletons / `900` slots/skel |
-| **`noheader_item464_skel160`** | 2011â€“2014 | None | `15,360` or `20,480 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
+| **`noheader_item464_skel160`** | 2011–2014 | None | `15,360` or `20,480 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
 | **`header12_skel160_sl72`** | Mid-era (~2018) | Present (`12 B`) | `26,000 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
-| **`header12_suffix11_sl72`** | Modern (compact SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 72 B` (`16,128 B`) | `260` skeletons / `1,440`â€“`1,540` slots/skel |
+| **`header12_suffix11_sl72`** | Modern (compact SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 72 B` (`16,128 B`) | `260` skeletons / `1,440`–`1,540` slots/skel |
 | **`header12_suffix6_sl304`** | Modern (extended SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 304 B` (`68,096 B`) | `260` skeletons / `1,740` slots/skel |
 
 ---

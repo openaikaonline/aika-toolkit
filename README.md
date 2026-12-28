@@ -1,4 +1,4 @@
-﻿# aika-toolkit
+# aika-toolkit
 
 > **Unofficial project.** Not affiliated with, endorsed by, or sponsored by the game's publisher or developers. Game names are trademarks of their owners.
 
@@ -14,9 +14,11 @@ The workspace also contains an experimental in-process runtime for the 32-bit AI
 | :--- | :--- | :--- |
 | `aika-runtime` | `i686-pc-windows-msvc` | Event bus, observer registry, sandboxed Lua 5.4 host, module system, named-pipe IPC and instrumentation sources |
 | `aika-runtime-proxy` | `i686-pc-windows-msvc` | Conventional `dinput8.dll` proxy that boots the runtime lazily, outside the loader lock |
-| `aika-runtime-host` | any | External developer console CLI (status, scripts, modules, events, observers, diagnostics, Lua console) |
+| `aika-runtime-d3d9-proxy` | `i686-pc-windows-msvc` | Optional `d3d9p.dll` proxy that hands the game's `IDirect3DDevice9` to `PresentInstrumentor` |
+| `aika-runtime-host` | any | External developer console CLI (status, scripts, modules, events, observers, diagnostics, health, session, Lua console) |
+| `aika-runtime-mcp` | any | Model Context Protocol (MCP) stdio adapter forwarding tool calls to the runtime IPC |
 
-The runtime never patches the game executable: dropping `dinput8.dll` + `aika_runtime.dll` next to a *copy* of the client enables it, and deleting the proxy reverts everything. It is observation/extensibility tooling only - no anti-cheat bypass, no packet manipulation.
+The default `dinput8.dll` proxy never patches the game executable: dropping `dinput8.dll` + `aika_runtime.dll` next to a *copy* of the client enables it, and deleting the proxy reverts everything. An optional `d3d9p.dll` frame-capture proxy (`tools/deploy/patch_d3d9_import.py`) redirects the `d3d9.dll` import string in a development copy with automatic backup and `--restore`. It is observation/extensibility tooling only - no anti-cheat bypass, no packet manipulation.
 
 ```powershell
 # build for the 32-bit client
@@ -29,7 +31,7 @@ cargo run -p aika-runtime-host -- --pid <pid> status
 
 | Area | Input Formats | Output Formats | Coverage |
 | :--- | :--- | :--- | :--- |
-| **Textures** | `.jit` (`JT31`/`JT41` BC1, `JT33` BC2, `JT35` BC3, `JT30` BC7, `JT20` TGA) | `PNG` | `100%` of valid `.jit` files (`1` upstream corrupt `JT3\0` rejected cleanly) |
+| **Textures** | `.jit` (`JT31`/`JT41` BC1, `JT33` BC2, `JT35`/`JT45` BC3, `JT30` BC7, `JT20` TGA) | `PNG` | `100%` of valid `.jit` files (`1` upstream corrupt `JT3\0` rejected cleanly) |
 | **Data Tables** | Encrypted & raw `.bin` (12 tables, CP1252 / CP949 per profile) | `JSON` | `100%` checksum & round-trip verified |
 | **Static Meshes** | `.MS3` (all 6 observed vertex layouts, multi-chunk, lightmap UVs) | `glTF 2.0` (`.glb`) | `100%` parsed & validated in Blender |
 | **Characters & Armor** | `.bon` skeletons + `.msh` skinned meshes + `ItemList` linking | `glTF 2.0` (`.glb`) | `100%` of shipped `.bon`/`.msh`, bind-pose verified |
@@ -105,9 +107,9 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace \
 
 Start at the [Documentation Index](docs/index.md):
 
-- [Getting Started](docs/getting-started.md) â€” build, configuration, first conversions, Blender workflow
-- [Architecture](docs/architecture.md) â€” crates, pipeline diagram, version profiles
-- [Format Specifications](docs/formats/README.md) â€” `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
+- [Getting Started](docs/getting-started.md) — build, configuration, first conversions, Blender workflow
+- [Architecture](docs/architecture.md) — crates, pipeline diagram, version profiles
+- [Format Specifications](docs/formats/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
 - [Coverage & Verification Status](docs/status.md) & [Client Verification Matrix](docs/verification.md)
 - [Known Limitations](docs/limitations.md) & [Conventions](docs/conventions.md)
 

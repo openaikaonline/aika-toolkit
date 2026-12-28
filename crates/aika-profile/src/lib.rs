@@ -537,6 +537,7 @@ mod tests {
         let r1 = resolve_client(None, Some("alt"), Some(&cfg_path)).expect("alt client");
         assert_eq!(r1.path, PathBuf::from("/tmp/two"));
         assert_eq!(r1.profile_hint.as_deref(), Some("header12_suffix11_sl72"));
+        assert_eq!(r1.output_dir, Some(PathBuf::from("out")));
 
         let r2 = resolve_client(Some(Path::new("/explicit")), Some("alt"), Some(&cfg_path))
             .expect("explicit wins");

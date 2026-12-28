@@ -440,8 +440,12 @@ pub fn assemble_skinned_character(
         if let Some(ref tpath) = part.texture_path {
             let is_cutout = is_face_or_hair_part(&part.name) || {
                 let u = part.name.to_ascii_uppercase();
-                u.starts_with("GR") || u.starts_with("FL") || u.starts_with("TR")
-                    || u.starts_with("GT") || u.starts_with("EF") || u.starts_with("BX")
+                u.starts_with("GR")
+                    || u.starts_with("FL")
+                    || u.starts_with("TR")
+                    || u.starts_with("GT")
+                    || u.starts_with("EF")
+                    || u.starts_with("BX")
             };
             if let Some(&existing_tex) = tex_cache.get(tpath) {
                 let alpha_mode = if is_cutout {
@@ -944,12 +948,28 @@ pub fn load_character_from_target(
 
     // 2. Numeric ItemList ID (e.g. `1690` armor piece or `10` face)
     if let Ok(item_id) = target.parse::<usize>() {
-        let item_path = client_dir.join(format!(
-            "ItemList{}.bin",
-            profile.table_container.filename_suffix
-        ));
+        let item_path =
+            client_dir.join(crate::tables::TableKind::ItemList.resolve_path(client_dir, profile));
         if let Ok(raw) = fs::read(&item_path) {
-            if let Ok(table) = parse_item_list(&raw, profile) {
+            let parsed_table = parse_item_list(&raw, profile).or_else(|err| {
+                if matches!(
+                    err,
+                    aika_formats::table::TableError::ChecksumMismatch { .. }
+                ) {
+                    eprintln!(
+                        "warning: {} checksum mismatch; falling back to lenient decode",
+                        item_path.display()
+                    );
+                    aika_formats::table::parse_item_list_with_policy(
+                        &raw,
+                        profile,
+                        aika_formats::table::ChecksumPolicy::Warn,
+                    )
+                } else {
+                    Err(err)
+                }
+            });
+            if let Ok(table) = parsed_table {
                 if let Some(it) = table.records.iter().find(|r| r.id == item_id) {
                     if let Some((skel, msh_stem)) = resolve_item_msh_stem(it, client_dir) {
                         let mp = client_dir.join("Mesh").join(format!("{msh_stem}.msh"));
@@ -968,13 +988,15 @@ pub fn load_character_from_target(
                             .and_then(|bp| fs::read(bp).ok())
                             .and_then(|b| parse_bon(&b).ok());
                         let tex = if it.texture_id > 0 && msh_stem.len() >= 10 {
-                            let tex_stem = format!("{}{:02}", &msh_stem[..msh_stem.len() - 2], it.texture_id);
+                            let tex_stem =
+                                format!("{}{:02}", &msh_stem[..msh_stem.len() - 2], it.texture_id);
                             tex_resolver
                                 .resolve_slot(&tex_stem)
                                 .map(|p| p.to_path_buf())
                                 .or_else(|| {
                                     if it.item_type == 1 && &msh_stem[4..8] == "0211" {
-                                        let alt = format!("{}0201{:02}", &msh_stem[..4], it.texture_id);
+                                        let alt =
+                                            format!("{}0201{:02}", &msh_stem[..4], it.texture_id);
                                         tex_resolver.resolve_slot(&alt).map(|p| p.to_path_buf())
                                     } else {
                                         None
@@ -995,7 +1017,8 @@ pub fn load_character_from_target(
                             let var_suffix = &msh_stem[6..8];
                             for sub_slot in ["05", "06"] {
                                 let sub_stem = format!("{skel_prefix}{sub_slot}{var_suffix}01");
-                                let sub_path = client_dir.join("Mesh").join(format!("{sub_stem}.msh"));
+                                let sub_path =
+                                    client_dir.join("Mesh").join(format!("{sub_stem}.msh"));
                                 if let Ok(sub_raw) = fs::read(&sub_path) {
                                     if let Ok(sub_msh) = parse_msh_with_profile(&sub_raw, profile) {
                                         parts.push(SkinnedPartInput {
@@ -1007,11 +1030,7 @@ pub fn load_character_from_target(
                                 }
                             }
                         }
-                        return Ok((
-                            format!("item_{item_id}_{msh_stem}"),
-                            bon,
-                            parts,
-                        ));
+                        return Ok((format!("item_{item_id}_{msh_stem}"), bon, parts));
                     }
                 }
             }

@@ -543,3 +543,48 @@ fn main() -> std::process::ExitCode {
     }
     std::process::ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_version_prints_package_version() {
+        let err = Cli::try_parse_from(["aika-runtime-mcp", "--version"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            err.to_string().trim(),
+            format!("aika-runtime-mcp {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+
+    #[test]
+    fn tools_have_unique_names_and_valid_schemas() {
+        let list = tools();
+        let mut seen = std::collections::HashSet::new();
+        for t in &list {
+            assert!(seen.insert(t.name), "duplicate tool name: {}", t.name);
+            let schema = (t.schema)();
+            assert_eq!(schema["type"], "object");
+        }
+    }
+
+    #[test]
+    fn tail_and_search_params_validate_bounds() {
+        assert!(tail_params(&json!({})).is_ok());
+        assert!(tail_params(&json!({ "duration_ms": 0 })).is_err());
+        assert!(tail_params(&json!({ "max_events": 1001 })).is_err());
+        assert!(search_params(&json!({})).is_ok());
+        assert!(search_params(&json!({ "limit": 0 })).is_err());
+        assert!(search_params(&json!({ "limit": 1001 })).is_err());
+    }
+
+    #[test]
+    fn handle_tools_call_rejects_missing_or_unknown_tool() {
+        let mut link = RuntimeLink::new(None, Duration::from_millis(100));
+        let res1 = handle_tools_call(&mut link, &json!({}));
+        assert_eq!(res1["isError"], true);
+        let res2 = handle_tools_call(&mut link, &json!({ "name": "no_such_tool" }));
+        assert_eq!(res2["isError"], true);
+    }
+}

@@ -40,6 +40,15 @@ Response: `{ "id": u64, "result"?: any, "error"?: { "code", "message", "data" } 
 | `observers.list` | - | `[{ handle, event, module, priority, once, active, invocations, avg_nanos, errors, overruns }]` |
 | `diagnostics.snapshot` | - | `{ lua_memory, recent_errors, log }` |
 | `lua.eval` | `{ module?, code }` | `{ output }` |
+| `render.stats` | - | `{ presents, failures, device_lost, total_nanos, avg_nanos, last_hresult, hooked, device_available, device_generation }` |
+| `events.stats` | - | `{ by_id, metrics }` |
+| `input.stats` | - | `{ total, keyboard, mouse, window_messages, focus, ui_messages, by_id }` |
+| `network.stats` | - | `{ total, net, http, protocol_issues, by_id }` |
+| `runtime.health` | - | `{ status, lua_memory, bus, backpressure, recent_errors, session_recording }` |
+| `session.start` | - | `{ path, started_unix_ms, base }` |
+| `session.stop` | - | `{ path, parts, events, bytes, started_unix_ms, stopped_unix_ms }` |
+| `session.export` | `{ base?, dest? }` | `{ source_parts, dest, events, duplicates, invalid_lines, meta_records }` |
+| `events.search` | `{ pattern?, limit? }` | `{ file, matches, count }` |
 | `runtime.shutdown` | - | `{}` |
 
 ### Error codes

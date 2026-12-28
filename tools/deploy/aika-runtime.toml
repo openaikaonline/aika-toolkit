@@ -1,4 +1,4 @@
-﻿# AIKA Runtime deployment configuration (copy next to AIKA.exe).
+# AIKA Runtime deployment configuration (copy next to AIKA.exe).
 [runtime]
 fail_policy = "degrade"
 data_dir = "aika-runtime-data"

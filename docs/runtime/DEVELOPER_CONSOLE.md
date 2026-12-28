@@ -24,11 +24,15 @@ connection timeout is configurable with `--timeout-ms` (default 3000).
 | Runtime Manager | `status` - version, state, uptime, pid, observers, modules, IPC connections |
 | Script Manager | `scripts list`, `scripts reload <module>` |
 | Module Manager | `modules list`, `modules enable <id>`, `modules disable <id>` |
-| Event Explorer | `events catalog` (ids + metrics), `events tail --pattern <p> --duration-ms <n> --max-events <n>` |
+| Event Explorer | `events catalog`, `events stats`, `events tail --pattern <p> --duration-ms <n> --max-events <n>`, `monitor` |
 | Observer Inspector | `observers` - handle, event, module, priority, invocations, avg time, errors, overruns |
+| Subsystem Stats | `render`, `input`, `network`, `health` |
+| Session Recorder | `session start`, `session stop`, `session export [--base <name>] [--dest <file>]` |
 | Developer Console | `eval "<lua>"` or the interactive `console` (REPL, evaluates in the `console` module, `:quit` to exit) |
 | Diagnostics | `diagnostics` - Lua memory, recent errors, recent log lines |
 | Lifecycle | `shutdown` - graceful runtime shutdown (does not close the game) |
+
+An MCP (Model Context Protocol) stdio adapter is also available via `aika-runtime-mcp`.
 
 ## Example session
 

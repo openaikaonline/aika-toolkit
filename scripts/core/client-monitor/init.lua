@@ -10,7 +10,7 @@ function module.on_enable()
     end)
 
     Events.on("client.ready", function()
-        Logger.info("AIKA pronto (client.ready)")
+        Logger.info("AIKA ready (client.ready)")
     end)
 
     Events.on("client.tick", function(event)

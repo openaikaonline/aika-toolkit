@@ -100,7 +100,7 @@ Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_
 | `0x10` | `[f32; 6]` | `bbox` | `[CONFIRMED]` | Per-subset AABB stored in order `[max_x, min_x, max_y, min_y, max_z, min_z]`. |
 
 ### Empty Effect Placeholders `[CONFIRMED]`
-Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`Â±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
+Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
 
 ---
 

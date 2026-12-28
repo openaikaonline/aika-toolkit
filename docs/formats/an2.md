@@ -97,8 +97,8 @@ Some multi-part characters have individual `.msh` pieces exported from 3ds Max i
 ## 6. Root Translation & `--lock-root` `[CONFIRMED]`
 
 In 3ds Max Biped exports, `bone 1` (`Bip01`, direct child of `bone 0`) carries root translation:
-- Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y âˆˆ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y â‰ˆ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
-- Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20â€“0.62 m` in Z).
+- Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y ∈ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y ≈ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
+- Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20–0.62 m` in Z).
 
 Passing `--lock-root` to `aika-convert animation` or `aika-convert character --animations` locks root-bone (`bone 0` / `bone 1`) `X/Y/Z` translation to frame 0 across all frames so clips play in-place without drifting while preserving frame-0 standing height.
 

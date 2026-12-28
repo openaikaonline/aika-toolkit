@@ -337,7 +337,8 @@ fn load_tile_rgba<'a>(
                                         let u0 = 0.1 + 0.8 * (px as f32 / tile_px as f32);
                                         let u1 = 0.1 + 0.8 * ((px + 1) as f32 / tile_px as f32);
                                         let x0 = ((u0 * w as f32).floor() as usize).min(w - 1);
-                                        let x1 = ((u1 * w as f32).ceil() as usize).max(x0 + 1).min(w);
+                                        let x1 =
+                                            ((u1 * w as f32).ceil() as usize).max(x0 + 1).min(w);
                                         let mut sum = [0u32; 4];
                                         let mut cnt = 0u32;
                                         for sy in y0..y1 {
@@ -420,12 +421,15 @@ fn ttile_uv_rect(idx: u8) -> [f32; 4] {
     ]
 }
 
+type TTileRgba = (usize, usize, Vec<u8>);
+type TTileCache = HashMap<u8, Option<TTileRgba>>;
+
 fn load_ttile_rgba<'a>(
     env_dir: &Path,
     ttile_id: u8,
     tile_px: usize,
-    cache: &'a mut HashMap<u8, Option<(usize, usize, Vec<u8>)>>,
-) -> Option<&'a (usize, usize, Vec<u8>)> {
+    cache: &'a mut TTileCache,
+) -> Option<&'a TTileRgba> {
     if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(ttile_id) {
         let dir_order: [&str; 3] = if tile_px > 8 {
             ["LTile", "MTile", "STile"]
@@ -439,7 +443,11 @@ fn load_ttile_rgba<'a>(
             if p.is_file() {
                 if let Ok(raw) = fs::read(&p) {
                     if let Ok(dec) = decode_jit(&raw) {
-                        loaded = Some((dec.header.width as usize, dec.header.height as usize, dec.rgba));
+                        loaded = Some((
+                            dec.header.width as usize,
+                            dec.header.height as usize,
+                            dec.rgba,
+                        ));
                         break;
                     }
                 }
@@ -496,15 +504,33 @@ pub fn bake_akm_splat_texture(
     for ty in 0..AKM_TILE_DIM {
         for tx in 0..AKM_TILE_DIM {
             let cell = &akm.tiles[ty * AKM_TILE_DIM + tx];
-            let mut t0 = cache.get(&(cell.layer0_tile_id, false)).and_then(|o| o.as_ref());
+            let mut t0 = cache
+                .get(&(cell.layer0_tile_id, false))
+                .and_then(|o| o.as_ref());
             if t0.is_none() {
                 'neighbor_search: for r in 1..=3isize {
-                    for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)] {
+                    for (dx, dy) in [
+                        (-r, 0),
+                        (r, 0),
+                        (0, -r),
+                        (0, r),
+                        (-r, -r),
+                        (r, -r),
+                        (-r, r),
+                        (r, r),
+                    ] {
                         let nx = tx as isize + dx;
                         let ny = ty as isize + dy;
-                        if nx >= 0 && ny >= 0 && (nx as usize) < AKM_TILE_DIM && (ny as usize) < AKM_TILE_DIM {
+                        if nx >= 0
+                            && ny >= 0
+                            && (nx as usize) < AKM_TILE_DIM
+                            && (ny as usize) < AKM_TILE_DIM
+                        {
                             let ncell = &akm.tiles[ny as usize * AKM_TILE_DIM + nx as usize];
-                            if let Some(nt) = cache.get(&(ncell.layer0_tile_id, false)).and_then(|o| o.as_ref()) {
+                            if let Some(nt) = cache
+                                .get(&(ncell.layer0_tile_id, false))
+                                .and_then(|o| o.as_ref())
+                            {
                                 t0 = Some(nt);
                                 break 'neighbor_search;
                             }
@@ -513,7 +539,9 @@ pub fn bake_akm_splat_texture(
                 }
             }
             let t1 = if cell.layer1_tile_id != 0 {
-                cache.get(&(cell.layer1_tile_id, true)).and_then(|o| o.as_ref())
+                cache
+                    .get(&(cell.layer1_tile_id, true))
+                    .and_then(|o| o.as_ref())
             } else {
                 None
             };
@@ -548,8 +576,10 @@ pub fn bake_akm_splat_texture(
                         [c0[0], c0[1], c0[2]]
                     };
                     if let Some((tw, th, t2_rgba)) = t2 {
-                        let u = t2_rect[0] + (t2_rect[2] - t2_rect[0]) * ((px as f32 + 0.5) / tile_px as f32);
-                        let v = t2_rect[1] + (t2_rect[3] - t2_rect[1]) * ((py as f32 + 0.5) / tile_px as f32);
+                        let u = t2_rect[0]
+                            + (t2_rect[2] - t2_rect[0]) * ((px as f32 + 0.5) / tile_px as f32);
+                        let v = t2_rect[1]
+                            + (t2_rect[3] - t2_rect[1]) * ((py as f32 + 0.5) / tile_px as f32);
                         let sx = ((u * *tw as f32).floor() as usize).min(tw.saturating_sub(1));
                         let sy = ((v * *th as f32).floor() as usize).min(th.saturating_sub(1));
                         let ti = (sy * *tw + sx) * 4;
@@ -557,9 +587,12 @@ pub fn bake_akm_splat_texture(
                         if alpha2 > 0.0 {
                             let inv2 = 1.0 - alpha2;
                             final_rgb = [
-                                (final_rgb[0] as f32 * inv2 + t2_rgba[ti] as f32 * alpha2).round() as u8,
-                                (final_rgb[1] as f32 * inv2 + t2_rgba[ti + 1] as f32 * alpha2).round() as u8,
-                                (final_rgb[2] as f32 * inv2 + t2_rgba[ti + 2] as f32 * alpha2).round() as u8,
+                                (final_rgb[0] as f32 * inv2 + t2_rgba[ti] as f32 * alpha2).round()
+                                    as u8,
+                                (final_rgb[1] as f32 * inv2 + t2_rgba[ti + 1] as f32 * alpha2)
+                                    .round() as u8,
+                                (final_rgb[2] as f32 * inv2 + t2_rgba[ti + 2] as f32 * alpha2)
+                                    .round() as u8,
                             ];
                         }
                     }
@@ -935,7 +968,10 @@ fn load_msh_tree_ir(
             })
             .collect()
     } else {
-        vec![(stem.to_string(), stem.starts_with("fl") || stem.starts_with("gr"))]
+        vec![(
+            stem.to_string(),
+            stem.starts_with("fl") || stem.starts_with("gr"),
+        )]
     };
 
     let mut textures = Vec::new();
@@ -946,8 +982,12 @@ fn load_msh_tree_ir(
         let Some(msh_path) = find_msh_part(&pstem, msh_index) else {
             continue;
         };
-        let Ok(raw) = fs::read(msh_path) else { continue };
-        let Ok(msh) = aika_formats::msh::parse_msh_with_profile(&raw, profile) else { continue };
+        let Ok(raw) = fs::read(msh_path) else {
+            continue;
+        };
+        let Ok(msh) = aika_formats::msh::parse_msh_with_profile(&raw, profile) else {
+            continue;
+        };
         if msh.vertices.is_empty() || msh.indices.is_empty() {
             continue;
         }
@@ -960,14 +1000,18 @@ fn load_msh_tree_ir(
             uvs.push(v.uv);
         }
         let mut indices = Vec::with_capacity(msh.indices.len());
-        for tri in msh.indices.chunks_exact(3) {
+        for tri in msh.indices.as_chunks::<3>().0 {
             indices.push(tri[0] as u32);
             indices.push(tri[2] as u32);
             indices.push(tri[1] as u32);
         }
 
         let tex_candidates = if pstem.len() == 10 {
-            vec![pstem.clone(), format!("{}0101", &pstem[..6]), stem.to_string()]
+            vec![
+                pstem.clone(),
+                format!("{}0101", &pstem[..6]),
+                stem.to_string(),
+            ]
         } else {
             vec![pstem.clone(), stem.to_string()]
         };
@@ -994,9 +1038,17 @@ fn load_msh_tree_ir(
             name: pstem.clone(),
             base_color_texture: tex_idx,
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
-            alpha_mode: if is_foliage { AlphaModeIr::Mask { cutoff: 0.5 } } else { AlphaModeIr::Opaque },
+            alpha_mode: if is_foliage {
+                AlphaModeIr::Mask { cutoff: 0.5 }
+            } else {
+                AlphaModeIr::Opaque
+            },
             double_sided: is_foliage,
-            unresolved_texture: if tex_idx.is_none() { Some(pstem.clone()) } else { None },
+            unresolved_texture: if tex_idx.is_none() {
+                Some(pstem.clone())
+            } else {
+                None
+            },
         });
         primitives.push(aika_ir::MeshPrimitiveIr {
             positions,
@@ -1349,7 +1401,6 @@ pub fn assemble_sector_scene(
                                 None
                             };
                             if let Some(ir) = ir_opt {
-
                                 // Merge textures (deduplicated by name) & materials into scene arrays.
                                 let mut local_tex_map: Vec<usize> =
                                     Vec::with_capacity(ir.textures.len());
@@ -1985,7 +2036,10 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                     || mname.to_ascii_uppercase().contains("WATER")
                     || find_msh_part(&key, &msh_files).is_some()
                     || (key.starts_with("gr")
-                        && client_dir.join("Texture").join(format!("{key}.jit")).is_file())
+                        && client_dir
+                            .join("Texture")
+                            .join(format!("{key}.jit"))
+                            .is_file())
             });
             if resolved {
                 rep.resolved_placed_objects += 1;
@@ -2084,7 +2138,12 @@ mod tests {
     #[test]
     fn sample_tile_rotated_matches_aika_dat_00712390() {
         // 2x2 tile with distinct corners: TL=1, TR=2, BL=3, BR=4
-        let tile = [[1, 0, 0, 255], [2, 0, 0, 255], [3, 0, 0, 255], [4, 0, 0, 255]];
+        let tile = [
+            [1, 0, 0, 255],
+            [2, 0, 0, 255],
+            [3, 0, 0, 255],
+            [4, 0, 0, 255],
+        ];
         let expected: [(u8, [u8; 4]); 8] = [
             (0, [1, 3, 2, 4]), // identity
             (1, [2, 1, 4, 3]), // 90 deg CCW

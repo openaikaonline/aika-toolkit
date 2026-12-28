@@ -5,14 +5,20 @@
 //! depending on real-client behaviour are marked experimental until validated
 //! in the shipped binary.
 
+#[cfg(windows)]
 pub mod iat;
 pub mod lifecycle;
+#[cfg(windows)]
 pub mod message;
+#[cfg(windows)]
 pub mod network;
 pub mod present;
+#[cfg(windows)]
 mod protect;
 pub mod tick;
+#[cfg(windows)]
 pub mod window;
+#[cfg(windows)]
 pub mod wininet;
 
 use crate::error::ScriptError;

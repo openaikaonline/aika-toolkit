@@ -33,6 +33,7 @@ struct Inner {
     writer: BufWriter<File>,
     path: PathBuf,
     events: u64,
+    started_unix_ms: u64,
     bus: Arc<crate::event::EventBus>,
 }
 
@@ -182,6 +183,7 @@ pub fn start(
         writer,
         path: path.clone(),
         events: 0,
+        started_unix_ms: started,
         bus: Arc::clone(&bus),
     });
     drop(guard);
@@ -232,7 +234,7 @@ pub fn stop() -> Result<SessionSummary, ScriptError> {
         parts: inner.part + 1,
         events: inner.events,
         bytes: inner.written,
-        started_unix_ms: 0,
+        started_unix_ms: inner.started_unix_ms,
         stopped_unix_ms: stopped,
     })
 }
@@ -268,6 +270,18 @@ pub fn latest_base(dir: &Path) -> Option<String> {
     names.pop()
 }
 
+fn is_safe_session_base(base: &str) -> bool {
+    !base.is_empty()
+        && !base.contains("..")
+        && !base.contains('/')
+        && !base.contains('\\')
+        && !base.contains(':')
+        && !base.contains('\0')
+        && base
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 /// Export the recorded parts of `base` (or the active session) to a clean
 /// JSONL file, deduplicating events by `(seq, id)` and skipping truncated
 /// trailing lines.
@@ -285,6 +299,22 @@ pub fn export(dir: &Path, base: Option<&str>, dest: Option<&Path>) -> Result<Val
             inner.base.clone()
         }
     };
+    if !is_safe_session_base(&base) {
+        return Err(ScriptError::new(
+            ErrorKind::Config,
+            format!("invalid session base name: {base:?}"),
+        ));
+    }
+    if let Some(d) = dest {
+        if d.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(ScriptError::new(
+                ErrorKind::Config,
+                format!("destination path must not contain '..': {}", d.display()),
+            ));
+        }
+    }
     let dest = dest
         .map(Path::to_path_buf)
         .unwrap_or_else(|| dir.join(format!("{base}.export.jsonl")));
@@ -337,16 +367,20 @@ pub fn export(dir: &Path, base: Option<&str>, dest: Option<&Path>) -> Result<Val
                         continue;
                     }
                     events += 1;
-                    let _ = writeln!(out, "{value}");
+                    writeln!(out, "{value}").map_err(|e| {
+                        ScriptError::new(ErrorKind::Io, format!("write failed: {e}"))
+                    })?;
                 }
                 _ => meta.push(value),
             }
         }
     }
-    let _ = out.flush();
     for m in &meta {
-        let _ = writeln!(out, "{m}");
+        writeln!(out, "{m}")
+            .map_err(|e| ScriptError::new(ErrorKind::Io, format!("write failed: {e}")))?;
     }
+    out.flush()
+        .map_err(|e| ScriptError::new(ErrorKind::Io, format!("flush failed: {e}")))?;
     Ok(json!({
         "source_parts": parts.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>(),
         "dest": dest.to_string_lossy(),
@@ -392,7 +426,10 @@ mod tests {
 
         let summary = stop().unwrap();
         assert_eq!(summary.events, 3);
+        assert!(summary.started_unix_ms > 0);
         assert!(!is_recording());
+
+        assert!(export(&dir, Some("../escape"), None).is_err());
 
         // Simulate a killed process: duplicate line + truncated trailing line.
         let path = PathBuf::from(&summary.path);
@@ -411,6 +448,8 @@ mod tests {
         assert_eq!(value["events"], 3, "deduplicated events: {value}");
         assert_eq!(value["duplicates"], 1);
         assert!(value["invalid_lines"].as_u64().unwrap() >= 1);
+        let exported = std::fs::read_to_string(value["dest"].as_str().unwrap()).unwrap();
+        assert!(exported.contains("\"type\":\"session_start\""));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

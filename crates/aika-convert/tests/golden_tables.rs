@@ -187,3 +187,45 @@ fn verify_golden_table_hashes_against_configured_client() {
         profile.id
     );
 }
+
+#[cfg(feature = "real-assets")]
+#[test]
+fn verify_extra_bins_against_configured_client() {
+    use aika_convert::{DetectionOutcome, ProfileRegistry};
+    use aika_formats::table::parsers::{
+        parse_map_att, parse_pack_item_records, parse_rand_item_records,
+        parse_setitem_effect_records, parse_zone_connect,
+    };
+    use aika_profile::resolve_client;
+    use std::fs;
+
+    let resolved = match resolve_client(None, None, None) {
+        Ok(r) if r.path.is_dir() => r,
+        _ => {
+            eprintln!("skipping extra_bins test: set AIKA_CLIENT_DIR or create aika.toml");
+            return;
+        }
+    };
+    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
+        .expect("load profiles");
+    let profile = match reg.detect(&resolved.path).expect("detect profile").outcome {
+        DetectionOutcome::Matched(p) => *p,
+        _ => return,
+    };
+    if profile.id != "header12_suffix6_sl304" {
+        return;
+    }
+
+    let pack = parse_pack_item_records(&fs::read(resolved.path.join("UI/PackItem.bin")).unwrap());
+    assert_eq!(pack.len(), 4249);
+    let rand = parse_rand_item_records(&fs::read(resolved.path.join("UI/RandItem.bin")).unwrap());
+    assert_eq!(rand.len(), 2795);
+    let zc = parse_zone_connect(&fs::read(resolved.path.join("Env/ZoneConnect01.bin")).unwrap());
+    assert_eq!(zc.len(), 256);
+    let ma = parse_map_att(&fs::read(resolved.path.join("Env/MapAtt01.bin")).unwrap());
+    assert_eq!(ma.len(), 256);
+    let se = parse_setitem_effect_records(
+        &fs::read(resolved.path.join("Effect/SetitemEffect.bin")).unwrap(),
+    );
+    assert_eq!(se.len(), 102);
+}

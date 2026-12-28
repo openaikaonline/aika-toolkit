@@ -2,9 +2,8 @@
 //!
 //! The client imports Winsock 1 by ordinal only. The mapping below is not a
 //! guess: it was derived by scanning the executable for `call [IAT]` sites and
-//! correlating them with the decompiled functions
-//! (`C:\CBMgames\_decomp\out\AIKA_6c472127\AIKA.c`), cross-checked against
-//! the classic `wsock32.def` ordinal ordering:
+//! correlating them with static call-site analysis of the reference client
+//! executable, cross-checked against the classic `wsock32.def` ordinal ordering:
 //!
 //! - ordinal 16 is called from `FUN_00464bf0` (AIKA.c:81509 `recv(...)`),
 //! - ordinal 10 (`inet_addr`) is called in `FUN_00697ac0` right before the

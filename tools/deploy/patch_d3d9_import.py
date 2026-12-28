@@ -6,7 +6,10 @@ descriptor references the string "d3d9.dll". Renaming that string in place
 directory while every other import stays untouched. No table is resized.
 
 Usage:
-    python patch_d3d9_import.py [--client-dir DIR] [--restore]
+    python patch_d3d9_import.py --client-dir DIR [--exe AIKA.exe] [--restore]
+
+Requires:
+    pip install pefile
 
 The patch is idempotent and reversible:
     - first run creates AIKA.exe.bak-d3d9patch (never overwritten);
@@ -20,7 +23,11 @@ import shutil
 import sys
 from pathlib import Path
 
-import pefile
+try:
+    import pefile
+except ImportError:
+    print("missing dependency: install with `pip install pefile`", file=sys.stderr)
+    sys.exit(2)
 
 ORIGINAL = b"d3d9.dll\x00"
 PATCHED = b"d3d9p.dll\x00"
@@ -45,11 +52,20 @@ def import_dlls(path: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--client-dir", default=r"C:\CBMgames\Data\local-runtime\Client")
+    parser.add_argument(
+        "--client-dir",
+        required=True,
+        help="Path to the AIKA client directory containing the game executable.",
+    )
+    parser.add_argument(
+        "--exe",
+        default="AIKA.exe",
+        help="Executable file name inside --client-dir (default: AIKA.exe).",
+    )
     parser.add_argument("--restore", action="store_true")
     args = parser.parse_args()
 
-    exe = Path(args.client_dir) / "AIKA.exe"
+    exe = Path(args.client_dir) / args.exe
     backup = exe.with_name(exe.name + BACKUP_SUFFIX)
     if not exe.exists():
         print(f"missing {exe}", file=sys.stderr)

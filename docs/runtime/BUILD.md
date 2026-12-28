@@ -13,15 +13,26 @@ VC++ redistributable installed.
 ## Build
 
 ```powershell
-# runtime + proxy for the 32-bit client
-cargo build --target i686-pc-windows-msvc -p aika-runtime -p aika-runtime-proxy --profile runtime --lib
+# runtime + proxies for the 32-bit client
+cargo build --target i686-pc-windows-msvc -p aika-runtime -p aika-runtime-proxy -p aika-runtime-d3d9-proxy --profile runtime --lib
 
 # smoke harness (32-bit)
 cargo build --target i686-pc-windows-msvc -p aika-runtime-proxy --profile runtime --bins
+
+# external developer console & MCP adapter (host architecture)
+cargo build --release -p aika-runtime-host -p aika-runtime-mcp
 ```
 
 Artifacts land in `target\i686-pc-windows-msvc\runtime\`:
-`aika_runtime.dll`, `dinput8.dll`, `proxy_smoke.exe`.
+`aika_runtime.dll`, `dinput8.dll`, `d3d9p.dll`, `proxy_smoke.exe`.
+
+For reversible deployment into a client copy, use `tools\deploy\deploy-runtime.ps1`:
+
+```powershell
+powershell -File tools\deploy\deploy-runtime.ps1 -Action install -ClientDir "C:\path\to\Client"
+powershell -File tools\deploy\deploy-runtime.ps1 -Action verify  -ClientDir "C:\path\to\Client"
+powershell -File tools\deploy\deploy-runtime.ps1 -Action uninstall -ClientDir "C:\path\to\Client"
+```
 
 ## Proxy smoke test (no game required)
 

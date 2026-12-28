@@ -119,7 +119,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 if let Ok(obj_raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
                     if let Ok(tbl) = aika_formats::table::parse_mesh_list(&obj_raw, "MeshList") {
                         for e in tbl.records {
-                            mesh_list.entry(e.id as usize).or_insert(e.path);
+                            mesh_list.entry(e.id).or_insert(e.path);
                         }
                     }
                 }
@@ -423,14 +423,21 @@ pub fn export_mesh_effect(
     let kfs: Vec<ExportedEffectKeyframe> = rec
         .keyframes
         .iter()
-        .take((rec.keyframe_count as usize).max(1).min(rec.keyframes.len()))
+        .take(
+            (rec.keyframe_count as usize)
+                .max(1)
+                .min(rec.keyframes.len()),
+        )
         .map(|kf| ExportedEffectKeyframe {
             time: kf.time,
             color_rgba: argb_u32_to_rgba_f32(kf.color_argb),
             channels: kf.channels.to_vec(),
         })
         .collect();
-    let first_rgba = kfs.first().map(|k| k.color_rgba).unwrap_or([1.0, 1.0, 1.0, 1.0]);
+    let first_rgba = kfs
+        .first()
+        .map(|k| k.color_rgba)
+        .unwrap_or([1.0, 1.0, 1.0, 1.0]);
     let json = ExportedEffectJson {
         kind: "mesh_effect".into(),
         id: rec.id,
@@ -478,7 +485,8 @@ pub fn export_mesh_effect(
                             mat.alpha_mode = cls.mode;
                             mat.double_sided = true;
                             if first_rgba[0] + first_rgba[1] + first_rgba[2] > 0.05 {
-                                mat.base_color_factor = [first_rgba[0], first_rgba[1], first_rgba[2], 1.0];
+                                mat.base_color_factor =
+                                    [first_rgba[0], first_rgba[1], first_rgba[2], 1.0];
                             }
                         }
                     }
@@ -501,14 +509,21 @@ pub fn export_bill_effect(
     let kfs: Vec<ExportedEffectKeyframe> = rec
         .keyframes
         .iter()
-        .take((rec.keyframe_count as usize).max(1).min(rec.keyframes.len()))
+        .take(
+            (rec.keyframe_count as usize)
+                .max(1)
+                .min(rec.keyframes.len()),
+        )
         .map(|kf| ExportedEffectKeyframe {
             time: kf.time,
             color_rgba: argb_u32_to_rgba_f32(kf.color_argb),
             channels: kf.channels.to_vec(),
         })
         .collect();
-    let first_rgba = kfs.first().map(|k| k.color_rgba).unwrap_or([1.0, 1.0, 1.0, 1.0]);
+    let first_rgba = kfs
+        .first()
+        .map(|k| k.color_rgba)
+        .unwrap_or([1.0, 1.0, 1.0, 1.0]);
     let json = ExportedEffectJson {
         kind: "billboard_effect".into(),
         id: rec.id,
@@ -592,17 +607,18 @@ pub fn export_bill_effect(
 }
 
 fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
-    let mut map: HashMap<usize, String> = fs::read(client_dir.join("Effect").join("EffectMeshList.bin"))
-        .ok()
-        .and_then(|r| parse_effect_mesh_list(&r).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|e| (e.id, e.path))
-        .collect();
+    let mut map: HashMap<usize, String> =
+        fs::read(client_dir.join("Effect").join("EffectMeshList.bin"))
+            .ok()
+            .and_then(|r| parse_effect_mesh_list(&r).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| (e.id, e.path))
+            .collect();
     if let Ok(raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
         if let Ok(tbl) = aika_formats::table::parse_mesh_list(&raw, "MeshList") {
             for e in tbl.records {
-                map.entry(e.id as usize).or_insert(e.path);
+                map.entry(e.id).or_insert(e.path);
             }
         }
     }

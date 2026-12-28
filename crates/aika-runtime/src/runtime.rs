@@ -9,9 +9,13 @@ use crate::config::RuntimeConfig;
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
 use crate::instrumentation::{
-    lifecycle::LifecycleInstrumentor, message::MessageInstrumentor, network::NetworkInstrumentor,
-    present::PresentInstrumentor, tick::TickInstrumentor, window::WindowInstrumentor,
-    wininet::WinInetInstrumentor, InstrumentationContext, InstrumentationRegistry,
+    lifecycle::LifecycleInstrumentor, present::PresentInstrumentor, tick::TickInstrumentor,
+    InstrumentationContext, InstrumentationRegistry,
+};
+#[cfg(windows)]
+use crate::instrumentation::{
+    message::MessageInstrumentor, network::NetworkInstrumentor, window::WindowInstrumentor,
+    wininet::WinInetInstrumentor,
 };
 use crate::ipc::{
     command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
@@ -120,44 +124,59 @@ impl Runtime {
         if config.instrumentation.lifecycle {
             instrumentation.start(Box::new(LifecycleInstrumentor::new()), &instr_ctx)?;
         }
-        if config.instrumentation.network {
-            if let Err(err) =
-                instrumentation.start(Box::new(NetworkInstrumentor::new()), &instr_ctx)
-            {
-                logger.warn(
-                    "instrumentation",
-                    format!("network observation unavailable: {err}"),
-                );
+        #[cfg(windows)]
+        {
+            if config.instrumentation.network {
+                if let Err(err) =
+                    instrumentation.start(Box::new(NetworkInstrumentor::new()), &instr_ctx)
+                {
+                    logger.warn(
+                        "instrumentation",
+                        format!("network observation unavailable: {err}"),
+                    );
+                }
+            }
+            if config.instrumentation.wndproc {
+                if let Err(err) =
+                    instrumentation.start(Box::new(WindowInstrumentor::new()), &instr_ctx)
+                {
+                    logger.warn(
+                        "instrumentation",
+                        format!("window instrumentation unavailable: {err}"),
+                    );
+                }
+            }
+            if config.instrumentation.message {
+                if let Err(err) =
+                    instrumentation.start(Box::new(MessageInstrumentor::new()), &instr_ctx)
+                {
+                    logger.warn(
+                        "instrumentation",
+                        format!("ui message instrumentation unavailable: {err}"),
+                    );
+                }
+            }
+            if config.instrumentation.wininet {
+                if let Err(err) =
+                    instrumentation.start(Box::new(WinInetInstrumentor::new()), &instr_ctx)
+                {
+                    logger.warn(
+                        "instrumentation",
+                        format!("wininet instrumentation unavailable: {err}"),
+                    );
+                }
             }
         }
-        if config.instrumentation.wndproc {
-            if let Err(err) = instrumentation.start(Box::new(WindowInstrumentor::new()), &instr_ctx)
-            {
-                logger.warn(
-                    "instrumentation",
-                    format!("window instrumentation unavailable: {err}"),
-                );
-            }
-        }
-        if config.instrumentation.message {
-            if let Err(err) =
-                instrumentation.start(Box::new(MessageInstrumentor::new()), &instr_ctx)
-            {
-                logger.warn(
-                    "instrumentation",
-                    format!("ui message instrumentation unavailable: {err}"),
-                );
-            }
-        }
-        if config.instrumentation.wininet {
-            if let Err(err) =
-                instrumentation.start(Box::new(WinInetInstrumentor::new()), &instr_ctx)
-            {
-                logger.warn(
-                    "instrumentation",
-                    format!("wininet instrumentation unavailable: {err}"),
-                );
-            }
+        #[cfg(not(windows))]
+        if config.instrumentation.network
+            || config.instrumentation.wndproc
+            || config.instrumentation.message
+            || config.instrumentation.wininet
+        {
+            logger.warn(
+                "instrumentation",
+                "Windows-only instrumentation is unavailable on this platform",
+            );
         }
         if config.instrumentation.frame {
             if let Err(err) =
@@ -494,29 +513,15 @@ impl Runtime {
             Op::SessionExport { base, dest } => {
                 let dir = self.base_dir.join("aika-runtime-data").join("sessions");
                 let base = base
-                    .or_else(|| crate::session::active_base())
+                    .or_else(crate::session::active_base)
                     .or_else(|| crate::session::latest_base(&dir));
                 let dest = dest.map(std::path::PathBuf::from);
                 crate::session::export(&dir, base.as_deref(), dest.as_deref())
             }
             Op::EventsSearch { pattern, limit } => {
                 let dir = self.base_dir.join("aika-runtime-data").join("sessions");
-                let base = crate::session::active_base().or_else(|| {
-                    std::fs::read_dir(&dir).ok().and_then(|entries| {
-                        let mut names: Vec<String> = entries
-                            .flatten()
-                            .filter_map(|e| {
-                                e.file_name()
-                                    .to_string_lossy()
-                                    .strip_suffix(".jsonl")
-                                    .map(str::to_string)
-                            })
-                            .filter(|n| n.starts_with("session-"))
-                            .collect();
-                        names.sort();
-                        names.pop()
-                    })
-                });
+                let base =
+                    crate::session::active_base().or_else(|| crate::session::latest_base(&dir));
                 match base {
                     None => Err(ScriptError::new(
                         ErrorKind::Internal,
@@ -562,12 +567,8 @@ impl Runtime {
                 }
             }
             Op::Shutdown => {
-                self.handle.state.set(RuntimeState::ShuttingDown);
                 self.logger().info("runtime", "shutdown via IPC");
-                self.bus.publish(crate::event::Event::new(
-                    crate::event::EventId::new("runtime.shutdown"),
-                    crate::event::EventPayload::Empty,
-                ));
+                self.shutdown();
                 Ok(json!({}))
             }
         };
@@ -777,5 +778,22 @@ mod tests {
         );
         assert!(matches!(runtime.handle.state(), RuntimeState::ShuttingDown));
         assert!(!runtime.shutdown(), "second shutdown is a no-op");
+    }
+
+    #[test]
+    fn ipc_shutdown_stops_active_instrumentation() {
+        let mut config = RuntimeConfig::default();
+        config.instrumentation.lifecycle = true;
+        let runtime = Runtime::boot_with_options(temp_dir("ipc-shutdown"), config, false).unwrap();
+        assert!(runtime.instrumentation_ids().contains(&"lifecycle"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        runtime.command_queue().send(Command {
+            op: Op::Shutdown,
+            reply: Some(tx),
+        });
+        runtime.pump(Duration::from_millis(20));
+        assert!(rx.recv_timeout(Duration::from_secs(1)).unwrap().is_ok());
+        assert!(runtime.instrumentation_ids().is_empty());
+        assert!(matches!(runtime.handle.state(), RuntimeState::ShuttingDown));
     }
 }

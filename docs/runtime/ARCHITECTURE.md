@@ -34,6 +34,9 @@ AIKA.exe (x86)
 | --- | --- | --- |
 | `aika-runtime` | `i686-pc-windows-msvc` (cdylib + rlib) | Runtime core loaded into the game |
 | `aika-runtime-proxy` | `i686-pc-windows-msvc` (cdylib) | `dinput8.dll` proxy bootstrap + smoke harness |
+| `aika-runtime-d3d9-proxy` | `i686-pc-windows-msvc` (cdylib) | Optional `d3d9p.dll` proxy handing `IDirect3DDevice9` to `PresentInstrumentor` |
+| `aika-runtime-host` | any | External developer console CLI over named-pipe IPC |
+| `aika-runtime-mcp` | any | MCP (stdio) adapter forwarding tool calls to the runtime IPC |
 
 The existing asset crates (`aika-profile`, `aika-formats`, `aika-ir`,
 `aika-convert`, `aika-inspect`) are reused as read-only libraries; they never

@@ -337,3 +337,30 @@ fn run_console(client: &mut PipeClient) -> Result<i32, String> {
     }
     Ok(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_version_prints_package_version() {
+        let err = Cli::try_parse_from(["aika-runtime-host", "--version"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            err.to_string().trim(),
+            format!("aika-runtime-host {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+
+    #[test]
+    fn parses_core_subcommands() {
+        assert!(Cli::try_parse_from(["aika-runtime-host", "--pid", "1", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["aika-runtime-host", "--pid", "1", "health"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["aika-runtime-host", "--pid", "1", "session", "export"]).is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["aika-runtime-host", "--pid", "1", "events", "stats"]).is_ok()
+        );
+    }
+}

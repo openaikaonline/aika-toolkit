@@ -265,11 +265,21 @@ pub fn find_skeleton_an2_files(
 
     if !include_all && paths.len() > 13 {
         // Group by weapon-set (2 digits before 2-digit action code) and pick the single best set
-        let action_codes = ["01", "03", "04", "05", "06", "07", "08", "10", "11", "27", "30", "31", "32"];
-        let mut by_set: std::collections::BTreeMap<String, Vec<PathBuf>> = std::collections::BTreeMap::new();
+        let action_codes = [
+            "01", "03", "04", "05", "06", "07", "08", "10", "11", "27", "30", "31", "32",
+        ];
+        let mut by_set: std::collections::BTreeMap<String, Vec<PathBuf>> =
+            std::collections::BTreeMap::new();
         for p in &paths {
-            let stem = p.file_stem().map(|s| s.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
-            let set_id = if stem.len() >= 4 { stem[..stem.len() - 2].to_string() } else { stem.clone() };
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_ascii_uppercase())
+                .unwrap_or_default();
+            let set_id = if stem.len() >= 4 {
+                stem[..stem.len() - 2].to_string()
+            } else {
+                stem.clone()
+            };
             by_set.entry(set_id).or_default().push(p.clone());
         }
         let mut best_chosen: Vec<PathBuf> = Vec::new();
@@ -277,7 +287,8 @@ pub fn find_skeleton_an2_files(
             let mut chosen = Vec::new();
             for code in action_codes {
                 if let Some(p) = set_paths.iter().find(|p| {
-                    p.file_stem().is_some_and(|s| s.to_string_lossy().to_ascii_uppercase().ends_with(code))
+                    p.file_stem()
+                        .is_some_and(|s| s.to_string_lossy().to_ascii_uppercase().ends_with(code))
                 }) {
                     chosen.push(p.clone());
                 }
