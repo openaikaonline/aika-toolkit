@@ -31,20 +31,20 @@ network = true
 # network_key_table = "key_table.bin"
 
 [client]
-enabled = true
-max_zoom = 60.0
-scroll_speed = 2.0
-creature_range = 80.0
-creature_fade_band = 4.0
-nameplate_range = 80.0
-nameplate_player_range = 100.0
-nameplate_far_range = 125.0
-grass_object_range = 88
-field_near = 56
-field_far = 200
-mesh_lod0 = 30.0
-mesh_lod1 = 60.0
-mesh_lod2 = 100.0
-shadow_fade_start = 50.0
-shadow_fade_end = 80.0
+enabled = true                  # false = keep original AIKA.exe values
+max_zoom = 60.0                 # default: 30.0 (range: 15.0..=150.0)
+scroll_speed = 2.0              # default: 1.0 (range: 0.5..=10.0)
+creature_range = 80.0           # default: 40.0 (range: 40.0..=200.0)
+creature_fade_band = 4.0        # default: 2.0 (range: 1.0..=30.0)
+nameplate_range = 80.0          # default: 20.0 (range: 20.0..=200.0)
+nameplate_player_range = 100.0  # default: 30.0 (range: 30.0..=250.0)
+nameplate_far_range = 125.0     # default: 60.0 (range: 60.0..=300.0)
+grass_object_range = 88         # default: 32 (range: 16..=120)
+field_near = 56                 # default: 35 (range: 14..=100)
+field_far = 200                 # default: 130 (range: 60..=400)
+mesh_lod0 = 30.0                # default: 7.0 (range: 5.0..=100.0)
+mesh_lod1 = 60.0                # default: 12.0 (range: 10.0..=150.0)
+mesh_lod2 = 100.0               # default: 40.0 (range: 20.0..=250.0)
+shadow_fade_start = 50.0        # default: 13.4 (range: 10.0..=150.0)
+shadow_fade_end = 80.0          # default: 30.0 (range: 20.0..=200.0)
 
