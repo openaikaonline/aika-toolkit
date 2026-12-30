@@ -199,7 +199,9 @@ pub struct ParticleEffectRecord {
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillEffectRecord {
     pub id: usize,
-    pub effect_ids: [u16; 8],
+    /// Raw type tags, indexed by the same slot as `effect_ids`.
+    pub effect_types: [u8; 16],
+    pub effect_ids: [u16; 16],
     pub raw_u32_head: [u32; 4],
 }
 
@@ -604,13 +606,15 @@ pub fn parse_skill_effects(data: &[u8]) -> Result<Vec<SkillEffectRecord>, Effect
         if !rec.iter().any(|&b| b != 0) {
             continue;
         }
-        let mut effect_ids = [0u16; 8];
-        for (k, slot) in effect_ids.iter_mut().enumerate() {
-            let off = 0x10 + k * 2;
-            *slot = u16::from_le_bytes([rec[off], rec[off + 1]]);
-        }
+        let mut effect_types = [0; 16];
+        effect_types.copy_from_slice(&rec[0x06..0x16]);
+        let effect_ids = std::array::from_fn(|i| {
+            let off = 0x16 + 2 * i;
+            u16::from_le_bytes([rec[off], rec[off + 1]])
+        });
         out.push(SkillEffectRecord {
             id,
+            effect_types,
             effect_ids,
             raw_u32_head: [
                 read_u32_le(rec, 0x00),
@@ -648,6 +652,52 @@ pub fn count_fixed_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skill_effect_ids_start_after_all_sixteen_tags() {
+        let mut row = [0u8; SKILL_EFFECT_RECORD];
+        row[6..17].copy_from_slice(b"CCCCCCCCCCP");
+        for (pair, id) in row[22..44]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(101u16..=111)
+        {
+            pair.copy_from_slice(&id.to_le_bytes());
+        }
+        let records = parse_skill_effects(&row).unwrap();
+        assert_eq!(
+            records[0].effect_ids.as_slice(),
+            &[101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 0, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn skill_effect_preserves_slot_positions_and_record_indices() {
+        let mut data = [0u8; SKILL_EFFECT_RECORD * 2];
+        let row = &mut data[SKILL_EFFECT_RECORD..];
+        row[21] = b'?';
+        row[52..54].copy_from_slice(&[0x34, 0x12]);
+        row[54..86].fill(0x18);
+        let records = parse_skill_effects(&data).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].id, 1);
+        let mut expected = [0; 16];
+        expected[15] = 0x1234;
+        assert_eq!(records[0].effect_ids.as_slice(), &expected);
+    }
+
+    #[test]
+    fn skill_effect_rejects_partial_records() {
+        assert!(matches!(
+            parse_skill_effects(&[0; 89]),
+            Err(EffectError::InvalidRecordMultiple {
+                table: "SkillEffect.bin",
+                actual: 89,
+                record_size: 88,
+            })
+        ));
+    }
 
     #[test]
     fn parses_synthetic_effect_tables() {

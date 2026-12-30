@@ -91,6 +91,26 @@ fn synthetic_batch_kind_and_effects_ui_helpers() {
 }
 
 #[test]
+fn skill_effect_json_pairs_tags_and_ids_by_slot() {
+    use aika_formats::effects::{parse_skill_effects, SKILL_EFFECT_RECORD};
+
+    let mut row = [0u8; SKILL_EFFECT_RECORD];
+    row[6..22].copy_from_slice(b"MBPDTCMBPDTCMBS?");
+    for (pair, id) in row[22..54].as_chunks_mut::<2>().0.iter_mut().zip(1u16..=16) {
+        pair.copy_from_slice(&id.to_le_bytes());
+    }
+    let records = parse_skill_effects(&row).unwrap();
+    let json = serde_json::to_value(&records[0]).unwrap();
+    assert_eq!(json["effect_types"], serde_json::json!(&row[6..22]));
+    assert_eq!(
+        json["effect_ids"],
+        serde_json::json!((1..=16).collect::<Vec<_>>())
+    );
+    assert_eq!(json["raw_u32_head"][0], 0);
+    assert_eq!(json["id"], 0);
+}
+
+#[test]
 fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
     use aika_convert::{
         AttSummaryJson, AudioExportReport, BatchKindReport, ClipEventsSidecar, ExportManifest,
