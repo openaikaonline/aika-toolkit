@@ -15,7 +15,7 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 | `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `blend_mode @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `offset_xyz @0x34..0x40`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
 | `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `offset_xyz @0x24..0x30`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail. |
 | `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `keyframe_count @0x4C`, `track_count @0x50`, `cull_distance @0x54`, `tail_floats_0x58 @0x58..0x64`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
-| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | Skill-to-effect ID link table (`u16[8] effect_ids @0x10`, `2 × [u8; 16]` default bone attachment slots initialized to `0x18` at `0x36..0x56`; **`3,863 / 3,997` (`96.6%`)** resolve to active Mesh/Bill/Part effect IDs). |
+| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | 16 type tags at `0x06` and 16 little-endian IDs at `0x16`, followed by two 16-byte attachment arrays at `0x36` and `0x46` (default `0x18`). |
 | `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` | Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `offset_xyz @0x30..0x3C`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail. |
 | `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `offset_xyz @0x20..0x2C`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
 | `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table. |
@@ -43,6 +43,12 @@ Every `6,820`-byte record consists of a `100`-byte emitter header followed by `1
 | `0x0F64` | 960 | `2 × 480 B` | `rot_xy` (blocks 8..9) | `[CONFIRMED]` | Two float keyframe channels (parsed `%f × 2`). |
 | `0x1324` | 1,440 | `3 × 480 B` | `uv_or_param_xyz` (blocks 10..12) | `[CONFIRMED]` | Three float keyframe channels (parsed `%f × 3`). |
 | `0x18C4` | 480 | `[[f32; 8]; 15]` | `weight` (block 13) | `[CONFIRMED]` | Trailing float keyframe channel 13 (parsed `%f`; median `1.0`). |
+
+## 2.2. `SkillEffect.bin` link slots [CONFIRMED]
+
+For each slot `i` from 0 to 15, pair the byte at `0x06 + i` with the little-endian `u16` at `0x16 + 2 * i`. The last ID occupies `0x34..0x36` (end exclusive). Across three independent samples of 2,560 records each, every nonzero tag had a nonzero ID in the same slot and vice versa. Each sample included three records with all 16 slots populated.
+
+In `skill_effects.json`, `effect_types` contains 16 numeric bytes and `effect_ids` now contains 16 values. Both arrays preserve slot order, including zeros and unknown tags. Readers of the previous eight-element array should regenerate their exports. The old read at `0x10` included six bytes of tags and only the first five IDs. The `id` and `raw_u32_head` fields are unchanged.
 
 ## 3. Special Effect Textures (`JT30` BC7 & `JT3\0` Corrupt) `[CONFIRMED]`
 
