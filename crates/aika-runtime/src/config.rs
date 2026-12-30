@@ -15,6 +15,7 @@ pub struct RuntimeConfig {
     pub ipc: IpcSection,
     pub instrumentation: InstrumentationSection,
     pub logging: LoggingSection,
+    pub client: ClientSection,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -107,6 +108,50 @@ impl Default for LoggingSection {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct ClientSection {
+    pub enabled: bool,
+    pub max_zoom: f32,
+    pub scroll_speed: f32,
+    pub creature_range: f32,
+    pub creature_fade_band: f32,
+    pub nameplate_range: f32,
+    pub nameplate_player_range: f32,
+    pub nameplate_far_range: f32,
+    pub grass_object_range: u8,
+    pub field_near: i32,
+    pub field_far: i32,
+    pub mesh_lod0: f32,
+    pub mesh_lod1: f32,
+    pub mesh_lod2: f32,
+    pub shadow_fade_start: f32,
+    pub shadow_fade_end: f32,
+}
+
+impl Default for ClientSection {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_zoom: 60.0,
+            scroll_speed: 2.0,
+            creature_range: 80.0,
+            creature_fade_band: 4.0,
+            nameplate_range: 80.0,
+            nameplate_player_range: 100.0,
+            nameplate_far_range: 125.0,
+            grass_object_range: 88,
+            field_near: 56,
+            field_far: 200,
+            mesh_lod0: 30.0,
+            mesh_lod1: 60.0,
+            mesh_lod2: 100.0,
+            shadow_fade_start: 50.0,
+            shadow_fade_end: 80.0,
+        }
+    }
+}
+
 impl RuntimeConfig {
     /// Parse and validate a configuration document.
     pub fn from_toml_str(text: &str) -> Result<Self, ScriptError> {
@@ -161,6 +206,68 @@ impl RuntimeConfig {
                 )))
             }
         }
+        self.client.validate()?;
+        Ok(())
+    }
+}
+
+impl ClientSection {
+    pub fn validate(&self) -> Result<(), ScriptError> {
+        let check_f32 = |name: &str, v: f32, min: f32, max: f32| -> Result<(), ScriptError> {
+            if !v.is_finite() || !(min..=max).contains(&v) {
+                return Err(ScriptError::config(format!(
+                    "client.{name} must be within {min}..={max}"
+                )));
+            }
+            Ok(())
+        };
+        check_f32("max_zoom", self.max_zoom, 15.0, 150.0)?;
+        check_f32("scroll_speed", self.scroll_speed, 0.5, 10.0)?;
+        check_f32("creature_range", self.creature_range, 40.0, 200.0)?;
+        check_f32("creature_fade_band", self.creature_fade_band, 1.0, 30.0)?;
+        if self.creature_fade_band >= self.creature_range {
+            return Err(ScriptError::config(
+                "client.creature_fade_band must be < client.creature_range",
+            ));
+        }
+        check_f32("nameplate_range", self.nameplate_range, 20.0, 200.0)?;
+        check_f32(
+            "nameplate_player_range",
+            self.nameplate_player_range,
+            30.0,
+            250.0,
+        )?;
+        check_f32("nameplate_far_range", self.nameplate_far_range, 60.0, 300.0)?;
+        if !(16..=120).contains(&self.grass_object_range) {
+            return Err(ScriptError::config(
+                "client.grass_object_range must be within 16..=120",
+            ));
+        }
+        if !(14..=100).contains(&self.field_near) {
+            return Err(ScriptError::config(
+                "client.field_near must be within 14..=100",
+            ));
+        }
+        if !(60..=400).contains(&self.field_far) {
+            return Err(ScriptError::config(
+                "client.field_far must be within 60..=400",
+            ));
+        }
+        check_f32("mesh_lod0", self.mesh_lod0, 5.0, 100.0)?;
+        check_f32("mesh_lod1", self.mesh_lod1, 10.0, 150.0)?;
+        check_f32("mesh_lod2", self.mesh_lod2, 20.0, 250.0)?;
+        if self.mesh_lod1 < self.mesh_lod0 || self.mesh_lod2 < self.mesh_lod1 {
+            return Err(ScriptError::config(
+                "client mesh_lod0 <= mesh_lod1 <= mesh_lod2 required",
+            ));
+        }
+        check_f32("shadow_fade_start", self.shadow_fade_start, 10.0, 150.0)?;
+        check_f32("shadow_fade_end", self.shadow_fade_end, 20.0, 200.0)?;
+        if self.shadow_fade_end <= self.shadow_fade_start {
+            return Err(ScriptError::config(
+                "client.shadow_fade_end must be > client.shadow_fade_start",
+            ));
+        }
         Ok(())
     }
 }
@@ -207,5 +314,37 @@ frame_budget_ms = 4
     #[test]
     fn rejects_malformed_toml() {
         assert!(RuntimeConfig::from_toml_str("[limits").is_err());
+    }
+
+    #[test]
+    fn client_defaults_and_partial_override() {
+        let def = RuntimeConfig::default();
+        assert!(!def.client.enabled);
+        assert_eq!(def.client.creature_range, 80.0);
+
+        let cfg = RuntimeConfig::from_toml_str(
+            r#"
+[client]
+enabled = true
+creature_range = 95.0
+"#,
+        )
+        .expect("valid client config");
+        assert!(cfg.client.enabled);
+        assert_eq!(cfg.client.creature_range, 95.0);
+        assert_eq!(cfg.client.max_zoom, 60.0);
+    }
+
+    #[test]
+    fn rejects_invalid_client_ranges() {
+        for bad in [
+            "[client]\ncreature_range = 10.0\n",
+            "[client]\ngrass_object_range = 127\n",
+            "[client]\nshadow_fade_start = 80.0\nshadow_fade_end = 50.0\n",
+            "[client]\nmesh_lod0 = 60.0\nmesh_lod1 = 30.0\n",
+        ] {
+            let err = RuntimeConfig::from_toml_str(bad).unwrap_err();
+            assert_eq!(err.kind, crate::error::ErrorKind::Config);
+        }
     }
 }

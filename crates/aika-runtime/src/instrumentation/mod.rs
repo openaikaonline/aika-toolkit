@@ -6,6 +6,8 @@
 //! in the shipped binary.
 
 #[cfg(windows)]
+pub mod client_tuning;
+#[cfg(windows)]
 pub mod iat;
 pub mod lifecycle;
 #[cfg(windows)]

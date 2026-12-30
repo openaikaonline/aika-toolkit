@@ -8,14 +8,14 @@ use crate::bootstrap::RuntimeHandle;
 use crate::config::RuntimeConfig;
 use crate::error::{ErrorKind, ScriptError};
 use crate::event::{register_standard_events, BusConfig, EventBus, EventMeta, PumpStats};
+#[cfg(windows)]
+use crate::instrumentation::{
+    client_tuning::ClientTuningInstrumentor, message::MessageInstrumentor,
+    network::NetworkInstrumentor, window::WindowInstrumentor, wininet::WinInetInstrumentor,
+};
 use crate::instrumentation::{
     lifecycle::LifecycleInstrumentor, present::PresentInstrumentor, tick::TickInstrumentor,
     InstrumentationContext, InstrumentationRegistry,
-};
-#[cfg(windows)]
-use crate::instrumentation::{
-    message::MessageInstrumentor, network::NetworkInstrumentor, window::WindowInstrumentor,
-    wininet::WinInetInstrumentor,
 };
 use crate::ipc::{
     command_queue, event_to_json, Command, CommandQueue, CommandReceiver, ErrorPayload, Op,
@@ -184,6 +184,17 @@ impl Runtime {
                     logger.warn(
                         "instrumentation",
                         format!("wininet instrumentation unavailable: {err}"),
+                    );
+                }
+            }
+            if config.client.enabled {
+                if let Err(err) = instrumentation.start(
+                    Box::new(ClientTuningInstrumentor::new(config.client.clone())),
+                    &instr_ctx,
+                ) {
+                    logger.warn(
+                        "instrumentation",
+                        format!("client tuning unavailable: {err}"),
                     );
                 }
             }

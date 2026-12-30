@@ -30,3 +30,21 @@ network = true
 # Optional override path (relative to the client dir) for a custom 512-byte key table:
 # network_key_table = "key_table.bin"
 
+[client]
+enabled = true
+max_zoom = 60.0
+scroll_speed = 2.0
+creature_range = 80.0
+creature_fade_band = 4.0
+nameplate_range = 80.0
+nameplate_player_range = 100.0
+nameplate_far_range = 125.0
+grass_object_range = 88
+field_near = 56
+field_far = 200
+mesh_lod0 = 30.0
+mesh_lod1 = 60.0
+mesh_lod2 = 100.0
+shadow_fade_start = 50.0
+shadow_fade_end = 80.0
+
