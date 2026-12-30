@@ -28,7 +28,7 @@ Unencrypted tables (`Ani/*`, `Objects/*`, `Texture/*`, `UI/*`, `Effect/An2Info.b
 
 ## 2. Positional Ciphers & Constants
 
-Algorithm identifiers are referenced by name from `profiles/*.toml` and implemented in `crates/aika-formats/src/table/cipher.rs`. Every cipher is bijective byte-for-byte (`encrypt(decrypt(x)) == x`).
+Algorithm identifiers are referenced by name from `profiles/*.toml` and implemented in `crates/aika-FORMATS/src/table/cipher.rs`. Every cipher is bijective byte-for-byte (`encrypt(decrypt(x)) == x`).
 
 | Profile Identifier | Key Length | Decrypt Formula (byte index `i` from `0`) | Encrypt Formula | Status | Tables Observed |
 | :--- | :--- | :--- | :--- | :--- | :--- |

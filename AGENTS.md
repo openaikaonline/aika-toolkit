@@ -24,7 +24,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Stop and report on the first failure; never bypass a failing check.
 
-## Architecture (`docs/architecture.md`)
+## Architecture (`docs/ARCHITECTURE.md`)
 
 Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika-convert` (and `aika-inspect` for read-only views).
 
@@ -39,7 +39,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 - Ambiguous or unknown clients must fail explicitly with candidate scores and require `--profile <id>`. Never guess silently.
 - Lookup order for the client directory: `--client-dir`, then `AIKA_CLIENT_DIR`, then `aika.toml`.
 
-## Conventions (`docs/conventions.md`) - verified, do not change casually
+## Conventions (`docs/CONVENTIONS.md`) - verified, do not change casually
 
 - D3D9 left-handed -> glTF right-handed: `(x, y, z) -> (x, y, -z)` (normals too).
 - Triangle winding flip `(i0, i1, i2) -> (i0, i2, i1)`.
@@ -48,11 +48,11 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 - Terrain heights: `world_y = raw_i16 * 0.1`, `+Y` up.
 - All user-visible names use `aika_formats::naming::to_snake_case`; preserve originals in glTF `extras.source_name` and `manifest.json`.
 - Exported JSON/text: UTF-8 without BOM, LF line endings.
-- Document every new format under `docs/formats/` with evidence, not assumptions.
+- Document every new format under `docs/FORMATS/` with evidence, not assumptions.
 
 ## Workflow
 
-1. Read the relevant crate and its `docs/formats/<format>.md` before changing parsing or conversion.
+1. Read the relevant crate and its `docs/FORMATS/<format>.md` before changing parsing or conversion.
 2. Keep changes scoped; no drive-by refactors.
 3. Parsers must stay safe and total: no `unsafe`, return typed errors with file/offset context, never panic on malformed input.
 4. Tests must not depend on game files; use synthetic fixtures.
@@ -61,7 +61,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 
 ## Key docs
 
-- `docs/architecture.md`, `docs/conventions.md`, `docs/index.md`.
-- `docs/formats/` - one file per format.
-- `docs/verification.md`, `docs/limitations.md`, `docs/status.md`, `docs/inventory.md`.
+- `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/INDEX.md`.
+- `docs/FORMATS/` - one file per format.
+- `docs/VERIFICATION.md`, `docs/LIMITATIONS.md`, `docs/STATUS.md`, `docs/INVENTORY.md`.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`.

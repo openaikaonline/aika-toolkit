@@ -78,7 +78,7 @@ aika-convert convert --out out/pack --resume
 ```
 
 Output goes to `out/` by default (configurable via `output_dir` in `aika.toml`). Open the `.glb`
-files in Blender (File > Import > glTF 2.0), or see [Getting Started](docs/getting-started.md).
+files in Blender (File > Import > glTF 2.0), or see [Getting Started](docs/GETTING-STARTED.md).
 
 ## Building and testing
 
@@ -91,17 +91,17 @@ AIKA_CLIENT_DIR=/path/to/client cargo test --workspace \
 
 ## Documentation
 
-Start at the [Documentation Index](docs/index.md):
+Start at the [Documentation Index](docs/INDEX.md):
 
-- [Getting Started](docs/getting-started.md) — build, configuration, first conversions, Blender workflow
-- [Architecture](docs/architecture.md) — crates, pipeline diagram, version profiles
-- [Format Specifications](docs/formats/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
-- [Coverage & Verification Status](docs/status.md) & [Client Verification Matrix](docs/verification.md)
-- [Known Limitations](docs/limitations.md) & [Conventions](docs/conventions.md)
+- [Getting Started](docs/GETTING-STARTED.md) — build, configuration, first conversions, Blender workflow
+- [Architecture](docs/ARCHITECTURE.md) — crates, pipeline diagram, version profiles
+- [Format Specifications](docs/FORMATS/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
+- [Coverage & Verification Status](docs/STATUS.md) & [Client Verification Matrix](docs/VERIFICATION.md)
+- [Known Limitations](docs/LIMITATIONS.md) & [Conventions](docs/CONVENTIONS.md)
 
 ## Status
 
-Version 0.1.0. Every supported asset format is decoded and verified against two client versions; see [docs/status.md](docs/status.md) for per-format coverage and test evidence.
+Version 0.1.0. Every supported asset format is decoded and verified against two client versions; see [docs/STATUS.md](docs/STATUS.md) for per-format coverage and test evidence.
 
 ## License
 

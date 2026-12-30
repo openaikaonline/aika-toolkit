@@ -1,6 +1,6 @@
 # Known Limitations
 
-This document lists intentional export approximations and upstream client data quirks. All documented binary format fields have been resolved to `[CONFIRMED]`, `[CONFIRMED-UNUSED]`, or `[OUT-OF-SCOPE]` (see [status.md](status.md) and [verification.md](verification.md)).
+This document lists intentional export approximations and upstream client data quirks. All documented binary format fields have been resolved to `[CONFIRMED]`, `[CONFIRMED-UNUSED]`, or `[OUT-OF-SCOPE]` (see [STATUS.md](STATUS.md) and [VERIFICATION.md](VERIFICATION.md)).
 
 ## Export Approximations
 - **Terrain tile splatting (`.akm`)**: Core glTF 2.0 has no native two-layer per-cell tile splat shader. `aika-convert map` bakes the `128 × 128` `.akm` tile grid into a per-sector RGB PNG (`--tile-px <N>`, default `8` -> `1024 × 1024`, up to `32` -> `4096 × 4096`), compositing layer 1 via its `JT33`/`JT35` alpha channel, with `.clr` RGB565 lightmaps exported as `COLOR_0` vertex colors (`2×` clamped).

@@ -82,7 +82,7 @@ enum Commands {
         #[arg(long)]
         explain: Option<String>,
 
-        /// Render Markdown documentation (`docs/profiles.md`) from built-in profiles.
+        /// Render Markdown documentation (`docs/PROFILES.md`) from built-in profiles.
         #[arg(long)]
         render_docs: bool,
     },

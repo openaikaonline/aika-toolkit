@@ -1,6 +1,6 @@
 # JoyImpact Texture (`.jit`) Format Specification
 
-Binary specification for Aika Online's proprietary **`.jit`** texture container, implemented in pure Rust in [jit.rs](../../crates/aika-formats/src/jit.rs) and verified across multiple official client generations.
+Binary specification for Aika Online's proprietary **`.jit`** texture container, implemented in pure Rust in [jit.rs](../../crates/aika-FORMATS/src/jit.rs) and verified across multiple official client generations.
 
 ---
 

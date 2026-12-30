@@ -34,7 +34,7 @@ UI atlases 12.
 
 | Item | Error | Reason |
 | :--- | :--- | :--- |
-| `Effect/STextures/S_AutoFishingBuff01.jit` | corrupt `.jit` header, magic `JT3\0` | Damaged upstream file shipped by the client (also listed in `docs/limitations.md`). |
+| `Effect/STextures/S_AutoFishingBuff01.jit` | corrupt `.jit` header, magic `JT3\0` | Damaged upstream file shipped by the client (also listed in `docs/LIMITATIONS.md`). |
 
 ## Notes
 

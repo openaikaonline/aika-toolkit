@@ -36,6 +36,6 @@ All profile matching in `aika-profile` is **data-driven** via TOML files in `pro
 
 ## 2. How Profile Detection Works (`aika-profile`)
 
-Built-in profiles live in `profiles/*.toml` (embedded with `include_str!`, plus optional runtime `extra_profiles_dir` in `aika.toml`). See [profiles/README.md](../profiles/README.md) for the full schema and [docs/profiles.md](profiles.md) for the generated profile reference.
+Built-in profiles live in `profiles/*.toml` (embedded with `include_str!`, plus optional runtime `extra_profiles_dir` in `aika.toml`). See [profiles/README.md](../profiles/README.md) for the full schema and [docs/PROFILES.md](PROFILES.md) for the generated profile reference.
 
 Detection computes a weighted score per concrete profile from `[[detect.signature]]` entries (`file_exists`, `dir_exists`, `file_size`, `file_size_multiple_of`, `magic_at`, `table_header_tag`, `ini_key`, `file_count`). The highest-scoring profile with `score >= min_score` wins; ties or scores below `min_score` report `unknown profile` and require `--profile <id>`.

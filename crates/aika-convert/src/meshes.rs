@@ -1,6 +1,6 @@
 //! Static `.MS3` mesh conversion pipeline (`aika-formats::ms3` -> `aika-ir::StaticMeshIr` -> `.glb`).
 //!
-//! Coordinate conversion (`[CONFIRMED]` in `docs/conventions.md`):
+//! Coordinate conversion (`[CONFIRMED]` in `docs/CONVENTIONS.md`):
 //! - D3D9 left-handed `(x, y, z)` -> glTF 2.0 right-handed `(x, y, -z)`
 //! - Normals `(nx, ny, nz)` -> `(nx, ny, -nz)` (or computed smoothly in RH space when absent)
 //! - Triangle winding `(i0, i1, i2)` -> `(i0, i2, i1)` (preserves outward normals)

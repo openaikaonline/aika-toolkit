@@ -30,4 +30,4 @@ A `.bon` file is a flat, unencrypted array of `N` fixed 8-byte records (`file_si
 
 ## 3. Bind Pose Source
 
-`.bon` stores **topology only** (parent-child relationships, no transforms). Bind-pose bone transforms are recovered from the inverse bind matrices stored inside the `.msh` parts bound to that skeleton (see [msh.md](msh.md)).
+`.bon` stores **topology only** (parent-child relationships, no transforms). Bind-pose bone transforms are recovered from the inverse bind matrices stored inside the `.msh` parts bound to that skeleton (see [MSH.md](MSH.md)).

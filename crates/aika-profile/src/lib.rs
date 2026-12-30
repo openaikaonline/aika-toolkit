@@ -224,7 +224,7 @@ impl ProfileRegistry {
         Ok(detect::detect_profile(&self.profiles, client_root))
     }
 
-    /// Renders `docs/profiles.md` directly from the resolved built-in profiles.
+    /// Renders `docs/PROFILES.md` directly from the resolved built-in profiles.
     pub fn render_markdown_docs(&self) -> String {
         let mut md = String::new();
         md.push_str("# Client Version Profiles\n\n");
