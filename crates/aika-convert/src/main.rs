@@ -1741,6 +1741,12 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 audit.jt30_bc7_decoded,
                 audit.jt3_null_corrupt
             );
+            println!(
+                "  ContainEffect: child links resolved={}/{}, unknown type={}",
+                audit.contain_effect_links_resolved,
+                audit.contain_effect_links_total,
+                audit.contain_effect_links_unknown_type
+            );
             if let Some(rp) = report_json {
                 write_json(&rp, &audit)?;
             }

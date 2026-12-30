@@ -21,10 +21,13 @@ pub const PART_EFFECT_HEADER_BYTES: usize = 100;
 pub const PART_EFFECT_CURVE_BLOCKS: usize = 14;
 pub const PART_EFFECT_TRACKS: usize = 15;
 pub const PART_EFFECT_KEYS: usize = 8;
+pub const CONTAIN_EFFECT_RECORD: usize = 516;
 pub const SKILL_EFFECT_RECORD: usize = 88;
 
 #[derive(Debug, Error)]
 pub enum EffectError {
+    #[error("ContainEffect.bin at offset {offset}: child count {count} exceeds 16")]
+    InvalidChildCount { offset: usize, count: u8 },
     #[error(
         "invalid size for {table}: {actual} bytes is not a multiple of record size {record_size}"
     )]
@@ -627,6 +630,80 @@ pub fn parse_skill_effects(data: &[u8]) -> Result<Vec<SkillEffectRecord>, Effect
     Ok(out)
 }
 
+/// One declared slot in the parallel child arrays of a container.
+#[derive(Debug, Clone, Serialize)]
+pub struct ContainEffectChild {
+    pub slot: u8,
+    pub effect_type: u8,
+    pub effect_id: u32,
+    pub flags: u8,
+    pub phase: f32,
+    pub offset_xyz: [f32; 3],
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ContainEffectRecord {
+    pub id: usize,
+    pub lifetime_ms: u32,
+    pub period_ms: u32,
+    pub cycle_ms: u32,
+    pub children: Vec<ContainEffectChild>,
+}
+
+/// Decode nonempty 516-byte containers without compacting or deduplicating child slots.
+pub fn parse_contain_effects(data: &[u8]) -> Result<Vec<ContainEffectRecord>, EffectError> {
+    if !data.len().is_multiple_of(CONTAIN_EFFECT_RECORD) {
+        return Err(EffectError::InvalidRecordMultiple {
+            table: "ContainEffect.bin",
+            actual: data.len(),
+            record_size: CONTAIN_EFFECT_RECORD,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in data
+        .as_chunks::<CONTAIN_EFFECT_RECORD>()
+        .0
+        .iter()
+        .enumerate()
+    {
+        if rec.iter().all(|&b| b == 0) {
+            continue;
+        }
+        let count = rec[13];
+        if count > 16 {
+            return Err(EffectError::InvalidChildCount {
+                offset: id * CONTAIN_EFFECT_RECORD + 13,
+                count,
+            });
+        }
+        let mut children = Vec::with_capacity(usize::from(count));
+        for slot in 0..count {
+            let i = usize::from(slot);
+            let off = 4 * i;
+            children.push(ContainEffectChild {
+                slot,
+                effect_type: rec[164 + i],
+                effect_id: read_u32_le(rec, 196 + off),
+                flags: rec[180 + i],
+                phase: read_f32_le(rec, 100 + off),
+                offset_xyz: [
+                    read_f32_le(rec, 260 + off),
+                    read_f32_le(rec, 324 + off),
+                    read_f32_le(rec, 388 + off),
+                ],
+            });
+        }
+        out.push(ContainEffectRecord {
+            id,
+            lifetime_ms: read_u32_le(rec, 0),
+            period_ms: read_u32_le(rec, 4),
+            cycle_ms: read_u32_le(rec, 8),
+            children,
+        });
+    }
+    Ok(out)
+}
+
 /// Validates a fixed-stride effect table (`DecalEffect.bin`, `TailEffect.bin`, etc.) and returns
 /// `(total_slots, non_zero_records)`.
 pub fn count_fixed_records(
@@ -770,5 +847,79 @@ mod tests {
         assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);
         assert_eq!(parsed_pe[0].tracks[0].keyframes[0].color_argb, 0xFFFF_FFFF);
         assert!((parsed_pe[0].tracks[0].keyframes[0].size_xy[0] - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn contain_effects_keep_slot_order_and_split_child_arrays() {
+        let mut data = [0u8; 2 * CONTAIN_EFFECT_RECORD];
+        let row = &mut data[CONTAIN_EFFECT_RECORD..];
+        row[4..8].copy_from_slice(&3000u32.to_le_bytes());
+        row[8..12].copy_from_slice(&2500u32.to_le_bytes());
+        row[13] = 16;
+        row[164] = b'P';
+        row[179] = b'P';
+        row[195] = 3;
+        for offset in [196, 256] {
+            row[offset..offset + 4].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+        }
+        // Last child of each parallel array, including a phase above one.
+        for (offset, value) in [(160, 1.5f32), (320, -2.0), (384, 3.0), (448, 4.0)] {
+            row[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+
+        let records = parse_contain_effects(&data).unwrap();
+        assert_eq!(records.len(), 1);
+        let rec = &records[0];
+        assert_eq!(
+            (rec.id, rec.lifetime_ms, rec.period_ms, rec.cycle_ms),
+            (1, 0, 3000, 2500)
+        );
+        assert_eq!(rec.children.len(), 16);
+        assert_eq!(rec.children[0].effect_id, 0x1234_5678);
+        assert_eq!(rec.children[1].effect_type, 0);
+        let last = &rec.children[15];
+        assert_eq!((last.slot, last.effect_type, last.flags), (15, b'P', 3));
+        assert_eq!(last.effect_id, 0x1234_5678);
+        assert_eq!(last.phase, 1.5);
+        assert_eq!(last.offset_xyz, [-2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn contain_effects_respect_declared_count_and_sanitize_floats() {
+        let mut row = [0u8; CONTAIN_EFFECT_RECORD];
+        row[0..4].copy_from_slice(&1200u32.to_le_bytes());
+        row[13] = 1;
+        row[164..166].copy_from_slice(b"?B");
+        row[100..104].copy_from_slice(&f32::NAN.to_le_bytes());
+        row[260..264].copy_from_slice(&f32::INFINITY.to_le_bytes());
+        let records = parse_contain_effects(&row).unwrap();
+        assert_eq!(records[0].lifetime_ms, 1200);
+        assert_eq!(records[0].children.len(), 1);
+        let child = &records[0].children[0];
+        assert_eq!(child.effect_type, b'?');
+        assert_eq!(child.phase, 0.0);
+        assert_eq!(child.offset_xyz[0], 0.0);
+    }
+
+    #[test]
+    fn contain_effects_reject_partial_rows_and_excess_children() {
+        assert!(parse_contain_effects(&[]).unwrap().is_empty());
+        assert!(matches!(
+            parse_contain_effects(&[0; 320]),
+            Err(EffectError::InvalidRecordMultiple {
+                table: "ContainEffect.bin",
+                actual: 320,
+                record_size: 516,
+            })
+        ));
+        let mut data = [0u8; 2 * CONTAIN_EFFECT_RECORD];
+        data[516 + 13] = 17;
+        assert!(matches!(
+            parse_contain_effects(&data),
+            Err(EffectError::InvalidChildCount {
+                offset: 529,
+                count: 17
+            })
+        ));
     }
 }

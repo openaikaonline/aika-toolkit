@@ -206,7 +206,18 @@ impl NameRegistry {
         new_ext: Option<&str>,
         kind: &str,
     ) -> String {
-        let base_path = to_snake_case_rel_path(original_rel_path, new_ext);
+        self.register_path_as(original_rel_path, original_rel_path, new_ext, kind)
+    }
+
+    /// Register a derived output name while keeping the original source path in the manifest.
+    pub fn register_path_as(
+        &mut self,
+        original_rel_path: &str,
+        output_rel_path: &str,
+        new_ext: Option<&str>,
+        kind: &str,
+    ) -> String {
+        let base_path = to_snake_case_rel_path(output_rel_path, new_ext);
         let (stem_path, ext) = match base_path.rfind('.') {
             Some(dot) if dot > base_path.rfind('/').unwrap_or(0) => {
                 (&base_path[..dot], Some(&base_path[dot + 1..]))
