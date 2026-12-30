@@ -7,11 +7,6 @@ members = [
     "crates/aika-ir",
     "crates/aika-convert",
     "crates/aika-inspect",
-    "crates/aika-runtime",
-    "crates/aika-runtime-proxy",
-    "crates/aika-runtime-host",
-    "crates/aika-runtime-mcp",
-    "crates/aika-runtime-d3d9-proxy",
 ]
 
 [workspace.package]
@@ -28,31 +23,16 @@ publish = false
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
 encoding_rs = "0.8"
-mlua = { version = "0.12", features = ["lua54", "vendored", "send"] }
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-semver = "1"
 sha2 = "0.11"
 thiserror = "2"
 toml = "1"
 tracing = "0.1"
-windows-sys = "0.59"
 
 [profile.dev]
 split-debuginfo = "unpacked"
-
-# Build scripts that compile C (lua-src via mlua-sys) request MSVC /Z7 when
-# Cargo's DEBUG flag is enabled. On some toolchains cl.exe intermittently fails
-# with D8050 while writing debug records, so keep build-script binaries and
-# their C objects free of debug info. This does not affect the workspace crates.
-[profile.dev.package.mlua-sys]
-debug = 0
-debug-assertions = false
-
-[profile.dev.package.lua-src]
-debug = 0
-debug-assertions = false
 
 [profile.ci]
 inherits = "dev"
@@ -71,12 +51,6 @@ inherits = "release"
 lto = "thin"
 codegen-units = 1
 
-# In-process runtime builds must unwind: a panic inside the game process is
-# caught at the FFI boundary instead of aborting the host.
-[profile.runtime]
-inherits = "release"
-panic = "unwind"
-strip = "none"
 
 
 

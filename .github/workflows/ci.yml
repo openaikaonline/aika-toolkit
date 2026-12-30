@@ -50,11 +50,6 @@ jobs:
         run: cargo clippy --workspace --all-targets --no-deps --profile ci --locked -- -D warnings
       - name: Run asset-free tests
         run: cargo nextest run --workspace --profile ci --cargo-profile ci --locked
-      - name: Check 32-bit Windows runtime crates
-        if: matrix.os == 'windows-latest'
-        run: |
-          rustup target add i686-pc-windows-msvc
-          cargo clippy --target i686-pc-windows-msvc -p aika-runtime -p aika-runtime-proxy -p aika-runtime-d3d9-proxy --all-targets --no-deps --profile ci --locked -- -D warnings
 
   deny:
     name: Cargo Deny

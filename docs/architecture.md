@@ -1,6 +1,6 @@
 # Architecture
 
-`aika-toolkit` is organized as a Cargo workspace of five asset-pipeline crates that cleanly separate version detection, binary parsing, version-agnostic intermediate representations, and open-format exporters, alongside five experimental in-process runtime crates documented in [AIKA Runtime Architecture](runtime/ARCHITECTURE.md).
+`aika-toolkit` is organized as a Cargo workspace of five asset-pipeline crates that cleanly separate version detection, binary parsing, version-agnostic intermediate representations, and open-format exporters.
 
 ## Workspace Crates
 
