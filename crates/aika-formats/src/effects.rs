@@ -150,20 +150,18 @@ pub struct TailEffectRecord {
 pub struct ParticleKeyframe {
     /// Normalized lifetime timestamp in `[0.0, 1.0]` (block 0, `0x0064`) `[CONFIRMED]`.
     pub time: f32,
-    /// `D3DCOLOR` ARGB tint/alpha (block 1, `0x0244`) `[CONFIRMED]`.
+    /// `D3DCOLOR` ARGB tint/alpha (block 1, `0x0244`) `[CONFIRMED]` format; renderer read not located.
     pub color_argb: u32,
-    /// Position / velocity offset `[x, y, z]` (blocks 2..4, `0x0424..0x09C4`) `[HYPOTHESIS]`.
-    pub pos_xyz: [f32; 3],
+    /// Position offset `[x, y, z]` (blocks 2..4, `0x0424..0x09C4`) `[CONFIRMED]`.
+    pub position_xyz: [f32; 3],
     /// Particle width/height scale `[sx, sy]` (blocks 5..6, `0x09C4..0x0D84`) `[CONFIRMED]`.
     pub size_xy: [f32; 2],
-    /// Z scale or rotation channel (block 7, `0x0D84`) `[HYPOTHESIS]`.
-    pub size_z_or_rot: f32,
-    /// Spin / rotation `[rx, ry]` (blocks 8..9, `0x0F64..0x1324`) `[HYPOTHESIS]`.
-    pub rot_xy: [f32; 2],
-    /// UV / secondary parameters (blocks 10..12, `0x1324..0x18C4`) `[HYPOTHESIS]`.
-    pub uv_or_param_xyz: [f32; 3],
-    /// Weight / alpha multiplier (block 13, `0x18C4`) `[HYPOTHESIS]`.
-    pub weight: f32,
+    /// Euler rotation angles `[x, y, z]` (blocks 7..9, `0x0D84..0x1324`) `[CONFIRMED]`.
+    pub rotation_xyz: [f32; 3],
+    /// Cycle-motion radius `[x, y, z]` (blocks 10..12, `0x1324..0x18C4`) `[CONFIRMED]`.
+    pub cycle_radius_xyz: [f32; 3],
+    /// Flip-loop wave endpoint (block 13, `0x18C4`) `[CONFIRMED]`.
+    pub flip_loop_wave: f32,
 }
 
 /// One active sub-emitter track (`0..15`) inside a `6,820`-byte `PartEffect.bin` record.
@@ -181,20 +179,60 @@ pub struct ParticleEffectRecord {
     pub mesh_id: i32,
     /// Texture ID into `EffectTextureList.bin` `[CONFIRMED]`.
     pub texture_id: u32,
-    /// Sub-texture frame count or emitter shape (`1` in 97.2% of records) `[HYPOTHESIS]`.
-    pub sub_tex_or_shape: u32,
-    /// Packed emitter flags / blend word at `0x14` `[HYPOTHESIS]`.
-    pub blend_flags_0x14: u32,
-    /// Emitter geometry/angle/velocity parameters (`0x20..0x40`, `8 x f32`) `[HYPOTHESIS]`.
+    /// Texture-frame count (`0x08`) `[CONFIRMED]` (`1` in 97.2% of records).
+    pub texture_count: u32,
+    /// Texture-coordinate X (`0x0C`) `[CONFIRMED]` (client-parsed from the `(x,y,z)` source column).
+    pub texture_coord_x: u8,
+    /// Texture-coordinate Y (`0x0D`) `[CONFIRMED]`.
+    pub texture_coord_y: u8,
+    /// Texture-coordinate Z (`0x0E`) `[CONFIRMED]`.
+    pub texture_coord_z: u16,
+    /// Rotation-random enable flags for X/Y/Z (`0x10..0x12`) `[CONFIRMED]`.
+    pub rotation_random_xyz: [u8; 3],
+    /// Position-random mode (`0x13`: `0` off, `1` on entity, `2` on particle) `[CONFIRMED]`.
+    pub position_random_mode: u8,
+    /// Area byte (`0x14`) `[CONFIRMED]` (the client stores the source area scaled by `DAT_00763374`).
+    pub area: u8,
+    /// Height byte (`0x15`) `[CONFIRMED]` (the client stores the source height scaled by `DAT_00763374`).
+    pub height: u8,
+    /// `nAlpha` mode (`0x16`: `0` normal, `1` bright, `2` specular, `3` diffuse) `[CONFIRMED]`.
+    pub alpha_mode: u16,
+    /// Z-test/lighting byte (`0x18`: `0` on, `1` off; source template: "Zurite") `[CONFIRMED]`.
+    pub zurite: u8,
+    /// Fog enable (`0x19`: `0` off, `1` on) `[CONFIRMED]`.
+    pub fog: u8,
+    /// Server-color mode (`0x1A`: `0` off, `1` on with alpha, `2` on without alpha) `[CONFIRMED]`.
+    pub server_color: u8,
+    /// Resistance-over mode (`0x1B`: `0` stop, `1` return) `[CONFIRMED]`.
+    pub resistance_over: u8,
+    /// Direction mode (`0x1C`: `0` none, `1` direction, `2` not-look-cam Y, `3` cycle motion, `4` sine wave, `5` direction-variant) `[CONFIRMED]`.
+    pub use_direction: u8,
+    /// Two additional direction bytes at `0x1D..0x1E`; the client parses them as two extra integers, but the source templates supply only one value.
+    pub use_direction_extra: [u8; 2],
+    /// Eight emitter parameters (`0x20..0x40`) `[CONFIRMED]`: velocity min/max, angle-Y min/max, angle-Z min/max, gravity, resistance.
     pub emitter_params: [f32; 8],
+    /// Visibility term (`0x40`: `0` always, `1` day, `2` night, `3` flip loop) `[CONFIRMED]`.
+    pub visible_term: u16,
+    /// Acceleration (`0x42`, source range `0..100`) `[CONFIRMED]`.
+    pub acceleration: u16,
+    /// Bone-rotation mode (`0x44`) `[CONFIRMED]`.
+    pub bone_rotation: i32,
+    /// Flip-loop time (`0x48`) `[CONFIRMED]`.
+    pub flip_loop_time: u16,
+    /// Texture-loop alpha (`0x4A`) `[CONFIRMED]`.
+    pub texture_loop_alpha: u16,
     /// Active keyframe count per track (`0x4C`, `3..=8` observed) `[CONFIRMED]`.
     pub keyframe_count: u32,
-    /// Active sub-emitter track count (`0x50`, `1..=15` observed) `[CONFIRMED]`.
-    pub track_count: u32,
+    /// Active particle/track count (`0x50`, `1..=15` observed) `[CONFIRMED]`.
+    pub particle_count: u32,
     /// Camera visibility cull distance in world units (`f32` at `0x54`) `[CONFIRMED]`.
     pub cull_distance: f32,
-    /// Trailing emitter offset/parameter floats (`3 x f32` at `0x58..0x64`) `[CONFIRMED]`.
-    pub tail_floats_0x58: [f32; 3],
+    /// Lifetime in milliseconds (`u32` at `0x58`; `0` = forever) `[CONFIRMED]`.
+    pub lifetime_ms: u32,
+    /// Cycle time in milliseconds (`u32` at `0x5C`) `[CONFIRMED]`.
+    pub cycle_ms: u32,
+    /// Texture-frame cycle time in milliseconds (`u32` at `0x60`) `[CONFIRMED]`.
+    pub texture_cycle_ms: u32,
     /// Active keyframe tracks decoded from the `14 x 480 B` curve blocks (`0x0064..0x1AA4`).
     pub tracks: Vec<ParticleTrack>,
 }
@@ -535,35 +573,37 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
                 let b = |blk: usize| PART_EFFECT_HEADER_BYTES + blk * 480 + cell;
                 let time = read_f32_le(rec, b(0));
                 let color_argb = read_u32_le(rec, b(1));
-                let pos_xyz = [
+                let position_xyz = [
                     read_f32_le(rec, b(2)),
                     read_f32_le(rec, b(3)),
                     read_f32_le(rec, b(4)),
                 ];
                 let size_xy = [read_f32_le(rec, b(5)), read_f32_le(rec, b(6))];
-                let size_z_or_rot = read_f32_le(rec, b(7));
-                let rot_xy = [read_f32_le(rec, b(8)), read_f32_le(rec, b(9))];
-                let uv_or_param_xyz = [
+                let rotation_xyz = [
+                    read_f32_le(rec, b(7)),
+                    read_f32_le(rec, b(8)),
+                    read_f32_le(rec, b(9)),
+                ];
+                let cycle_radius_xyz = [
                     read_f32_le(rec, b(10)),
                     read_f32_le(rec, b(11)),
                     read_f32_le(rec, b(12)),
                 ];
-                let weight = read_f32_le(rec, b(13));
+                let flip_loop_wave = read_f32_le(rec, b(13));
                 let active = time != 0.0
                     || color_argb != 0
                     || size_xy[0] != 0.0
                     || size_xy[1] != 0.0
-                    || pos_xyz.iter().any(|&v| v != 0.0);
+                    || position_xyz.iter().any(|&v| v != 0.0);
                 if active {
                     keyframes.push(ParticleKeyframe {
                         time,
                         color_argb,
-                        pos_xyz,
+                        position_xyz,
                         size_xy,
-                        size_z_or_rot,
-                        rot_xy,
-                        uv_or_param_xyz,
-                        weight,
+                        rotation_xyz,
+                        cycle_radius_xyz,
+                        flip_loop_wave,
                     });
                 }
             }
@@ -579,17 +619,33 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
             id,
             mesh_id: read_i32_le(rec, 0x00),
             texture_id: read_u32_le(rec, 0x04),
-            sub_tex_or_shape: read_u32_le(rec, 0x08),
-            blend_flags_0x14: read_u32_le(rec, 0x14),
+            texture_count: read_u32_le(rec, 0x08),
+            texture_coord_x: rec[0x0C],
+            texture_coord_y: rec[0x0D],
+            texture_coord_z: u16::from_le_bytes([rec[0x0E], rec[0x0F]]),
+            rotation_random_xyz: [rec[0x10], rec[0x11], rec[0x12]],
+            position_random_mode: rec[0x13],
+            area: rec[0x14],
+            height: rec[0x15],
+            alpha_mode: u16::from_le_bytes([rec[0x16], rec[0x17]]),
+            zurite: rec[0x18],
+            fog: rec[0x19],
+            server_color: rec[0x1A],
+            resistance_over: rec[0x1B],
+            use_direction: rec[0x1C],
+            use_direction_extra: [rec[0x1D], rec[0x1E]],
             emitter_params,
+            visible_term: u16::from_le_bytes([rec[0x40], rec[0x41]]),
+            acceleration: u16::from_le_bytes([rec[0x42], rec[0x43]]),
+            bone_rotation: read_i32_le(rec, 0x44),
+            flip_loop_time: u16::from_le_bytes([rec[0x48], rec[0x49]]),
+            texture_loop_alpha: u16::from_le_bytes([rec[0x4A], rec[0x4B]]),
             keyframe_count: read_u32_le(rec, 0x4C),
-            track_count: read_u32_le(rec, 0x50),
+            particle_count: read_u32_le(rec, 0x50),
             cull_distance: read_f32_le(rec, 0x54),
-            tail_floats_0x58: [
-                read_f32_le(rec, 0x58),
-                read_f32_le(rec, 0x5C),
-                read_f32_le(rec, 0x60),
-            ],
+            lifetime_ms: read_u32_le(rec, 0x58),
+            cycle_ms: read_u32_le(rec, 0x5C),
+            texture_cycle_ms: read_u32_le(rec, 0x60),
             tracks,
         });
     }
@@ -825,9 +881,27 @@ mod tests {
         pe[0x4C..0x50].copy_from_slice(&5u32.to_le_bytes());
         pe[0x50..0x54].copy_from_slice(&2u32.to_le_bytes());
         pe[0x54..0x58].copy_from_slice(&50.0f32.to_le_bytes());
-        pe[0x58..0x5C].copy_from_slice(&0.0f32.to_le_bytes());
-        pe[0x5C..0x60].copy_from_slice(&0.0f32.to_le_bytes());
-        pe[0x60..0x64].copy_from_slice(&1.0f32.to_le_bytes());
+        pe[0x08..0x0C].copy_from_slice(&4u32.to_le_bytes());
+        pe[0x0C..0x0F].copy_from_slice(&[1, 2, 3]);
+        pe[0x10..0x13].copy_from_slice(&[1, 0, 1]);
+        pe[0x13] = 2;
+        pe[0x14] = 7;
+        pe[0x15] = 9;
+        pe[0x16..0x18].copy_from_slice(&2u16.to_le_bytes());
+        pe[0x18] = 1;
+        pe[0x19] = 1;
+        pe[0x1A] = 2;
+        pe[0x1B] = 1;
+        pe[0x1C] = 3;
+        pe[0x1D..0x1F].copy_from_slice(&[4, 5]);
+        pe[0x40..0x42].copy_from_slice(&2u16.to_le_bytes());
+        pe[0x42..0x44].copy_from_slice(&75u16.to_le_bytes());
+        pe[0x44..0x48].copy_from_slice(&(-1i32).to_le_bytes());
+        pe[0x48..0x4A].copy_from_slice(&3u16.to_le_bytes());
+        pe[0x4A..0x4C].copy_from_slice(&128u16.to_le_bytes());
+        pe[0x58..0x5C].copy_from_slice(&1000u32.to_le_bytes());
+        pe[0x5C..0x60].copy_from_slice(&1200u32.to_le_bytes());
+        pe[0x60..0x64].copy_from_slice(&600u32.to_le_bytes());
         // Track 0, key 1: time=0.25 (block 0), color=0xFFFFFFFF (block 1), size_x=1.5 (block 5)
         pe[100 + 4..100 + 8].copy_from_slice(&0.25f32.to_le_bytes());
         pe[100 + 480 + 4..100 + 480 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
@@ -837,11 +911,52 @@ mod tests {
         assert_eq!(parsed_pe[0].mesh_id, -1);
         assert_eq!(parsed_pe[0].texture_id, 40);
         assert_eq!(
-            (parsed_pe[0].keyframe_count, parsed_pe[0].track_count),
+            (parsed_pe[0].keyframe_count, parsed_pe[0].particle_count),
             (5, 2)
         );
+        assert_eq!(parsed_pe[0].texture_count, 4);
+        assert_eq!(
+            (
+                parsed_pe[0].texture_coord_x,
+                parsed_pe[0].texture_coord_y,
+                parsed_pe[0].texture_coord_z
+            ),
+            (1, 2, 3)
+        );
+        assert_eq!(parsed_pe[0].rotation_random_xyz, [1, 0, 1]);
+        assert_eq!(parsed_pe[0].position_random_mode, 2);
+        assert_eq!((parsed_pe[0].area, parsed_pe[0].height), (7, 9));
+        assert_eq!(parsed_pe[0].alpha_mode, 2);
+        assert_eq!(
+            (
+                parsed_pe[0].zurite,
+                parsed_pe[0].fog,
+                parsed_pe[0].server_color,
+                parsed_pe[0].resistance_over,
+                parsed_pe[0].use_direction,
+            ),
+            (1, 1, 2, 1, 3)
+        );
+        assert_eq!(parsed_pe[0].use_direction_extra, [4, 5]);
+        assert_eq!(
+            (
+                parsed_pe[0].visible_term,
+                parsed_pe[0].acceleration,
+                parsed_pe[0].bone_rotation,
+                parsed_pe[0].flip_loop_time,
+                parsed_pe[0].texture_loop_alpha,
+            ),
+            (2, 75, -1, 3, 128)
+        );
         assert!((parsed_pe[0].cull_distance - 50.0).abs() < 1e-6);
-        assert!((parsed_pe[0].tail_floats_0x58[2] - 1.0).abs() < 1e-6);
+        assert_eq!(
+            (
+                parsed_pe[0].lifetime_ms,
+                parsed_pe[0].cycle_ms,
+                parsed_pe[0].texture_cycle_ms
+            ),
+            (1000, 1200, 600)
+        );
         assert_eq!(parsed_pe[0].tracks.len(), 1);
         assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 1);
         assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);

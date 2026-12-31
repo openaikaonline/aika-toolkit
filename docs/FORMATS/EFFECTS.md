@@ -14,7 +14,7 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 |---|---:|---|---|---|
 | `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `blend_mode @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `offset_xyz @0x34..0x40`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
 | `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `offset_xyz @0x24..0x30`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail. |
-| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `keyframe_count @0x4C`, `track_count @0x50`, `cull_distance @0x54`, `tail_floats_0x58 @0x58..0x64`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
+| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `texture_count @0x08`, `keyframe_count @0x4C`, `particle_count @0x50`, `cull_distance @0x54`, `lifetime_ms @0x58`, `cycle_ms @0x5C`, `texture_cycle_ms @0x60`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
 | `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | 16 type tags at `0x06` and 16 little-endian IDs at `0x16`, followed by two 16-byte attachment arrays at `0x36` and `0x46` (default `0x18`). |
 | `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` | Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `offset_xyz @0x30..0x3C`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail. |
 | `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `offset_xyz @0x20..0x2C`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
@@ -64,21 +64,45 @@ Every `6,820`-byte record consists of a `100`-byte emitter header followed by `1
 |---:|---:|---|---|---|---|
 | `0x0000` | 4 | `i32` | `mesh_id` | `[CONFIRMED]` | `-1` (`0xFFFFFFFF`, `1,905×`) / `-2` / `-3` = billboard particle; `>= 0` = `EffectMeshList.bin` ID. |
 | `0x0004` | 4 | `u32` | `texture_id` | `[CONFIRMED]` | Index into `EffectTextureList.bin`. |
-| `0x0008` | 4 | `u32` | `sub_tex_or_shape` | `[CONFIRMED]` | Integer parameter parsed right after `texture_id` (`1` in `97.2%` of active records). |
-| `0x0014` | 4 | `u32` | `blend_flags_0x14` | `[CONFIRMED]` | Packed emitter flag bytes (`0x14..0x17`, `4 × u8` parsed by client). |
-| `0x0020` | 32 | `[f32; 8]` | `emitter_params` | `[CONFIRMED]` | Eight emitter float parameters parsed as `%f × 8` (angles `-3.14..6.28` rad, radii, speeds). |
+| `0x0008` | 4 | `u32` | `texture_count` | `[CONFIRMED]` | Number of texture frames (`1` in `97.2%` of active records); the runtime consumes the low `u16` as the frame count. |
+| `0x000C` | 1 | `u8` | `texture_coord_x` | `[CONFIRMED]` | Texture-coordination X (from the `(x,y,z)` source column). |
+| `0x000D` | 1 | `u8` | `texture_coord_y` | `[CONFIRMED]` | Texture-coordination Y. |
+| `0x000E` | 2 | `u16` | `texture_coord_z` | `[CONFIRMED]` | Texture-coordination Z. |
+| `0x0010` | 3 | `[u8; 3]` | `rotation_random_xyz` | `[CONFIRMED]` | Per-axis rotation-random enables. |
+| `0x0013` | 1 | `u8` | `position_random_mode` | `[CONFIRMED]` | `0` off, `1` on entity, `2` on particle. |
+| `0x0014` | 1 | `u8` | `area` | `[CONFIRMED]` | Stored as a byte after the client scales the source value by `DAT_00763374`. |
+| `0x0015` | 1 | `u8` | `height` | `[CONFIRMED]` | Stored as a byte after the client scales the source value by `DAT_00763374`. |
+| `0x0016` | 2 | `u16` | `alpha_mode` | `[CONFIRMED]` | Source `nAlpha`: `0` normal, `1` bright, `2` specular, `3` diffuse. |
+| `0x0018` | 1 | `u8` | `zurite` | `[CONFIRMED]` | Source label "Zurite": `0` on, `1` off. |
+| `0x0019` | 1 | `u8` | `fog` | `[CONFIRMED]` | `0` off, `1` on. |
+| `0x001A` | 1 | `u8` | `server_color` | `[CONFIRMED]` | `0` off, `1` on with alpha, `2` on without alpha. |
+| `0x001B` | 1 | `u8` | `resistance_over` | `[CONFIRMED]` | `0` stop, `1` return. |
+| `0x001C` | 1 | `u8` | `use_direction` | `[CONFIRMED]` | `0` none, `1` direction, `2` not-look-camera Y, `3` cycle motion, `4` sine wave, `5` direction variant. |
+| `0x001D` | 2 | `[u8; 2]` | `use_direction_extra` | `[UNKNOWN]` | The client parses two extra integers after `use_direction`, but the `.txt.bak` templates provide only one value. |
+| `0x0020` | 32 | `[f32; 8]` | `emitter_params` | `[CONFIRMED]` | `[velocity_min, velocity_max, angle_y_min, angle_y_max, angle_z_min, angle_z_max, gravity, resistance]`. |
+| `0x0040` | 2 | `u16` | `visible_term` | `[CONFIRMED]` | `0` always, `1` daytime, `2` night, `3` flip loop. |
+| `0x0042` | 2 | `u16` | `acceleration` | `[CONFIRMED]` | Source range `0..100`. |
+| `0x0044` | 4 | `i32` | `bone_rotation` | `[CONFIRMED]` | Source "Bone Rotation" mode. |
+| `0x0048` | 2 | `u16` | `flip_loop_time` | `[CONFIRMED]` | Texture-loop flip time. |
+| `0x004A` | 2 | `u16` | `texture_loop_alpha` | `[CONFIRMED]` | Texture-loop alpha. |
 | `0x004C` | 4 | `u32` | `keyframe_count` | `[CONFIRMED]` | Active keyframe count per track (`3..=8` observed across all active records). |
-| `0x0050` | 4 | `u32` | `track_count` | `[CONFIRMED]` | Active sub-emitter track count (`1..=15` observed across all active records). |
+| `0x0050` | 4 | `u32` | `particle_count` | `[CONFIRMED]` | Particle/track count (`1..=15` observed; the runtime reads the low byte and clamps it to `15`). |
 | `0x0054` | 4 | `f32` | `cull_distance` | `[CONFIRMED]` | Camera visibility cull radius in world units (`-50..500`, median `50.0`). |
-| `0x0058` | 12 | `[f32; 3]` | `tail_floats_0x58` | `[CONFIRMED]` | Three trailing emitter offset/parameter floats parsed as `%f × 3` (mostly `0.0`). |
+| `0x0058` | 4 | `u32` | `lifetime_ms` | `[CONFIRMED]` | Lifetime in milliseconds (`0` = forever). The binary stores an integer, not an `f32`. |
+| `0x005C` | 4 | `u32` | `cycle_ms` | `[CONFIRMED]` | Cycle time in milliseconds. |
+| `0x0060` | 4 | `u32` | `texture_cycle_ms` | `[CONFIRMED]` | Texture-frame cycle time in milliseconds (ignored when `texture_count` is `0`). |
 | `0x0064` | 480 | `[[f32; 8]; 15]` | `key_times` (block 0) | `[CONFIRMED]` | Normalized lifetime timestamps in `[0.0, 1.0]` (parsed `%f`). |
-| `0x0244` | 480 | `[[u32; 8]; 15]` | `key_colors` (block 1) | `[CONFIRMED]` | `D3DCOLOR` ARGB keyframe colors (parsed `%X`, e.g. `0xFFFFFFFF`, `0xAAFF0000`). |
-| `0x0424` | 1,440 | `3 × 480 B` | `pos_xyz` (blocks 2..4) | `[CONFIRMED]` | Three float keyframe channels (parsed `%f × 3`; position/velocity `[x, y, z]`). |
+| `0x0244` | 480 | `[[u32; 8]; 15]` | `key_colors` (block 1) | `[CONFIRMED]` | `D3DCOLOR` ARGB keyframe colors (parsed `%X`, e.g. `0xFFFFFFFF`, `0xAAFF0000`). Format confirmed; a runtime read was not located in the inspected decompilation. |
+| `0x0424` | 1,440 | `3 × 480 B` | `position_xyz` (blocks 2..4) | `[CONFIRMED]` | Three float keyframe channels (source `x,y,z`); the renderer adds them to the particle position as offsets. |
 | `0x09C4` | 960 | `2 × 480 B` | `size_xy` (blocks 5..6) | `[CONFIRMED]` | Width / height scale curves (parsed `%f × 2`; active in `99.9%` of records). |
-| `0x0D84` | 480 | `[[f32; 8]; 15]` | `size_z_or_rot` (block 7) | `[CONFIRMED]` | Float keyframe channel 7 (parsed `%f`). |
-| `0x0F64` | 960 | `2 × 480 B` | `rot_xy` (blocks 8..9) | `[CONFIRMED]` | Two float keyframe channels (parsed `%f × 2`). |
-| `0x1324` | 1,440 | `3 × 480 B` | `uv_or_param_xyz` (blocks 10..12) | `[CONFIRMED]` | Three float keyframe channels (parsed `%f × 3`). |
-| `0x18C4` | 480 | `[[f32; 8]; 15]` | `weight` (block 13) | `[CONFIRMED]` | Trailing float keyframe channel 13 (parsed `%f`; median `1.0`). |
+| `0x0D84` | 1,440 | `3 × 480 B` | `rotation_xyz` (blocks 7..9) | `[CONFIRMED]` | Three rotation-angle channels; the renderer interpolates all three and uses them together as a three-angle rotation. |
+| `0x1324` | 1,440 | `3 × 480 B` | `cycle_radius_xyz` (blocks 10..12) | `[CONFIRMED]` | Cycle-motion radius `(x,y,z)`; used when `use_direction == 3` (cycle motion). |
+| `0x18C4` | 480 | `[[f32; 8]; 15]` | `flip_loop_wave` (block 13) | `[CONFIRMED]` | Flip-loop wave endpoint; consumed only when `visible_term == 3` (flip loop), together with `texture_loop_alpha`. |
+
+The header names and layout above come from the client's `PartEffect` text parser and the original
+`Part*.txt.bak` templates shipped with the BR and rafinhakartss clients. The earlier interpretation
+of `0x58..0x60` as floats was wrong: real records store integer milliseconds there (for example
+`1000` at `0x58`), and the runtime reads them as `int`.
 
 ## 2.2. `SkillEffect.bin` link slots [CONFIRMED]
 
