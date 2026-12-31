@@ -28,14 +28,16 @@ little-endian byte order.
 
 | Byte offset | Type | Export | Evidence |
 |---:|---|---|---|
-| 0, 4, 8 | Three `u32` values | `lifetime_ms`, `period_ms`, `cycle_ms` | [HYPOTHESIS] Timing roles and units. The export keeps all three values, including zeros. |
-| 13 | `u8` | Length of `children` | [CONFIRMED] Up to 16 slots. A larger count is a structural error. |
-| 100 | `f32[16]` | `phase` | [HYPOTHESIS] Start phase within a cycle. Values above 1 occur. |
+| 0, 4, 8 | Three `u32` values | `lifetime_ms`, `period_ms`, `cycle_ms` | [CONFIRMED] Lifetime, repeat period and child-spawn cycle in the client's integer timebase (milliseconds; units not proven statically). Zero defaults: period→lifetime, cycle→period. Lifetime `0` never expires. The export keeps all three raw values. |
+| 12 | `u8` | Omitted | [CONFIRMED] Outer loop bound (group count); `1` in every nonempty row of all five local variants. The client clamps text-parsed values above `1` to `1`. |
+| 13 | `u8` | Length of `children` | [CONFIRMED] Children per group, up to 16 slots. A larger count is a structural error. |
+| 100 | `f32[16]` | `phase` | [CONFIRMED] Child start threshold as a normalized fraction of the cycle: the client spawns the child only when the cycle phase is greater than this value. Observed `0..2.7`; values above `1` never satisfy the test and appear in every local variant. |
 | 164 | `u8[16]` | `effect_type` | [CONFIRMED] Raw tag byte, including unrecognized values. |
-| 180 | `u8[16]` | `flags` | [UNKNOWN] Per-slot byte, exported without interpretation. |
+| 180 | `u8[16]` | `flags` | [UNKNOWN] Per-slot byte passed as an integer/float parameter to child spawn routines. Observed values `0..3`; the exact client meaning is unresolved. |
 | 196 | `u32[16]` | `effect_id` | [CONFIRMED] Row index in the target effect table. |
-| 260, 324, 388 | Three `f32[16]` arrays | `offset_xyz` | [HYPOTHESIS] X, Y and Z offsets in file order. |
-| 12, 14–99, 452–515 | Other bytes | Omitted | [UNKNOWN] Outside this decoder's scope. |
+| 260, 324, 388 | Three `f32[16]` arrays | `offset_xyz` | [CONFIRMED] X, Y and Z child-position offsets in file order; the client adds them to the interpolated child position before spawning. |
+| 452 | `u32[16]` | `color_argb` | [CONFIRMED] Per-child `D3DCOLOR` override. Zero falls back to the container's default color; the client unpacks the ARGB bytes in `FUN_0065b370`. |
+| 14–99 | Other bytes | Omitted | [UNKNOWN] Outside this decoder's scope. |
 
 The `effects` command writes `contain_effects.json` even with `--limit 0`. It records the mapping
 from `ContainEffect.bin` to the exported filename in `manifest.json` with kind `effect`.
@@ -48,6 +50,9 @@ become zero, as in the other effect parsers.
 [CONFIRMED] Three samples contained 2,200, 2,400 and 2,400 rows. All 6,505 nonempty rows
 declared 1–16 slots. No nonzero tag or ID occurred beyond the declared count. A 2,400-row
 file also divides into 3,870 blocks of 320 bytes, so divisibility alone cannot validate the layout.
+The local client copies inspected during the audit contain `2,174` (`5F58C544…`),
+`2,268` (`9A8FB00D…`), `2,275` (`ED7BC949…`), `2,205` (`704E46A8…`) and `1,960`
+(`373A0BD9…`, the 2,200-row table) nonempty rows. Byte `12` is `1` in every nonempty row.
 
 The audit counts nonzero child IDs in `contain_effect_links_total`. A link contributes to
 `contain_effect_links_resolved` only if its target row is nonempty in the matching table

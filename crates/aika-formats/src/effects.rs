@@ -695,6 +695,8 @@ pub struct ContainEffectChild {
     pub flags: u8,
     pub phase: f32,
     pub offset_xyz: [f32; 3],
+    /// Per-child `D3DCOLOR` (bytes `452..516`) `[CONFIRMED]`; zero falls back to the container's default color.
+    pub color_argb: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -747,6 +749,7 @@ pub fn parse_contain_effects(data: &[u8]) -> Result<Vec<ContainEffectRecord>, Ef
                     read_f32_le(rec, 324 + off),
                     read_f32_le(rec, 388 + off),
                 ],
+                color_argb: read_u32_le(rec, 452 + off),
             });
         }
         out.push(ContainEffectRecord {
@@ -981,6 +984,8 @@ mod tests {
         for (offset, value) in [(160, 1.5f32), (320, -2.0), (384, 3.0), (448, 4.0)] {
             row[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
         }
+        row[452..456].copy_from_slice(&0xAA11_2233u32.to_le_bytes());
+        row[512..516].copy_from_slice(&0xFF00_00FFu32.to_le_bytes());
 
         let records = parse_contain_effects(&data).unwrap();
         assert_eq!(records.len(), 1);
@@ -997,6 +1002,8 @@ mod tests {
         assert_eq!(last.effect_id, 0x1234_5678);
         assert_eq!(last.phase, 1.5);
         assert_eq!(last.offset_xyz, [-2.0, 3.0, 4.0]);
+        assert_eq!(rec.children[0].color_argb, 0xAA11_2233);
+        assert_eq!(last.color_argb, 0xFF00_00FF);
     }
 
     #[test]
