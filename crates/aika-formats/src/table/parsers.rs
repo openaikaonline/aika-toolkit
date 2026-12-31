@@ -25,6 +25,17 @@ fn rd_i32(buf: &[u8], off: usize) -> i32 {
     i32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
 }
 
+fn rd_u8(buf: &[u8], off: usize) -> u8 {
+    buf[off]
+}
+
+/// Reads a `u16` that is only present in longer record variants; shorter records yield `0`.
+fn rd_u16_opt(buf: &[u8], off: usize) -> u16 {
+    buf.get(off..off + 2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .unwrap_or(0)
+}
+
 /// Summary metadata shared by exported JSON tables.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TableMeta {
@@ -59,14 +70,21 @@ pub struct ItemRecord {
     pub name: String,
     pub name_alt: String,
     pub description: String,
+    /// Raw `u16` at 0x100: `CanAgroup` (low byte) and `Unknow` (high byte) in the server struct.
     pub is_stackable: u16,
     pub item_type: u16,
     pub use_flag_0x104: u32,
     pub subtype_0x108: i32,
+    /// Low 16 bits of `effect_group_0x10c` (`UseEffect` in the server struct).
+    pub use_effect: u16,
     pub effect_group_0x10c: u32,
-    pub honor_cost: u32,
-    pub medal_cost: u32,
+    pub delay_use: u32,
+    pub price_honor: u32,
+    pub price_medal: u32,
+    pub price_gold: u32,
+    /// Gold buy price confirmed in the client UI (server struct name: `SellPrince`).
     pub buy_price: u32,
+    /// Gold sell price confirmed in the client UI (server struct name: `Null_0`).
     pub sell_price: u32,
     pub class_mask: u16,
     /// Visual mesh/appearance group ID at record offset 0x12E (302).
@@ -81,17 +99,29 @@ pub struct ItemRecord {
     pub texture_variants_extra: [u16; 3],
     pub icon_id: u16,
     pub max_stack: u16,
+    pub set_id: u16,
+    pub expires: bool,
     pub min_level: u16,
-    pub patk: u16,
-    pub pdef: u16,
-    pub matk: u16,
-    pub mdef: u16,
-    pub quality: u16,
+    pub duration: u32,
+    pub atk_fis: u16,
+    pub def_fis: u16,
+    pub mag_atk: u16,
+    pub def_mag: u16,
+    pub hp: u16,
+    pub mp: u16,
+    pub rarity: u8,
+    pub trade_type: u8,
     pub durability: u16,
     pub effects: [u16; 3],
     pub effect_values: [u16; 3],
+    pub change: bool,
+    pub reduction: bool,
+    pub fortification: bool,
     pub rank: u8,
     pub max_level: u16,
+    pub type_price_item: u16,
+    pub type_price_item_value: u16,
+    pub can_sealed: u16,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,9 +187,12 @@ pub fn parse_item_list_with_policy(
             item_type: rd_u16(rec, 0x102),
             use_flag_0x104: rd_u32(rec, 0x104),
             subtype_0x108: rd_i32(rec, 0x108),
+            use_effect: rd_u16(rec, 0x10C),
             effect_group_0x10c: rd_u32(rec, 0x10C),
-            honor_cost: rd_u32(rec, 0x11C),
-            medal_cost: rd_u32(rec, 0x120),
+            delay_use: rd_u32(rec, 0x114),
+            price_honor: rd_u32(rec, 0x118),
+            price_medal: rd_u32(rec, 0x11C),
+            price_gold: rd_u32(rec, 0x120),
             buy_price: rd_u32(rec, 0x124),
             sell_price: rd_u32(rec, 0x128),
             class_mask: rd_u16(rec, 0x12C),
@@ -170,17 +203,29 @@ pub fn parse_item_list_with_policy(
             texture_variants_extra: [rd_u16(rec, 0x13A), rd_u16(rec, 0x13C), rd_u16(rec, 0x13E)],
             icon_id: rd_u16(rec, 0x140),
             max_stack: rd_u16(rec, 0x142),
+            set_id: rd_u16(rec, 0x144),
+            expires: rd_u8(rec, 0x148) != 0,
             min_level: rd_u16(rec, 0x14A),
-            patk: rd_u16(rec, 0x168),
-            pdef: rd_u16(rec, 0x16A),
-            matk: rd_u16(rec, 0x16C),
-            mdef: rd_u16(rec, 0x16E),
-            quality: rd_u16(rec, 0x186),
+            duration: rd_u32(rec, 0x150),
+            atk_fis: rd_u16(rec, 0x166),
+            def_fis: rd_u16(rec, 0x168),
+            mag_atk: rd_u16(rec, 0x16A),
+            def_mag: rd_u16(rec, 0x16C),
+            hp: rd_u16(rec, 0x174),
+            mp: rd_u16(rec, 0x176),
+            rarity: rd_u8(rec, 0x186),
+            trade_type: rd_u8(rec, 0x189),
             durability: rd_u16(rec, 0x196),
             effects: [rd_u16(rec, 0x19C), rd_u16(rec, 0x19E), rd_u16(rec, 0x1A0)],
             effect_values: [rd_u16(rec, 0x1A2), rd_u16(rec, 0x1A4), rd_u16(rec, 0x1A6)],
-            rank: rec[0x1AB],
+            change: rd_u8(rec, 0x1A8) != 0,
+            reduction: rd_u8(rec, 0x1A9) != 0,
+            fortification: rd_u8(rec, 0x1AA) != 0,
+            rank: rd_u8(rec, 0x1AB),
             max_level: rd_u16(rec, 0x1B0),
+            type_price_item: rd_u16_opt(rec, 0x1B8),
+            type_price_item_value: rd_u16_opt(rec, 0x1BA),
+            can_sealed: rd_u16_opt(rec, 0x1CC),
         });
     }
 
@@ -207,10 +252,12 @@ pub fn parse_item_list_with_policy(
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillRecord {
     pub id: usize,
-    pub icon_id: u32,
+    /// `Index` in the server struct; the buff group shared by skill ranks.
+    pub buff_group: u32,
     pub required_level: u32,
     pub max_level: u32,
     pub level: u32,
+    /// `Classification` in the server struct.
     pub skill_group_0x10: u32,
     pub name: String,
     pub name_alt: String,
@@ -218,10 +265,33 @@ pub struct SkillRecord {
     pub learn_price: i32,
     pub class_id: i32,
     pub mp_cost: i32,
+    pub facion_cost: u32,
+    pub pre_cooldown: u32,
     pub cooldown_ms: i32,
+    pub cooldown_type: u32,
+    pub target_type: u32,
+    pub unique_type: u32,
+    pub max_targets: u32,
+    pub unknown_0xcc: u32,
+    pub range: u32,
+    pub damage_range: u32,
+    pub success_rate: u32,
+    pub aggressive: u32,
+    pub buff_debuff: u32,
+    pub attribute: i32,
+    pub damage: u32,
+    pub additional_damage: u32,
+    pub effect_ids: [i32; 4],
+    pub effect_values: [i32; 4],
+    pub duration: u32,
+    pub passive_effect_ids: [u32; 3],
+    pub passive_effect_values: [i32; 3],
     pub cast_time_ms: i32,
     pub impact_delay_ms: i32,
     pub projectile_speed: i32,
+    pub self_animation: u32,
+    pub target_animation: u32,
+    /// `Anim` in the server struct (animation id at 0x164).
     pub effect_id: i32,
     pub target_effect_id: i32,
     pub buff_effect_id: i32,
@@ -275,7 +345,8 @@ pub fn parse_skill_data_with_policy(
         if name.is_empty() && name_alt.is_empty() {
             continue;
         }
-        let (description, enc_d) = decode_cstr_with_profile(&rec[428..684], enc, fb);
+        let description_end = rec.len().min(716);
+        let (description, enc_d) = decode_cstr_with_profile(&rec[428..description_end], enc, fb);
         if !name.is_empty() {
             *encoding_counts.entry(enc_n.to_string()).or_insert(0) += 1;
         }
@@ -287,7 +358,7 @@ pub fn parse_skill_data_with_policy(
         }
         records.push(SkillRecord {
             id,
-            icon_id: rd_u32(rec, 0),
+            buff_group: rd_u32(rec, 0),
             required_level: rd_u32(rec, 4),
             max_level: rd_u32(rec, 8),
             level: rd_u32(rec, 12),
@@ -298,10 +369,42 @@ pub fn parse_skill_data_with_policy(
             learn_price: rd_i32(rec, 152),
             class_id: rd_i32(rec, 156),
             mp_cost: rd_i32(rec, 172),
+            facion_cost: rd_u32(rec, 176),
+            pre_cooldown: rd_u32(rec, 180),
             cooldown_ms: rd_i32(rec, 184),
+            cooldown_type: rd_u32(rec, 188),
+            target_type: rd_u32(rec, 192),
+            unique_type: rd_u32(rec, 196),
+            max_targets: rd_u32(rec, 200),
+            unknown_0xcc: rd_u32(rec, 204),
+            range: rd_u32(rec, 208),
+            damage_range: rd_u32(rec, 212),
+            success_rate: rd_u32(rec, 216),
+            aggressive: rd_u32(rec, 220),
+            buff_debuff: rd_u32(rec, 224),
+            attribute: rd_i32(rec, 228),
+            damage: rd_u32(rec, 248),
+            additional_damage: rd_u32(rec, 252),
+            effect_ids: [
+                rd_i32(rec, 260),
+                rd_i32(rec, 264),
+                rd_i32(rec, 268),
+                rd_i32(rec, 272),
+            ],
+            effect_values: [
+                rd_i32(rec, 276),
+                rd_i32(rec, 280),
+                rd_i32(rec, 284),
+                rd_i32(rec, 288),
+            ],
+            duration: rd_u32(rec, 292),
+            passive_effect_ids: [rd_u32(rec, 296), rd_u32(rec, 300), rd_u32(rec, 304)],
+            passive_effect_values: [rd_i32(rec, 308), rd_i32(rec, 312), rd_i32(rec, 316)],
             cast_time_ms: rd_i32(rec, 320),
             impact_delay_ms: rd_i32(rec, 324),
             projectile_speed: rd_i32(rec, 328),
+            self_animation: rd_u32(rec, 344),
+            target_animation: rd_u32(rec, 348),
             effect_id: rd_i32(rec, 356),
             target_effect_id: rd_i32(rec, 360),
             buff_effect_id: rd_i32(rec, 408),

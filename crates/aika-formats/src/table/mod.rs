@@ -136,8 +136,32 @@ mod tests {
         let r1 = &mut plain[rec_size..2 * rec_size];
         r1[0..10].copy_from_slice(b"Iron Sword");
         r1[0x102..0x104].copy_from_slice(&11u16.to_le_bytes()); // item_type
+        r1[0x10C..0x10E].copy_from_slice(&57u16.to_le_bytes()); // use_effect
+        r1[0x118..0x11C].copy_from_slice(&10u32.to_le_bytes()); // price_honor
+        r1[0x11C..0x120].copy_from_slice(&20u32.to_le_bytes()); // price_medal
+        r1[0x120..0x124].copy_from_slice(&30u32.to_le_bytes()); // price_gold
+        r1[0x124..0x128].copy_from_slice(&200u32.to_le_bytes()); // buy_price
+        r1[0x128..0x12C].copy_from_slice(&40u32.to_le_bytes()); // sell_price
         r1[0x12E..0x130].copy_from_slice(&5u16.to_le_bytes()); // mesh_id_equip
         r1[0x138..0x13A].copy_from_slice(&3u16.to_le_bytes()); // texture_id
+        r1[0x144..0x146].copy_from_slice(&122u16.to_le_bytes()); // set_id
+        r1[0x148] = 1; // expires
+        r1[0x14A..0x14C].copy_from_slice(&75u16.to_le_bytes()); // min_level
+        r1[0x150..0x154].copy_from_slice(&600u32.to_le_bytes()); // duration
+        r1[0x166..0x168].copy_from_slice(&449u16.to_le_bytes()); // atk_fis
+        r1[0x168..0x16A].copy_from_slice(&12u16.to_le_bytes()); // def_fis
+        r1[0x16A..0x16C].copy_from_slice(&34u16.to_le_bytes()); // mag_atk
+        r1[0x16C..0x16E].copy_from_slice(&56u16.to_le_bytes()); // def_mag
+        r1[0x174..0x176].copy_from_slice(&789u16.to_le_bytes()); // hp
+        r1[0x176..0x178].copy_from_slice(&321u16.to_le_bytes()); // mp
+        r1[0x186] = 3; // rarity
+        r1[0x189] = 2; // trade_type
+        r1[0x1A8] = 1; // change
+        r1[0x1A9] = 1; // reduction
+        r1[0x1AA] = 1; // fortification
+        r1[0x1B8..0x1BA].copy_from_slice(&1u16.to_le_bytes()); // type_price_item
+        r1[0x1BA..0x1BC].copy_from_slice(&5u16.to_le_bytes()); // type_price_item_value
+        r1[0x1CC..0x1CE].copy_from_slice(&7u16.to_le_bytes()); // can_sealed
 
         let csum = compute_sum32(
             &plain,
@@ -159,6 +183,30 @@ mod tests {
         assert_eq!(parsed.records[0].name, "Iron Sword");
         assert_eq!(parsed.records[0].mesh_id_equip, 5);
         assert_eq!(parsed.records[0].texture_id, 3);
+        assert_eq!(parsed.records[0].use_effect, 57);
+        assert_eq!(parsed.records[0].price_honor, 10);
+        assert_eq!(parsed.records[0].price_medal, 20);
+        assert_eq!(parsed.records[0].price_gold, 30);
+        assert_eq!(parsed.records[0].buy_price, 200);
+        assert_eq!(parsed.records[0].sell_price, 40);
+        assert_eq!(parsed.records[0].set_id, 122);
+        assert!(parsed.records[0].expires);
+        assert_eq!(parsed.records[0].min_level, 75);
+        assert_eq!(parsed.records[0].duration, 600);
+        assert_eq!(parsed.records[0].atk_fis, 449);
+        assert_eq!(parsed.records[0].def_fis, 12);
+        assert_eq!(parsed.records[0].mag_atk, 34);
+        assert_eq!(parsed.records[0].def_mag, 56);
+        assert_eq!(parsed.records[0].hp, 789);
+        assert_eq!(parsed.records[0].mp, 321);
+        assert_eq!(parsed.records[0].rarity, 3);
+        assert_eq!(parsed.records[0].trade_type, 2);
+        assert!(parsed.records[0].change);
+        assert!(parsed.records[0].reduction);
+        assert!(parsed.records[0].fortification);
+        assert_eq!(parsed.records[0].type_price_item, 1);
+        assert_eq!(parsed.records[0].type_price_item_value, 5);
+        assert_eq!(parsed.records[0].can_sealed, 7);
 
         // Corrupt checksum byte and ensure rejection
         let last = file.len() - 1;
@@ -174,6 +222,113 @@ mod tests {
         assert!(!lenient.meta.checksum_ok);
         assert!(lenient.meta.roundtrip_ok);
         assert_eq!(lenient.records.len(), 1);
+    }
+
+    #[test]
+    fn synthetic_skill_data_full_record() {
+        let reg = ProfileRegistry::load_builtins().expect("builtins");
+        let prof = reg.get("header12_suffix6_sl304").expect("profile");
+
+        let rec_size = prof.tables.skill_data.record_size;
+        assert_eq!(rec_size, 720);
+        let mut plain = vec![0u8; rec_size];
+        plain[20..29].copy_from_slice(b"Berserker");
+        plain[84..89].copy_from_slice(b"Furia");
+        plain[0..4].copy_from_slice(&5u32.to_le_bytes()); // buff_group
+        plain[4..8].copy_from_slice(&10u32.to_le_bytes()); // required_level
+        plain[8..12].copy_from_slice(&10u32.to_le_bytes()); // max_level
+        plain[12..16].copy_from_slice(&1u32.to_le_bytes()); // level
+        plain[16..20].copy_from_slice(&6u32.to_le_bytes()); // skill_group_0x10
+        plain[148..152].copy_from_slice(&1i32.to_le_bytes()); // learn_skill_point
+        plain[152..156].copy_from_slice(&50i32.to_le_bytes()); // learn_price
+        plain[156..160].copy_from_slice(&3i32.to_le_bytes()); // class_id
+        plain[172..176].copy_from_slice(&76i32.to_le_bytes()); // mp_cost
+        plain[176..180].copy_from_slice(&7u32.to_le_bytes()); // facion_cost
+        plain[180..184].copy_from_slice(&100u32.to_le_bytes()); // pre_cooldown
+        plain[184..188].copy_from_slice(&6000i32.to_le_bytes()); // cooldown_ms
+        plain[188..192].copy_from_slice(&2u32.to_le_bytes()); // cooldown_type
+        plain[192..196].copy_from_slice(&1u32.to_le_bytes()); // target_type
+        plain[196..200].copy_from_slice(&3u32.to_le_bytes()); // unique_type
+        plain[200..204].copy_from_slice(&4u32.to_le_bytes()); // max_targets
+        plain[204..208].copy_from_slice(&5u32.to_le_bytes()); // unknown_0xcc
+        plain[208..212].copy_from_slice(&200u32.to_le_bytes()); // range
+        plain[212..216].copy_from_slice(&300u32.to_le_bytes()); // damage_range
+        plain[216..220].copy_from_slice(&95u32.to_le_bytes()); // success_rate
+        plain[220..224].copy_from_slice(&1u32.to_le_bytes()); // aggressive
+        plain[224..228].copy_from_slice(&1u32.to_le_bytes()); // buff_debuff
+        plain[228..232].copy_from_slice(&(-1i32).to_le_bytes()); // attribute
+        plain[248..252].copy_from_slice(&123u32.to_le_bytes()); // damage
+        plain[252..256].copy_from_slice(&45u32.to_le_bytes()); // additional_damage
+        for (index, value) in [51i32, 46, 133, 42].iter().enumerate() {
+            let off = 260 + index * 4;
+            plain[off..off + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        for (index, value) in [-2i32, 5, 6, 1].iter().enumerate() {
+            let off = 276 + index * 4;
+            plain[off..off + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        plain[292..296].copy_from_slice(&600u32.to_le_bytes()); // duration
+        plain[296..300].copy_from_slice(&465u32.to_le_bytes()); // passive_effect_ids[0]
+        plain[300..304].copy_from_slice(&2u32.to_le_bytes()); // passive_effect_ids[1]
+        plain[304..308].copy_from_slice(&7u32.to_le_bytes()); // passive_effect_ids[2]
+        plain[308..312].copy_from_slice(&5i32.to_le_bytes()); // passive_effect_values[0]
+        plain[312..316].copy_from_slice(&10i32.to_le_bytes()); // passive_effect_values[1]
+        plain[316..320].copy_from_slice(&15i32.to_le_bytes()); // passive_effect_values[2]
+        plain[320..324].copy_from_slice(&2000i32.to_le_bytes()); // cast_time_ms
+        plain[344..348].copy_from_slice(&9u32.to_le_bytes()); // self_animation
+        plain[348..352].copy_from_slice(&26u32.to_le_bytes()); // target_animation
+        plain[356..360].copy_from_slice(&209i32.to_le_bytes()); // effect_id
+        plain[428..444].copy_from_slice(b"Test description");
+
+        let csum = compute_sum32(&plain, 1, rec_size, prof.tables.skill_data.checksum_start_k);
+        let enc = encrypt_bytes(&plain, CipherKind::BinKey2);
+
+        let mut file = Vec::new();
+        file.extend_from_slice(b"XX00010S\0\0\0\0");
+        file.extend_from_slice(&enc);
+        file.extend_from_slice(&csum.to_le_bytes());
+
+        let parsed = parse_skill_data(&file, prof).expect("parse synthetic skill_data");
+        assert!(parsed.meta.checksum_ok);
+        assert_eq!(parsed.records.len(), 1);
+        let record = &parsed.records[0];
+        assert_eq!(record.name, "Berserker");
+        assert_eq!(record.name_alt, "Furia");
+        assert_eq!(record.buff_group, 5);
+        assert_eq!(record.required_level, 10);
+        assert_eq!(record.max_level, 10);
+        assert_eq!(record.level, 1);
+        assert_eq!(record.skill_group_0x10, 6);
+        assert_eq!(record.learn_skill_point, 1);
+        assert_eq!(record.learn_price, 50);
+        assert_eq!(record.class_id, 3);
+        assert_eq!(record.mp_cost, 76);
+        assert_eq!(record.facion_cost, 7);
+        assert_eq!(record.pre_cooldown, 100);
+        assert_eq!(record.cooldown_ms, 6000);
+        assert_eq!(record.cooldown_type, 2);
+        assert_eq!(record.target_type, 1);
+        assert_eq!(record.unique_type, 3);
+        assert_eq!(record.max_targets, 4);
+        assert_eq!(record.unknown_0xcc, 5);
+        assert_eq!(record.range, 200);
+        assert_eq!(record.damage_range, 300);
+        assert_eq!(record.success_rate, 95);
+        assert_eq!(record.aggressive, 1);
+        assert_eq!(record.buff_debuff, 1);
+        assert_eq!(record.attribute, -1);
+        assert_eq!(record.damage, 123);
+        assert_eq!(record.additional_damage, 45);
+        assert_eq!(record.effect_ids, [51, 46, 133, 42]);
+        assert_eq!(record.effect_values, [-2, 5, 6, 1]);
+        assert_eq!(record.duration, 600);
+        assert_eq!(record.passive_effect_ids, [465, 2, 7]);
+        assert_eq!(record.passive_effect_values, [5, 10, 15]);
+        assert_eq!(record.cast_time_ms, 2000);
+        assert_eq!(record.self_animation, 9);
+        assert_eq!(record.target_animation, 26);
+        assert_eq!(record.effect_id, 209);
+        assert_eq!(record.description, "Test description");
     }
 
     #[test]

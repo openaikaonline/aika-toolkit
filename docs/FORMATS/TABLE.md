@@ -86,23 +86,27 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 
 ### 4.1 `ItemList<suffix>.bin` (`item_list`)
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 192` (`0xC0`); confirmed on the BR `ItemList6.bin` and TK `ItemList11.bin` checksums.
-- **Record size**: `464` B (modern profiles) or `448` B / `452` B (earlier profiles, configured in `profiles/*.toml`).
+- **Record size**: `464` B (modern profiles) or `448` B (earlier profiles, configured in `profiles/*.toml`). Fields at `0x1B8` and beyond decode as `0` when the record is shorter than `464` B.
 - **Observed counts**: `31,000` slots (`18,921` active in `header12_suffix6_sl304`; `17,792` active in `header12_suffix11_sl72`).
+- **Layout source**: cross-checked byte-for-byte against the game's `TItemFromList` record definition (`Src/Data/FilesData.pas`, 464 B) and the client tables.
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x000` | `char[64]` | `name` | `[CONFIRMED]` | Primary display name |
-| `0x040` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate name |
+| `0x000` | `char[64]` | `name` | `[CONFIRMED]` | Primary display name (server struct: `Name`) |
+| `0x040` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate name (server struct: `NameEnglish`) |
 | `0x080` | `char[128]` | `description` | `[CONFIRMED]` | Tooltip description |
-| `0x100` | `u16` | `is_stackable` | `[CONFIRMED]` | Stackability flag |
+| `0x100` | `u16` | `is_stackable` | `[CONFIRMED]` | `CanAgroup` (low byte) + `Unknow` (high byte) |
 | `0x102` | `u16` | `item_type` | `[CONFIRMED]` | Item category / equipment slot |
 | `0x104` | `u32` | `use_flag_0x104` | `[CONFIRMED]` | Item usage / category flag read directly from the item CSV/table loader |
 | `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Signed item sub-type integer |
+| `0x10C` | `u16` | `use_effect` | `[CONFIRMED]` | `UseEffect` (low 16 bits of `effect_group_0x10c`) |
 | `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Item effect/use group index checked by client item handlers |
-| `0x11C` | `u32` | `honor_cost` | `[OUT-OF-SCOPE]` | Server-side economy honor-point purchase cost |
-| `0x120` | `u32` | `medal_cost` | `[OUT-OF-SCOPE]` | Server-side economy medal purchase cost |
-| `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price |
-| `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price |
+| `0x114` | `u32` | `delay_use` | `[OUT-OF-SCOPE]` | Use delay |
+| `0x118` | `u32` | `price_honor` | `[OUT-OF-SCOPE]` | Honor price |
+| `0x11C` | `u32` | `price_medal` | `[OUT-OF-SCOPE]` | Medal price |
+| `0x120` | `u32` | `price_gold` | `[OUT-OF-SCOPE]` | Server-structured gold price |
+| `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price (server struct name: `SellPrince`) |
+| `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price (server struct name: `Null_0`) |
 | `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Allowed class bitmask |
 | `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see §5) |
 | `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | Primary equipment mesh model variant (first of 4 variant slots `0x130..0x136`) |
@@ -111,13 +115,31 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x13A..0x13E` | `[u16; 3]` | `texture_variants_extra` | `[CONFIRMED]` | Secondary visual texture variant slots matching `mesh_variants_extra` |
 | `0x140` | `u16` | `icon_id` | `[CONFIRMED]` | Icon atlas index (`UI/ItemIcons*.jit`) |
 | `0x142` | `u16` | `max_stack` | `[CONFIRMED]` | Maximum stack count |
-| `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement |
-| `0x168..0x16E` | `4 x u16` | `patk`, `pdef`, `matk`, `mdef` | `[CONFIRMED]` | Physical/magical attack and defense |
-| `0x186` | `u16` | `quality` | `[OUT-OF-SCOPE]` | Server-side item grade/rarity tier |
+| `0x144` | `u16` | `set_id` | `[CONFIRMED]` | Set ID (`Conjunto`) |
+| `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
+| `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
+| `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
+| `0x166` | `u16` | `atk_fis` | `[CONFIRMED]` | Physical attack (`ATKFis`) |
+| `0x168` | `u16` | `def_fis` | `[CONFIRMED]` | Physical defense (`DefFis`) |
+| `0x16A` | `u16` | `mag_atk` | `[CONFIRMED]` | Magic attack (`MagATK`) |
+| `0x16C` | `u16` | `def_mag` | `[CONFIRMED]` | Magic defense (`DefMag`) |
+| `0x174` | `u16` | `hp` | `[CONFIRMED]` | Health bonus |
+| `0x176` | `u16` | `mp` | `[CONFIRMED]` | Mana bonus |
+| `0x186` | `u8` | `rarity` | `[OUT-OF-SCOPE]` | Server-side item grade/rarity tier (`TypeItem`) |
+| `0x189` | `u8` | `trade_type` | `[OUT-OF-SCOPE]` | Trade restriction (`TypeTrade`) |
 | `0x196` | `u16` | `durability` | `[CONFIRMED]` | Maximum durability |
-| `0x19C..0x1A6` | `2 x [u16; 3]` | `effects`, `effect_values` | `[CONFIRMED]` | Bonus effect IDs and magnitudes |
+| `0x19C..0x1A0` | `[u16; 3]` | `effects` | `[CONFIRMED]` | Bonus effect IDs (`EF`) |
+| `0x1A2..0x1A6` | `[u16; 3]` | `effect_values` | `[CONFIRMED]` | Bonus effect magnitudes (`EFV`) |
+| `0x1A8` | `bool8` | `change` | `[OUT-OF-SCOPE]` | Appearance-change flag |
+| `0x1A9` | `bool8` | `reduction` | `[OUT-OF-SCOPE]` | Reduction flag |
+| `0x1AA` | `bool8` | `fortification` | `[OUT-OF-SCOPE]` | Fortification flag |
 | `0x1AB` | `u8` | `rank` | `[OUT-OF-SCOPE]` | Server-side item rank tier |
 | `0x1B0` | `u16` | `max_level` | `[CONFIRMED]` | Maximum level cap |
+| `0x1B8` | `u16` | `type_price_item` | `[OUT-OF-SCOPE]` | Alternative price type |
+| `0x1BA` | `u16` | `type_price_item_value` | `[OUT-OF-SCOPE]` | Alternative price value |
+| `0x1CC` | `u16` | `can_sealed` | `[OUT-OF-SCOPE]` | Sealing flag |
+
+**Naming note**: client-confirmed names (`mesh_id_equip` at `0x12E`, `buy_price`/`sell_price` at `0x124`/`0x128`, `max_stack` at `0x142`) are kept for the client-side converters. The server record definition uses different labels for some of the same bytes (`MeshIDEquip` at `0x130`, `SellPrince` at `0x124`, `Null_0` at `0x128`, `Unk_1` at `0x142`). Bytes not listed above are padding or unidentified fields in the 464 B record.
 
 ---
 
@@ -178,23 +200,51 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 ### 4.7 `SkillData<suffix>.bin` (`skill_data`)
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_2"`, `checksum = "sum32"`, `checksum_start_k = 72` (`0x48`); confirmed on the BR `SkillData6.bin` and TK `SkillData11.bin` checksums.
 - **Record size**: `720` B (`12,000` slots observed in both clients) `[CONFIRMED]`.
+- **Layout source**: cross-checked byte-for-byte against the game's `T_SkillData` record definition (`Src/Data/FilesData.pas`, 720 B) and the client tables.
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x000` | `u32` | `icon_id` | `[CONFIRMED]` | Skill icon atlas index |
-| `0x004` | `u32` | `required_level` | `[CONFIRMED]` | Character level required |
+| `0x000` | `u32` | `buff_group` | `[CONFIRMED]` | `Index` in the server struct; buff group shared by all ranks |
+| `0x004` | `u32` | `required_level` | `[CONFIRMED]` | Character level required (`MinLevel`) |
 | `0x008` | `u32` | `max_level` | `[CONFIRMED]` | Maximum skill rank |
 | `0x00C` | `u32` | `level` | `[CONFIRMED]` | Current skill rank |
-| `0x010` | `u32` | `skill_group_0x10` | `[CONFIRMED]` | Skill group/type integer checked by client skill dispatch |
-| `0x014` | `char[64]` | `name` | `[CONFIRMED]` | Primary skill name |
-| `0x054` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate skill name |
-| `0x094` | `i32` | `learn_skill_point` | `[CONFIRMED]` | Skill points required |
-| `0x098` | `i32` | `learn_price` | `[CONFIRMED]` | Gold cost to learn |
-| `0x09C` | `i32` | `class_id` | `[CONFIRMED]` | Owning class ID |
-| `0x0AC` | `i32` | `mp_cost` | `[CONFIRMED]` | Mana cost |
-| `0x0B8` | `i32` | `cooldown_ms` | `[CONFIRMED]` | Cooldown duration (ms) |
-| `0x140` | `i32` | `cast_time_ms` | `[CONFIRMED]` | Cast time (ms) |
-| `0x1AC` | `char[256]` | `description` | `[CONFIRMED]` | Skill tooltip text |
+| `0x010` | `u32` | `skill_group_0x10` | `[CONFIRMED]` | Skill group/type integer checked by client skill dispatch (`Classification`) |
+| `0x014` | `char[64]` | `name` | `[CONFIRMED]` | Primary skill name (`NameEnglish` in the server struct) |
+| `0x054` | `char[64]` | `name_alt` | `[CONFIRMED]` | Secondary/alternate skill name (`Name`; Portuguese) |
+| `0x094` | `i32` | `learn_skill_point` | `[CONFIRMED]` | Skill points required (`SkillPoints`) |
+| `0x098` | `i32` | `learn_price` | `[CONFIRMED]` | Gold cost to learn (`LearnCosts`) |
+| `0x09C` | `i32` | `class_id` | `[CONFIRMED]` | Owning class ID (`Classe`) |
+| `0x0AC` | `i32` | `mp_cost` | `[CONFIRMED]` | Mana cost (`MP`) |
+| `0x0B0` | `u32` | `facion_cost` | `[OUT-OF-SCOPE]` | Faction cost (`Facion`) |
+| `0x0B4` | `u32` | `pre_cooldown` | `[OUT-OF-SCOPE]` | Pre-cooldown (`PreCooldown`) |
+| `0x0B8` | `i32` | `cooldown_ms` | `[CONFIRMED]` | Cooldown duration (`Cooldown`) |
+| `0x0BC` | `u32` | `cooldown_type` | `[OUT-OF-SCOPE]` | Cooldown type |
+| `0x0C0` | `u32` | `target_type` | `[OUT-OF-SCOPE]` | Target type |
+| `0x0C4` | `u32` | `unique_type` | `[OUT-OF-SCOPE]` | Unique type |
+| `0x0C8` | `u32` | `max_targets` | `[OUT-OF-SCOPE]` | Maximum targets |
+| `0x0CC` | `u32` | `unknown_0xcc` | `[UNKNOWN]` | Field purpose not identified |
+| `0x0D0` | `u32` | `range` | `[OUT-OF-SCOPE]` | Range |
+| `0x0D4` | `u32` | `damage_range` | `[OUT-OF-SCOPE]` | Damage range |
+| `0x0D8` | `u32` | `success_rate` | `[OUT-OF-SCOPE]` | Success rate |
+| `0x0DC` | `u32` | `aggressive` | `[OUT-OF-SCOPE]` | Aggressive flag (`Agressive`) |
+| `0x0E0` | `u32` | `buff_debuff` | `[OUT-OF-SCOPE]` | Buff/debuff kind (`BuffDebuff`) |
+| `0x0E4` | `i32` | `attribute` | `[OUT-OF-SCOPE]` | Attribute selector |
+| `0x0F8` | `u32` | `damage` | `[OUT-OF-SCOPE]` | Base damage |
+| `0x0FC` | `u32` | `additional_damage` | `[OUT-OF-SCOPE]` | Additional damage (`Adicional`) |
+| `0x104..0x110` | `[i32; 4]` | `effect_ids` | `[CONFIRMED]` | Skill effect IDs (`EF`) |
+| `0x114..0x120` | `[i32; 4]` | `effect_values` | `[CONFIRMED]` | Skill effect values (`EFV`) |
+| `0x124` | `u32` | `duration` | `[CONFIRMED]` | Duration |
+| `0x128..0x130` | `[u32; 3]` | `passive_effect_ids` | `[CONFIRMED]` | Passive effect IDs (`EFP0..2`) |
+| `0x134..0x13C` | `[i32; 3]` | `passive_effect_values` | `[CONFIRMED]` | Passive effect values (`EFVP0..2`) |
+| `0x140` | `i32` | `cast_time_ms` | `[CONFIRMED]` | Cast time (`CastTime`) |
+| `0x144` | `i32` | `impact_delay_ms` | `[OUT-OF-SCOPE]` | First dword of the 20-byte block at `0x144` |
+| `0x148` | `i32` | `projectile_speed` | `[OUT-OF-SCOPE]` | Second dword of the 20-byte block at `0x144` |
+| `0x158` | `u32` | `self_animation` | `[OUT-OF-SCOPE]` | Self animation |
+| `0x15C` | `u32` | `target_animation` | `[OUT-OF-SCOPE]` | Target animation |
+| `0x164` | `i32` | `effect_id` | `[OUT-OF-SCOPE]` | `Anim` in the server struct |
+| `0x168` | `i32` | `target_effect_id` | `[OUT-OF-SCOPE]` | First dword of the 68-byte block at `0x168` |
+| `0x198` | `i32` | `buff_effect_id` | `[OUT-OF-SCOPE]` | Dword at `0x198` inside the 68-byte block at `0x168` |
+| `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text (256 bytes on 684 B records) |
 
 ---
 
