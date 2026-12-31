@@ -12,14 +12,14 @@ All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are tw
 
 | Offset | Size | Type | Field | Status | Notes |
 |---:|---:|---|---|---|---|
-| `0x00000` | 1 | `u8` | `version` | `[CONFIRMED]` | Always `3` across all observed sectors. |
+| `0x00000` | 1 | `u8` | `zone_tag_len` | `[CONFIRMED]` | Length prefix of the zone tag, always `3` across observed sectors. It is not a format version. |
 | `0x00001` | 3 | `[u8; 3]` | `zone_tag` | `[CONFIRMED]` | ASCII `"z01"`. |
 | `0x00004` | 1 | `u8` | `sector_x` | `[CONFIRMED]` | Matches `XX` in filename. |
 | `0x00005` | 1 | `u8` | `sector_y` | `[CONFIRMED]` | Matches `YY` in filename. |
 | `0x00006` | 163,840 | `128×128 × 10 B` | `tiles` | `[CONFIRMED]` | Two-layer tile grid (`2.0` world units per cell, row-major `row = Z/2, col = X/2`). |
 | `0x28006` | 33,282 | `129×129 × i16` | `vertex_heights` | `[CONFIRMED]` | Signed `i16` height grid (`world_y = raw * 0.1`). Adjacent sectors share exact border rows/columns (`col 128 == next col 0`, `row 128 == next row 0`; median seam error **`0.000 m`**). |
-| `0x30208` | 64 | `AkmEnvironmentFooter` (slots `0..15`) | `[CONFIRMED]` | Structured zone-environment lighting & fog block copied verbatim into the client's 84-byte global zone environment table: `+0x00` `fog_color` (`[u8; 4]`), `+0x04` `zone_env_id` (`u32`, `997..1006` / `10000`), `+0x08` **`fog_start`** (`f32`, `0.0..20.0`), `+0x0C` **`fog_end`** (`f32`, `200.0..380.0`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]`), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, `0.018..0.15`), `+0x24..+0x40` `7 × [u8; 4]` secondary tint slots. |
-| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[CONFIRMED]` | Four zone-environment floats copied at the end of the 84-byte zone environment record (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). |
+| `0x30208` | 64 | `AkmEnvironmentFooter` (`light_params[0..16]`) | `[CONFIRMED]` | Structured zone-environment lighting & fog block: `+0x00` `fog_color` (`[u8; 4]`, client `D3DCOLOR` fog color), `+0x04` `env_id` (`u16`, observed `0, 2, 997..1006, 1030, 10000`), `+0x06` `weather_kind` (`u8`, observed `0, 1, 2, 3, 128`), `+0x07` unused (`u8`, never read), `+0x08` **`fog_start`** (`f32`, observed `-50..200`), `+0x0C` **`fog_end`** (`f32`, observed `80..400`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]` light colors), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, observed `0.0..0.5`), `+0x24..+0x40` seven unclassified `[u8; 4]` groups `[UNKNOWN]`. |
+| `0x30248` | 16 | `4 × f32` | `tail_floats` | `[UNKNOWN]` | Four trailing zone-environment floats (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). The client copies only 80 bytes of its 84-byte runtime record from the file; the final runtime word keeps its default `1.0f`. The "two (distance, rate) pairs" reading is unproven. |
 
 ### 10-Byte Tile Cell Layout (`tiles[z * 128 + x]`)
 
@@ -64,14 +64,14 @@ Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader,
 | Bit | Mask | Constant (`att_flags`) | Cells (Client A) | Sectors | Status | Evidence (`npcpos`, `MobPos`, `NaviMeshData.nvi`, `.hgt`, `z*.dat`) |
 |---:|---|---|---:|---:|---|---|
 | `0` | `0x0001` | `BLOCKED` | 6,804,533 (58.7%) | 176 | `[CONFIRMED]` | **Impassable / blocked cell** (`bit 0 == 0` is walkable). `0 / 505` NPCs (`0.0%`), `19 / 9,915` mob spawns (`0.2%`), and `69.9%` of NavMesh triangle centroids (`345,446 / 494,216`) lie on `bit 0 == 0`. |
-| `1` | `0x0002` | `NO_PVP_OR_CASTLE` | 182,684 (1.6%) | 14 | `[OUT-OF-SCOPE]` | Server-side PvP/restricted zone rule (covers `z010100` prison, `z010608`, `z011515` castle, and dock hubs; `45` NPCs). |
+| `1` | `0x0002` | `NO_PVP_OR_CASTLE` | 182,684 (1.6%) | 14 | `[CONFIRMED]` | Client-read restriction: `(flags & 6) != 0` blocks duels, and attack/target validation rejects cells with bit 1 or 2. The "no-PvP / castle" label is provisional. |
 | `2` | `0x0004` | `TOWN_SAFE_ZONE` | 263,392 (2.3%) | 8 | `[CONFIRMED]` | **Major town safe zone**: checked by client for town-only actions; `163 / 505` NPCs (`32.3%`); covers all 4 main towns (`z011302`, `z010608`, `z010314`, `z010614`). |
-| `3` | `0x0008` | `BATTLE_SUBZONE` | 23,368 (0.2%) | 3 | `[OUT-OF-SCOPE]` | Server-side combat/arena sub-zone rule (`z010413` battlefield, `z011110`/`z011210` aqueduct). |
+| `3` | `0x0008` | `BATTLE_SUBZONE` | 23,368 (0.2%) | 3 | `[CONFIRMED]` | Client-read flag that skips effect/object spawning in the mesh-array loader (`if (flags & 8) return`). The "battle subzone" label is provisional. |
 | `4` | `0x0010` | `DUNGEON_OR_INDOOR` | 408,402 (3.5%) | 13 | `[CONFIRMED]` | **Sheltered / indoor no-weather zone**: weather particle rendering is skipped when set; covers dungeon/interior sectors (`z011110`, `z011212`, `z011314`, `99.1%` `hgt >= 0`, `95.8%` NavMesh coverage). |
-| `5` | `0x0020` | `REGION_FLAG_A` | 4,349,141 (37.5%) | 68 (60 full) | `[OUT-OF-SCOPE]` | Server-side southern/eastern PvP & dungeon continent zone rule (`Y = 05..15`). |
+| `5` | `0x0020` | `REGION_FLAG_A` | 4,349,141 (37.5%) | 68 (60 full) | `[HYPOTHESIS]` | No client read located in the inspected decompilation; the "region flag A" label is data-derived (`Y = 05..15`). |
 | `6` | `0x0040` | `SECONDARY_BLOCKED` | 147,356 (1.3%) | 20 | `[CONFIRMED]` | **Secondary pathfinding block**: tested alongside `BLOCKED` (`(att & 0x41) == 0`) during movement/pathfinding (`99.6%` also have `BLOCKED` set; `0` NPCs, `0` mobs). |
 | `7` | `0x0080` | `SPECIAL_TERRAIN_ZONE` | 63,679 (0.5%) | 10 | `[CONFIRMED]` | Special terrain zone tested directly (`att == 0x80`) by client; covers contiguous forest/swamp patches (`z010608..z010808`; `8` NPCs, `64` mobs). |
-| `8` | `0x0100` | `REGION_FLAG_B` | 2,775,193 (23.9%) | 44 (36 full) | `[CONFIRMED]` | Restricted action / nation-war zone tested directly (`(att & 0x100) != 0`) by client to block restricted actions (paired with `REGION_FLAG_A` in `Y = 05..15`, plus `z010100`). |
-| `10` | `0x0400` | `SUBMERGED_BASIN` | 103,500 (0.9%) | 6 | `[OUT-OF-SCOPE]` | Server-side submerged basin zone rule (`97.3%` `hgt < 0`, `1.6%` NavMesh, `0` NPCs, `154` mobs). |
-| `11` | `0x0800` | `SPECIAL_WAR_PAD` | 26,056 (0.2%) | 4 | `[OUT-OF-SCOPE]` | Server-side war/arena pad zone rule (`z010814` lava arena + 3 dock/gate strips). |
-| `12` | `0x1000` | `DEEP_WATER_HAZARD` | 17,433 (0.2%) | 11 | `[CONFIRMED]` | **Impassable deep water / hazard**: `80.5%` `hgt < 0`, `0.4%` NavMesh overlap, `0` NPCs, `1` mob. |
+| `8` | `0x0100` | `REGION_FLAG_B` | 2,775,193 (23.9%) | 44 (36 full) | `[CONFIRMED]` | Client-read zone that blocks teleportation (`(att & 0x100) != 0` → "Impossible to teleport to the area"). The "region flag B / nation-war" label is provisional. |
+| `10` | `0x0400` | `SUBMERGED_BASIN` | 103,500 (0.9%) | 6 | `[HYPOTHESIS]` | No client read located in the inspected decompilation; the "submerged basin" label is data-derived (`97.3%` `hgt < 0`, `1.6%` NavMesh, `0` NPCs, `154` mobs). |
+| `11` | `0x0800` | `SPECIAL_WAR_PAD` | 26,056 (0.2%) | 4 | `[HYPOTHESIS]` | No client read located in the inspected decompilation; the "war/arena pad" label is data-derived (`z010814` lava arena + 3 dock/gate strips). |
+| `12` | `0x1000` | `FISHING_ALLOWED` | 17,433 (0.2%) | 11 | `[CONFIRMED]` | Client checks `(flags & 0x1000) != 0` to allow fishing; when clear it reports "Fishing is not allowed here". Data correlates with deep water (`80.5%` `hgt < 0`, `0.4%` NavMesh, `0` NPCs, `1` mob), but the bit's client meaning is fishing permission. |

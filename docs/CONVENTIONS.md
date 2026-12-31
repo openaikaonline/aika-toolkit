@@ -60,7 +60,7 @@ Thus negating `Z` and swapping `(i1, i2)` preserves outward normal orientation o
 - **Sector footprint**: `256.0 × 256.0` world units (`col = X`, `row = Z`), mapped to glTF RH `[x, y, -z]` (`x ∈ [0, 256]`, `z_gltf ∈ [-256, 0]`).
 - **Height scale**: `.hgt` (`256×256` `i16`) and `.akm` (`129×129` `i16`) use signed 16-bit heights with `world_y = raw_i16 * 0.1` (`+Y` up). Adjacent `.akm` sectors share exact border rows/columns (`median seam error = 0.000 m`).
 - **Terrain winding**: CCW triangles `(v00, v10, v11)` and `(v00, v11, v01)` with `Z = -wz` produce strictly upward-facing normals (`avg_ny = 0.68..1.00` across all exported sectors).
-- **Placed objects (`z*.dat`)**: sector-local `[pos_x, pos_y, -pos_z]`, scale `[scale_xz, scale_y, scale_xz]`, Euler `[yaw, pitch, roll]` converted under Z-reflection (`-yaw, -pitch, +roll`). Median vertical offset relative to terrain is `-0.20 m` across `134k+` objects in both clients.
+- **Placed objects (`z*.dat`)**: sector-local `[pos_x, pos_y, -pos_z]`. For generic props the client ignores `+0x24` and applies the `+0x20` scale uniformly on all axes, so the converter exports `[s, s, s]`; `+0x24` is read only by the special water/plane object types. Euler `[yaw, pitch, roll]` is converted under Z-reflection (`-yaw, -pitch, +roll`) `[HYPOTHESIS]`: the client applies the three angles in file order and data supports the first as yaw, but the exact pitch/roll axis mapping is not statically proven. Median vertical offset relative to terrain is `-0.20 m` across `134k+` objects in both clients.
 - **NavMesh (`NaviMeshData.nvi`)**: sector-local `[x, y, -z]` with flipped winding `(i0, i2, i1)`.
 
 ---

@@ -786,8 +786,8 @@ pub fn build_terrain_primitive(
 pub fn render_att_rgba(att: &AttFile) -> (u32, u32, Vec<u8>) {
     let mut rgba = Vec::with_capacity(att.width * att.height * 4);
     for &v in &att.cells {
-        let [r, g, b] = if (v & att_flags::DEEP_WATER_HAZARD) != 0 {
-            [18, 42, 128] // Deep impassable water / hazard
+        let [r, g, b] = if (v & att_flags::FISHING_ALLOWED) != 0 {
+            [18, 42, 128] // Fishing-allowed cells (empirically correlated with deep water)
         } else if (v & att_flags::SUBMERGED_BASIN) != 0 {
             [36, 118, 206] // Submerged basin / shallow water
         } else if (v & att_flags::SPECIAL_WAR_PAD) != 0 {
@@ -1371,11 +1371,10 @@ pub fn assemble_sector_scene(
                                 (obj.scale_y.abs() * scl_mul_z).clamp(0.001, 500.0),
                             ]
                         } else {
-                            [
-                                (obj.scale_xz * scl_mul_x).clamp(0.001, 100.0),
-                                obj.scale_y.clamp(0.001, 100.0),
-                                (obj.scale_xz * scl_mul_z).clamp(0.001, 100.0),
-                            ]
+                            // The client's generic placement path copies +0x20 into both mesh
+                            // scale fields and ignores +0x24, yielding a uniform scale.
+                            let s = (obj.scale_xz * scl_mul_x).clamp(0.001, 100.0);
+                            [s, s, s]
                         },
                     };
 
@@ -1727,7 +1726,7 @@ pub fn build_world_map_sheet(
 
                     if let Some(ref a) = att {
                         let av = a.cells[hz * SECTOR_GRID_DIM + hx];
-                        if (av & att_flags::DEEP_WATER_HAZARD) != 0 {
+                        if (av & att_flags::FISHING_ALLOWED) != 0 {
                             r = 16.0;
                             g = 48.0;
                             b = 132.0;
@@ -2105,7 +2104,7 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                         if att_flags::is_walkable(av) {
                             nvi_walk_px += 1;
                         }
-                        if (av & att_flags::DEEP_WATER_HAZARD) != 0 {
+                        if (av & att_flags::FISHING_ALLOWED) != 0 {
                             nvi_deep_water_px += 1;
                         }
                     }

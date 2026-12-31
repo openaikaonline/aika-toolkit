@@ -23,6 +23,6 @@ Both clients parse `9,675,802 / 9,675,802` bytes (`0` trailing bytes): `4,814` c
 ## Coordinate Conversion & `.att` Overlap `[CONFIRMED]`
 
 - Converted to glTF 2.0 RH by `(x, y, z) -> (x, y, -z)` and flipping triangle winding `(i0, i1, i2) -> (i0, i2, i1)`.
-- Rasterizing all `505,899` NavMesh triangles onto the `256 × 256` `.att` grids (`1.68M` cells):
-  - **`57.0%`** fall on cells with `.att` `WALKABLE | SAFE_OR_OBJECT_WALK | SPECIAL_WALKABLE` (the remainder are elevated bridges, stairs, and indoor dungeon floors where underlying terrain `.att` is `0`).
-  - Only **`0.004%`** overlap `DEEP_WATER_BLOCKED` (`0x1000`).
+- Rasterizing all `505,899` NavMesh triangles onto the `256 × 256` `.att` grids (`1,684,668` / `1,687,374` rasterized cells in Client A / B):
+  - **`44.0%`** / **`44.1%`** fall on walkable/safe/special attribute cells (the remainder are elevated bridges, stairs, and indoor dungeon floors where the underlying terrain `.att` is `0` or blocked).
+  - Only **`0.004%`** overlap the client's fishing-permission bit (`FISHING_ALLOWED`, `0x1000`), which is empirically correlated with deep-water cells.

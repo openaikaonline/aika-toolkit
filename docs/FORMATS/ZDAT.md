@@ -15,10 +15,10 @@ Each sector placement file `<client>/Env/z01XXYY.dat` stores the static `.MS3` p
 | `0x04` | 4 | `f32` | `pos_x` | `[CONFIRMED]` | Sector-local X in `[0.0, 256.0]` (D3D9 LH). |
 | `0x08` | 4 | `f32` | `pos_z` | `[CONFIRMED]` | Sector-local Z in `[0.0, 256.0]` (D3D9 LH). |
 | `0x0C` | 4 | `f32` | `pos_y` | `[CONFIRMED]` | World elevation Y (`+Y` up, matches `hgt * 0.1` with median offset `-0.20 m`). |
-| `0x10` | 12 | `[f32; 3]` | `rot_rad` | `[CONFIRMED]` | Euler angles in radians passed sequentially to the client's rotation setter: `rot_rad[0]` = **yaw around `+Y`** (verified on `z011302` town buildings: `259` yaw-only vs `0` pitch-only / `0` roll-only), `rot_rad[1]` = pitch, `rot_rad[2]` = roll. |
+| `0x10` | 12 | `[f32; 3]` | `rot_rad` | `[HYPOTHESIS]` | Euler angles in radians passed sequentially to the client's rotation setter. Empirical data supports `rot_rad[0]` as **yaw around `+Y`** (on `z011302`: `259` yaw-only vs `0` pitch-only / `0` roll-only). The exact pitch/roll axis mapping for `rot_rad[1]` and `rot_rad[2]` cannot be proven statically because the matrix builder is runtime-initialized. |
 | `0x1C` | 4 | `u32` | `color_flags` | `[CONFIRMED]` | Water-instance parameter word (`0xFFFFFFFF` on `134,355 / 134,432` = `99.943%`; **`77 / 77` = `100.0%`** of non-`0xFFFFFFFF` entries occur exclusively on `WATER00003.ms2` / `WATER00008.MS3` planes as two `u16` params in `401..494`, high word `0xFFFF` when single). |
-| `0x20` | 4 | `f32` | `scale_xz` | `[CONFIRMED]` | Horizontal scale factor (`X` and `Z`). |
-| `0x24` | 4 | `f32` | `scale_y` | `[CONFIRMED]` | Vertical scale factor (`Y`). |
+| `0x20` | 4 | `f32` | `scale_xz` | `[CONFIRMED]` | For generic props the client copies this single value into both mesh-renderer scale fields, producing a uniform `(s, s, s)` scale. |
+| `0x24` | 4 | `f32` | `scale_y` | `[CONFIRMED]` | Raw `+0x24` float, legacy field name. The generic client path ignores it; only the special object types `0x1452`, `0x1453`, `0x1458`, and `0x1459` read it. It is not a generic vertical scale. |
 
 ## Resolution & Procedural Grass Billboards (`GR*`) `[CONFIRMED]`
 

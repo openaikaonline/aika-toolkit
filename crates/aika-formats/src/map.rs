@@ -22,10 +22,10 @@ pub const WORLD_HGT_BYTES: usize = 4 + WORLD_HGT_DIM * WORLD_HGT_DIM * 2;
 pub const AKM_TILE_DIM: usize = 128;
 /// `.akm` vertex height grid dimension (`129 x 129`, sharing borders between adjacent sectors).
 pub const AKM_HEIGHT_DIM: usize = 129;
-/// Exact byte size of a version-3 `.akm` sector file.
+/// Exact byte size of an `.akm` sector file with a 3-byte zone tag.
 pub const AKM_FILE_BYTES: usize = 197_208;
-/// Expected `.akm` format version.
-pub const AKM_VERSION: u8 = 3;
+/// Only zone-tag length supported by the fixed 6-byte `.akm` header (`"z01"`).
+pub const AKM_ZONE_TAG_LEN: u8 = 3;
 
 /// Number of terrain material indices in the triangular tile ID table (`0..40`).
 pub const AKM_TILE_MATERIALS: usize = 40;
@@ -58,8 +58,8 @@ pub enum MapError {
         expected: usize,
         actual: usize,
     },
-    #[error("unsupported .akm version {found} at offset 0x0 (expected {expected})")]
-    UnsupportedAkmVersion { expected: u8, found: u8 },
+    #[error("unsupported .akm zone-tag length {found} at offset 0x0 (expected {expected})")]
+    UnsupportedAkmZoneTagLen { expected: u8, found: u8 },
     #[error("invalid z*.dat size {actual}: must be 2 + N * 40 bytes")]
     InvalidZDatSize { actual: usize },
     #[error("non-finite float in {kind} at offset 0x{offset:X}")]
@@ -218,28 +218,31 @@ pub mod att_flags {
     /// Proven by `0/505` NPCs (`0.0%`), `19/9,915` mob spawns (`0.2%`), and `69.9%` NavMesh
     /// triangle centroids lying on `bit 0 == 0`.
     pub const BLOCKED: u16 = 0x0001;
-    /// Bit 1 (`0x0002`): Restricted / no-PvP zone (prison, castles, docks; `45` NPCs) `[HYPOTHESIS]`.
+    /// Bit 1 (`0x0002`): Client-checked restriction flag. `(flags & 6) != 0` blocks duels, and
+    /// attack/target validation rejects cells with bit 1 or 2. The "no-PvP / castle" label is provisional.
     pub const NO_PVP_OR_CASTLE: u16 = 0x0002;
     /// Bit 2 (`0x0004`): Major town safe zone (`163/505` NPCs = `32.3%`, covers all 4 main towns) `[CONFIRMED]`.
     pub const TOWN_SAFE_ZONE: u16 = 0x0004;
-    /// Bit 3 (`0x0008`): Restricted battle / arena subzone (`3` sectors, `37` mobs, `0` NPCs) `[HYPOTHESIS]`.
+    /// Bit 3 (`0x0008`): Client-checked flag that skips effect/object spawning in the mesh-array
+    /// loader (`if (flags & 8) return`). The "battle subzone" label is provisional.
     pub const BATTLE_SUBZONE: u16 = 0x0008;
-    /// Bit 4 (`0x0010`): Dungeon / indoor sector (`99.1%` `hgt >= 0`, `95.8%` NavMesh) `[HYPOTHESIS]`.
+    /// Bit 4 (`0x0010`): Sheltered / indoor zone; the weather renderer skips rain/snow when set `[CONFIRMED]`.
     pub const DUNGEON_OR_INDOOR: u16 = 0x0010;
-    /// Bit 5 (`0x0020`): Sector-wide region flag A (southern/eastern PvP & dungeon continents; `60` full sectors) `[HYPOTHESIS]`.
+    /// Bit 5 (`0x0020`): No client read located; the "region flag A" label is data-derived `[HYPOTHESIS]`.
     pub const REGION_FLAG_A: u16 = 0x0020;
-    /// Bit 6 (`0x0040`): Secondary cliff/border block (`99.6%` also have `BLOCKED` set, `0` NPCs/mobs) `[HYPOTHESIS]`.
+    /// Bit 6 (`0x0040`): Secondary movement/pathfinding block, tested together with bit 0
+    /// (`(att & 0x41) == 0`) `[CONFIRMED]`.
     pub const SECONDARY_BLOCKED: u16 = 0x0040;
-    /// Bit 7 (`0x0080`): Special terrain zone (contiguous forest/swamp patches around `z010608..z010808`) `[HYPOTHESIS]`.
+    /// Bit 7 (`0x0080`): Special terrain zone tested as an exact mask (`att == 0x80`) `[CONFIRMED]`.
     pub const SPECIAL_TERRAIN_ZONE: u16 = 0x0080;
-    /// Bit 8 (`0x0100`): Sector-wide region flag B (nation-war / instance zones; `36` full sectors) `[HYPOTHESIS]`.
+    /// Bit 8 (`0x0100`): Client-checked zone that blocks teleportation; the "region flag B" label is provisional.
     pub const REGION_FLAG_B: u16 = 0x0100;
-    /// Bit 10 (`0x0400`): Submerged basin / shallow water (`97.3%` `hgt < 0`, `1.6%` NavMesh, `154` mobs, twin maps) `[HYPOTHESIS]`.
+    /// Bit 10 (`0x0400`): No client read located; the "submerged basin" label is data-derived `[HYPOTHESIS]`.
     pub const SUBMERGED_BASIN: u16 = 0x0400;
-    /// Bit 11 (`0x0800`): Special war-gate / arena pad (`4` sectors: lava arena + 3 `48x138` dock strips) `[HYPOTHESIS]`.
+    /// Bit 11 (`0x0800`): No client read located; the "special war pad" label is data-derived `[HYPOTHESIS]`.
     pub const SPECIAL_WAR_PAD: u16 = 0x0800;
-    /// Bit 12 (`0x1000`): Impassable deep water / hazard (`80.5%` `hgt < 0`, `0.4%` NavMesh, `0` NPCs) `[CONFIRMED]`.
-    pub const DEEP_WATER_HAZARD: u16 = 0x1000;
+    /// Bit 12 (`0x1000`): Fishing allowed. The client rejects fishing when this bit is clear `[CONFIRMED]`.
+    pub const FISHING_ALLOWED: u16 = 0x1000;
 
     /// Returns `true` when the cell is walkable (`BLOCKED` bit 0 is clear).
     #[must_use]
@@ -262,7 +265,7 @@ pub mod att_flags {
             8 => "region_flag_b",
             10 => "submerged_basin",
             11 => "special_war_pad",
-            12 => "deep_water_hazard",
+            12 => "fishing_allowed",
             _ => "unused",
         }
     }
@@ -378,29 +381,35 @@ pub struct AkmTileCell {
 /// Decoded 80-byte environment/lighting footer at `.akm` offset `0x30208..0x30258`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AkmEnvironmentFooter {
-    /// Fog / sky tint (`[u8; 4]` at `+0x00`) `[HYPOTHESIS]`.
+    /// `D3DCOLOR` fog color (`[u8; 4]` at `+0x00`) `[CONFIRMED]`; the client feeds it to
+    /// `D3DRS_FOGCOLOR` and blends it by the fog alpha.
     pub fog_color: [u8; 4],
-    /// Zone environment / BGM / skybox ID (`u32` at `+0x04`, e.g. `997..1006`, `10000`) `[HYPOTHESIS]`.
-    pub zone_env_id: u32,
-    /// Fog start distance in world units (`f32` at `+0x08`, e.g. `0.0..20.0`) `[CONFIRMED]`.
+    /// Zone environment ID (`u16` at `+0x04`; observed `0, 2, 997..1006, 1030, 10000`) `[CONFIRMED]`.
+    pub env_id: u16,
+    /// Weather kind (`u8` at `+0x06`; observed `0, 1, 2, 3, 128`) `[CONFIRMED]`.
+    pub weather_kind: u8,
+    /// Unused byte (`+0x07`) `[UNKNOWN]`; the client never reads it.
+    pub unused_0x07: u8,
+    /// Fog start distance in world units (`f32` at `+0x08`; observed `-50..200`) `[CONFIRMED]`.
     pub fog_start: f32,
-    /// Fog end distance in world units (`f32` at `+0x0C`, e.g. `200.0..380.0`) `[CONFIRMED]`.
+    /// Fog end distance in world units (`f32` at `+0x0C`; observed `80..400`) `[CONFIRMED]`.
     pub fog_end: f32,
-    /// Sun diffuse color (`[u8; 4]` at `+0x10`) `[HYPOTHESIS]`.
+    /// Diffuse light color (`[u8; 4]` at `+0x10`) `[CONFIRMED]` as a light color; "sun" is conventional.
     pub sun_diffuse: [u8; 4],
-    /// Sun ambient color (`[u8; 4]` at `+0x14`) `[HYPOTHESIS]`.
+    /// Ambient light color (`[u8; 4]` at `+0x14`) `[CONFIRMED]` as a light color; "sun" is conventional.
     pub sun_ambient: [u8; 4],
-    /// Ambient RGB float scale (`[f32; 3]` at `+0x18..+0x24`, e.g. `[0.15, 0.15, 0.15]`) `[CONFIRMED]`.
+    /// Ambient RGB float scale (`[f32; 3]` at `+0x18..+0x24`; observed `0.0..0.5`) `[CONFIRMED]`.
     pub ambient_rgb_scale: [f32; 3],
-    /// 7 secondary color/tint slots (`+0x24..+0x40`, default `[128, 128, 128, 0]` / `[255; 4]`) `[HYPOTHESIS]`.
+    /// Seven unclassified 4-byte groups (`+0x24..+0x40`, default `[128, 128, 128, 0]` / `[255; 4]`) `[UNKNOWN]`.
     pub extra_colors: [[u8; 4]; 7],
-    /// Two `(distance, rate)` float pairs at `+0x40..+0x50` (`0x30248`) `[HYPOTHESIS]`.
+    /// Four trailing floats at `+0x40..+0x50` (`0x30248`) `[UNKNOWN]`; semantics not determined.
     pub tail_floats: [f32; 4],
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AkmFile {
-    pub version: u8,
+    /// Length prefix of `zone_tag` (`+0x00`); always `3` for the fixed header layout.
+    pub zone_tag_len: u8,
     pub zone_tag: [u8; 3],
     pub sector_x: u8,
     pub sector_y: u8,
@@ -409,7 +418,7 @@ pub struct AkmFile {
     /// `129 x 129` signed `i16` vertex heights (`row = Z/2`, `col = X/2`, `world_y = raw * 0.1`).
     /// Adjacent sectors share exact border rows/columns (`col 128 == next col 0`).
     pub vertex_heights: Vec<i16>,
-    /// 16 × 4-byte lighting/ambient parameters at offset `0x30218` (`64` B).
+    /// 16 × 4-byte lighting/ambient groups at offset `0x30208` (`64` B).
     pub light_params: [[u8; 4]; 16],
     /// 4 trailing `f32` sector parameters at offset `0x30258` (`16` B).
     pub tail_floats: [f32; 4],
@@ -439,7 +448,9 @@ impl AkmFile {
         let lp = &self.light_params;
         AkmEnvironmentFooter {
             fog_color: lp[0],
-            zone_env_id: u32::from_le_bytes(lp[1]),
+            env_id: u16::from_le_bytes([lp[1][0], lp[1][1]]),
+            weather_kind: lp[1][2],
+            unused_0x07: lp[1][3],
             fog_start: f32::from_le_bytes(lp[2]),
             fog_end: f32::from_le_bytes(lp[3]),
             sun_diffuse: lp[4],
@@ -486,11 +497,11 @@ pub fn parse_akm(data: &[u8]) -> Result<AkmFile, MapError> {
         });
     }
     let mut cur = Cursor::new(data);
-    let version = cur.read_u8()?;
-    if version != AKM_VERSION {
-        return Err(MapError::UnsupportedAkmVersion {
-            expected: AKM_VERSION,
-            found: version,
+    let zone_tag_len = cur.read_u8()?;
+    if zone_tag_len != AKM_ZONE_TAG_LEN {
+        return Err(MapError::UnsupportedAkmZoneTagLen {
+            expected: AKM_ZONE_TAG_LEN,
+            found: zone_tag_len,
         });
     }
     let z = cur.take(3)?;
@@ -531,7 +542,7 @@ pub fn parse_akm(data: &[u8]) -> Result<AkmFile, MapError> {
     ];
 
     Ok(AkmFile {
-        version,
+        zone_tag_len,
         zone_tag,
         sector_x,
         sector_y,
@@ -556,15 +567,18 @@ pub struct ZDatObject {
     pub pos_z: f32,
     /// World height Y in meters (D3D9 LH, `+Y` up).
     pub pos_y: f32,
-    /// Euler rotation angles in radians (`rot_rad[0]` = yaw around `+Y` `[CONFIRMED]`;
-    /// `rot_rad[1..3]` = pitch/roll `[HYPOTHESIS]`).
+    /// Euler rotation angles in radians, applied in file order. Empirical data supports
+    /// `rot_rad[0]` as yaw around `+Y`; the exact pitch/roll axis mapping is not statically
+    /// proven because the client's matrix builder is runtime-initialized `[HYPOTHESIS]`.
     pub rot_rad: [f32; 3],
     /// Water-instance parameter word (`0xFFFFFFFF` on `99.94%` of objects; `100%` of non-`0xFFFFFFFF`
     /// values occur exclusively on `WATER*` planes as two `u16` IDs/params) `[CONFIRMED]`.
     pub color_flags: u32,
-    /// Horizontal scale (`X`/`Z`).
+    /// Scale at `+0x20`. For generic props the client copies this single value into both mesh
+    /// renderer scale fields, producing a uniform `(s, s, s)` scale `[CONFIRMED]`.
     pub scale_xz: f32,
-    /// Vertical scale (`Y`).
+    /// Raw `+0x24` float. The generic client path ignores it; only special object types
+    /// (`0x1452`, `0x1453`, `0x1458`, `0x1459`) read it. The legacy name is not a generic Y scale.
     pub scale_y: f32,
 }
 
@@ -830,8 +844,9 @@ mod tests {
         raw[5] = 8;
         raw[6..8].copy_from_slice(&200u16.to_le_bytes());
         raw[163_846..163_848].copy_from_slice(&100i16.to_le_bytes());
-        // Footer at 0x30208: slot 1 zone_env_id=1001, slot 2 fog_start=20.0, slot 3 fog_end=250.0, slot 6..9 ambient=0.15
-        raw[0x3020C..0x30210].copy_from_slice(&1001u32.to_le_bytes());
+        // Footer at 0x30208: +0x04 env_id=1001 (u16), +0x06 weather_kind=2, +0x07 unused,
+        // +0x08 fog_start=20.0, +0x0C fog_end=250.0, +0x18 ambient=0.15
+        raw[0x3020C..0x30210].copy_from_slice(&[0xE9, 0x03, 2, 0]);
         raw[0x30210..0x30214].copy_from_slice(&20.0f32.to_le_bytes());
         raw[0x30214..0x30218].copy_from_slice(&250.0f32.to_le_bytes());
         raw[0x30220..0x30224].copy_from_slice(&0.15f32.to_le_bytes());
@@ -840,7 +855,10 @@ mod tests {
         assert_eq!(akm.tiles[0].layer0_tile_id, 200);
         assert!((akm.sample_bilinear_y(0.0, 0.0) - 10.0).abs() < 1e-5);
         let env = akm.environment_footer();
-        assert_eq!(env.zone_env_id, 1001);
+        assert_eq!(
+            (env.env_id, env.weather_kind, env.unused_0x07),
+            (1001, 2, 0)
+        );
         assert!((env.fog_start - 20.0).abs() < 1e-5);
         assert!((env.fog_end - 250.0).abs() < 1e-5);
         assert!((env.ambient_rgb_scale[0] - 0.15).abs() < 1e-5);
