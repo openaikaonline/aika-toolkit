@@ -3,7 +3,7 @@ id           = "header12_skel160_sl72"
 display_name = "Header-12 / 160-Skeleton / Compact-SL (72B)"
 extends      = "base"
 status       = "hypothesis"
-notes        = "Mid-era client family with 12-byte table headers, 160-skeleton tables, 464-byte ItemList, and 716-byte SkillData."
+notes        = "UNVERIFIED hypothesis: no shipped client or server-data dump inspected has this combination. Its distinctive signatures ('GB' header tag, 16,128-byte SL, 3,640,840-byte BoneAniList) were not found on disk; the real 160-skeleton era has BoneAniList 3,640,600 bytes."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]

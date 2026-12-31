@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Breaking (`PartEffect.bin` JSON)**: corrected the header and curve field semantics against the client parser and original `Part*.txt.bak` templates. `0x58..0x60` are now `u32` milliseconds (`lifetime_ms`, `cycle_ms`, `texture_cycle_ms`), not floats; blocks 7..9 are `rotation_xyz`, blocks 10..12 are `cycle_radius_xyz`, and block 13 is `flip_loop_wave`. Added the client-parsed emitter header fields (`texture_count`, `alpha_mode`, `visible_term`, `use_direction`, etc.) and removed the misleading `blend_flags_0x14` grouping.
+- `ContainEffect` children now export `color_argb` from bytes `452..516`; timing, phase, offset, and color roles were confirmed against the client.
+- Map export now applies the generic client's uniform `+0x20` scale to placed objects; `.att` bit 12 is exposed as `FISHING_ALLOWED` (the client's fishing-permission bit).
+
+### Fixed
+- Corrected the `.akm` environment footer (`env_id: u16` + `weather_kind: u8`), `.att` bit semantics, `CData.bin` regional-key/checksum documentation, `ItemList`/`SkillData` checksum start offsets, `.an2` event/histogram/`An2Chunk` header facts, `.jit` `JT3\0` error and overall decode counts, `.MS3` value ranges, `.msh` metadata/t1 notes, character/item-armor resolution denominators, UI scene/audio notes, and the three profile hypotheses. `STATUS.md` tag totals were recalculated from the documents.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

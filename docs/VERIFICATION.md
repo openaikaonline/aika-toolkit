@@ -23,7 +23,7 @@ Verdict categories:
 | `SL.bin` cipher (`mod5`) | `b[i] - (i % 5)` | Identical (`b[i] + ((i / 5) * 5 - i)`) | **`MATCH`** |
 | `UI/MN.bin` cipher (`mn`) | `b[i] - (u8)i` (`[HYPOTHESIS]`) | Identical byte-wise positional subtraction | **`MATCH`** *(upgraded to `[CONFIRMED]`)* |
 | `UI/curse.bin` cipher (`curse`) | Bitwise NOT (`~b`) (`[HYPOTHESIS]`) | Identical bitwise NOT over entire payload | **`MATCH`** *(upgraded to `[CONFIRMED]`)* |
-| `Env/CData.bin` cipher (`bin_key_3`) | `b[i] - ((u8)i * K3[i % klen])` (`[HYPOTHESIS]`) | Identical formula over 4 × `6,400` B blocks with signed-byte sum32 trailers and region-selected key | **`NEW INFORMATION`** *(formula `[CONFIRMED]`)* |
+| `Env/CData.bin` cipher (`bin_key_3`) | `plain[i] = enc[i] - key[i % klen] * (i8)i (mod 256)`; 4 × `[6,400 B payload][4 B int32 trailer]`; only the BR key is shipped | Client selects one of 9 NUL-terminated EUC-KR keys by the build's `DAT_0078834c` index (BR = index 6, 75 B; TK = index 11, 75 B; others 60..91 B), verifies each trailer as the signed-byte sum of the **still-encrypted** payload, then decrypts. 4/4 trailers match in both clients. | **`MATCH`** *(formula and framing `[CONFIRMED]`; TK key not implemented)* |
 
 ---
 
@@ -44,13 +44,13 @@ Verdict categories:
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
 | `.msh` header (`36` B = `9 × u32`) | `version == 2`, `fvf`, `vertex_stride`, `num_influences`, `bone_count`, `vertex_count`, `index_count` | Identical sequential reads and exact field order | **`MATCH`** |
-| `.msh` `unk_0x04` | Exporter rig metadata (`0`, `0xFFFFFFFF`, or bone count) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
+| `.msh` `unk_0x04` | Exporter rig metadata (`0`, `0xFFFFFFFF`, or other values; not simply `skeleton_bone_count`) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
 | `.msh` `0x08` (`skeleton_bone_count`) | Total bone count / expected bone slots | Checked `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`) | **`NEW INFORMATION`** |
 | `.msh` bone palette & buffers | `bone_count × 64` B IBMs, `bone_count × 4` B bone IDs, VB, `u16` IB | Identical | **`MATCH`** |
 | `.msh` `trailing_flags` byte 0 (`t0`) | `[HYPOTHESIS]` two-sided / cull flag | Non-zero `t0` sets `D3DRS_CULLMODE = D3DCULL_NONE` (double-sided) for the draw call and restores `D3DCULL_CCW` afterward | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
-| `.msh` `trailing_flags` byte 1 (`t1`) | `[HYPOTHESIS]` shader / blend mode | Render blend mode selector: `0` = opaque/default, `1`/`10` = alpha-test + alpha-blend (`SRCALPHA`/`INVSRCALPHA`), `3` = translucent fade, `5` = additive (`DESTBLEND = ONE`) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
+| `.msh` `trailing_flags` byte 1 (`t1`) | `[HYPOTHESIS]` shader / blend mode | Render blend mode selector: `0` = opaque/default, `1`/`10` = alpha-test + alpha-blend (`SRCALPHA`/`INVSRCALPHA`), `3` = translucent fade, `5` = additive (`DESTBLEND = ONE`). Value `2` also occurs (`333` files) but is not yet characterized. | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]` for the listed modes)* |
 | `.MS3` header (`28` B) | Magic `2222` (`0x8AE`), `has_lightmap`, `texture_group_count`, `mesh_count`, `vertex_flags` | Identical; `vertex_flags` at `0x18..0x1C` is read as two `u16` booleans (`has_normals` @ `0x18`, `has_colors` @ `0x1A`), mapping `(has_lightmap, has_normals, has_colors)` to D3D9 FVFs `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}` | **`MATCH`** *(+ `NEW INFORMATION`)* |
-| `.MS3` `0x04` / `0x08` | `[UNKNOWN]` render/layer hints | Stored as two per-mesh render properties; non-zero `0x08` switches the render bucket | **`NEW INFORMATION`** *(partial)* |
+| `.MS3` `0x04` / `0x08` | `render_flag_0x04` / `render_layer_0x08` | Stored as two per-mesh render properties; non-zero `0x08` switches the render bucket. The field name "render layer" is descriptive, not a client symbol. | **`NEW INFORMATION`** *(partial)* |
 | `.MS3` texture slot names | 50-byte source filenames (`.tga`/`.psd`/etc.); strip extension and look up `.jit` | Identical: strips 4-char extension and resolves `Effect\<stem>.jit` or `Texture\<stem>.jit` | **`MATCH`** |
 
 ---
@@ -62,9 +62,9 @@ Verdict categories:
 | `.bon` layout | Flat array of `N × 8` B (`parent_id: i32`, `bone_id: i32`), `N = file_size / 8` | Identical | **`MATCH`** |
 | `.an2` header (`76` B) | `version` (`2`/`3`), `skeleton_bone_count`, `num_frames`, `animated_bone_count`, `event_count`, `8 × 5` B `(u32 frame, u8 flags)`, `4 × 4` B `trail_windows` | Identical byte-for-byte; `skeleton_bone_count` is read and ignored; `animated_bone_count` is checked `<= bon_bone_count` | **`MATCH`** |
 | `.an2` keyframes (v2 / v3) | v2 = `28` B (`trans[3]`, `quat_xyzw[4]`); v3 = `40` B (`scale[3]`, `trans[3]`, `quat_xyzw[4]`) | Identical | **`MATCH`** |
-| `.an2` playback FPS / time units | `30.0` FPS default (`[HYPOTHESIS]`), configurable via `--fps` | No FPS stored in `.an2`. Runtime computes `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per action/entity or `BoneAniList + 0x4AC`) and `frame = sub_frame / subframe_div` (typically `4`, `8`, or `16` sub-steps per keyframe). Typical `8..9 ms × 4` ≈ `28..31` FPS | **`NEW INFORMATION`** *(confirms runtime-driven speed)* |
+| `.an2` playback FPS / time units | `30.0` FPS default, configurable via `--fps` | No FPS stored in `.an2`. Runtime computes `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per action/entity or `BoneAniList + 0x4AC`) and `frame = sub_frame / subframe_div` (typically `4`, `8`, or `16` sub-steps per keyframe). Typical `8..9 ms × 4` ≈ `28..31` FPS | **`NEW INFORMATION`** *(confirms runtime-driven speed)* |
 | `An2Chunk.bin` `unk_0x0404` (`21,504` B) | `[UNKNOWN]` event/metadata arrays | Exact breakdown: `event_counts[256]` (`1,024` B) + `events[256][8]` (`16,384` B, padded 8 B each) + `trail_windows[256][4]` (`4,096` B) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
-| `An2Chunk.bin` `unk_0x580C` & stream order | Docs listed `0x580C` as a 4 B header field before `trans + rot + scale` | Stream order is `[scale_stream (if v3)]`, `[trans_stream]`, `[rot_bytes: u32 (4 B)]`, `[rot_stream]`; total slot size is identical (so `parse_an2_chunk_summary` exact-EOF passed) | **`MISMATCH`** *(docs only; fixed)* |
+| `An2Chunk.bin` `unk_0x580C` & stream order | Per-slot header is `22,544` B (`0x5810`); `0x580C` is a header word (`0` for v2, float-like `1.0` for v3), not the payload start | Payload begins at `0x5810` and is `optional scale_stream (v3) + trans_stream + rot_stream ((trans_bytes/12)*16)`. There is no 4-byte `rot_bytes` prefix inside the payload; exact EOF holds across both clients. | **`MISMATCH`** *(docs fixed)* |
 
 ---
 
@@ -75,16 +75,16 @@ Verdict categories:
 | `.akm` layout | `u8 name_len`, `name`, `(sector_x, sector_z)`, `128×128×10` B tiles, `129×129×2` B heights, `80` B env footer | Identical; client reads only `layer0` and `layer1` per 10-byte tile cell (confirming `pad_0x03`/`0x07`/`0x08`/`0x09` are unused padding) | **`MATCH`** |
 | `.att` bit `0` (`0x0001`) | `BLOCKED` (`bit 0 == 0` is walkable) | Pathfinding, movement, and debug grid all treat `(att & 1) == 0` as walkable and `!= 0` as blocked | **`MATCH`** |
 | `.att` bit `2` (`0x0004`) | `TOWN_SAFE_ZONE` | Checked `(att & 4) != 0` for town-only actions | **`MATCH`** |
-| `.att` bit `4` (`0x0010`) | `DUNGEON_OR_INDOOR` (`[HYPOTHESIS]`) | Weather renderer checks `(att & 0x10) == 0` before drawing rain/snow particles (sheltered/indoor no-weather zone) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
-| `.att` bit `6` (`0x0040`) | `SECONDARY_BLOCKED` (`[HYPOTHESIS]`) | Movement/pathfinding checks `(att & 0x41) == 0` (secondary impassable flag alongside bit 0) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
+| `.att` bit `4` (`0x0010`) | `DUNGEON_OR_INDOOR` | Weather renderer checks `(att & 0x10) == 0` before drawing rain/snow particles (sheltered/indoor no-weather zone) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
+| `.att` bit `6` (`0x0040`) | `SECONDARY_BLOCKED` | Movement/pathfinding checks `(att & 0x41) == 0` (secondary impassable flag alongside bit 0) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
 | `.att` bit `9` (`0x0200`) | Never set (`0` cells on disk) | Runtime-only dynamic occupancy/gate flag toggled in memory (`att ^= 0x200`) and checked in pathfinding `(att & 0x200) == 0` | **`NEW INFORMATION`** *(explains 0 on disk)* |
-| `.att` bits `1, 3, 5, 7, 8, 10, 11, 12` | Partial hypotheses (`7` and `8` observed in client checks) | Bit `7` (`0x80`) and bit `8` (`0x100`) are tested directly in client gameplay checks; remaining bits are server-side or not directly branched on in analyzed paths | **`CANNOT DETERMINE`** *(partial)* |
+| `.att` bits `1, 3, 5, 7, 8, 10, 11, 12` | Partial hypotheses (`7` and `8` observed in client checks) | Client reads bits `1` (duel/attack restriction), `3` (skip effect/object spawn), `7` (exact `att == 0x80` test), `8` (block teleportation) and `12` (fishing allowed when set). No client read was located for bits `5`, `10`, `11`. Several semantic labels remain provisional. | **`CANNOT DETERMINE`** *(partial; bits 1/3/7/8/12 client-read confirmed)* |
 | `z*.dat` framing & coordinates | `(file_size - 2) / 40` records after `(sector_x, sector_z)`; world origin `(sector << 7) * cell_size` | Identical; also supports optional companion `Env/z01XXYY.scl` (`u32 count`, `(f32 scale_x, f32 scale_z)[]`) water-plane scale overrides | **`MATCH`** *(+ `NEW INFORMATION`)* |
-| `PartEffect.bin` stride & `0x00..0x40` | `6,820` B; `mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_shape @0x08`, `emitter_params: [f32; 8] @0x20..0x40` | Identical | **`MATCH`** |
-| `PartEffect.bin` `0x4C` & `0x50` | Previously `src_blend: u32`, `dst_blend: u32` | `0x4C` = `keyframe_count: i32` (`3..=8` confirmed on real data); `0x50` = `track_count: i32` (`1..=15` confirmed on real data) | **`MISMATCH`** *(parser + docs fixed)* |
+| `PartEffect.bin` stride & header | `6,820` B; `mesh_id @0x00`, `texture_id @0x04`, `texture_count @0x08`, emitter header fields `0x0C..0x4C` (`[CONFIRMED]` against the client text parser and `Part*.txt.bak` templates), `emitter_params: [f32; 8] @0x20..0x40` with velocity/angle-Y/angle-Z/gravity/resistance roles | Identical | **`MATCH`** |
+| `PartEffect.bin` `0x4C` & `0x50` | `0x4C` = `keyframe_count` (`3..=8` confirmed on real data); `0x50` = `particle_count` (`1..=15` confirmed on real data) | Identical; client reads `0x4C` as the keyframe count and the low byte of `0x50` as the particle count (clamped to `15`) | **`MISMATCH`** *(parser + docs fixed)* |
 | `PartEffect.bin` `0x54` | Previously `emit_rate: f32` | `cull_distance: f32` (compared `dist_sq <= cull_distance^2` for camera culling; `-50..500` on real data) | **`MISMATCH`** *(parser + docs fixed)* |
-| `PartEffect.bin` `0x58..0x60` | Previously `u32` (`life_min_ms`, `life_max_ms`, `duration_ms`) | Three `f32` fields (`unk_0x58`, `unk_0x5c`, `unk_0x60`, mostly `0.0` on real data) | **`MISMATCH`** *(parser + docs fixed)* |
-| `PartEffect.bin` curve blocks (`0x0064..0x1AA4`) | `14 × 480` B (`[15][8] × 4` B): Block 0 `f32`, Block 1 `u32` ARGB hex, Blocks 2..13 `f32` | Identical (`%f, %X, %f × 12` per keyframe) | **`MATCH`** |
+| `PartEffect.bin` `0x58..0x60` | `lifetime_ms`, `cycle_ms`, `texture_cycle_ms`: three `u32` milliseconds (previously misread as `f32`) | Client reads them as integers; `0x58 == 0` means forever, `0x60` drives texture-frame cycling. Real records store e.g. `1000`, not `1000.0f`. | **`MISMATCH`** *(parser + docs fixed)* |
+| `PartEffect.bin` curve blocks (`0x0064..0x1AA4`) | `14 × 480` B (`[15][8] × 4` B): Block 0 `f32` time, Block 1 `u32` ARGB, Blocks 2..4 `position_xyz`, 5..6 `size_xy`, 7..9 `rotation_xyz`, 10..12 `cycle_radius_xyz`, 13 `flip_loop_wave` | Identical channel order and types (`%f, %X, %f × 12` per keyframe); the client adds position/cycle-radius offsets and uses blocks 7..9 as a three-angle rotation | **`MATCH`** *(field names corrected)* |
 
 ---
 

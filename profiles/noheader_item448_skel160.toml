@@ -3,7 +3,7 @@ id           = "noheader_item448_skel160"
 display_name = "Headerless / 448B-ItemList / 160-Skeleton"
 extends      = "base"
 status       = "hypothesis"
-notes        = "Early-2010 client family without 12-byte table headers, 160-skeleton tables, 448B ItemList, 672B SkillData, and 154x72B SL.bin."
+notes        = "UNVERIFIED hypothesis: no shipped client or server-data dump inspected has 448-byte ItemList, 672-byte SkillData, or 11,088-byte SL.bin. Real headerless server data uses 464-byte ItemList, 716-byte SkillData and 16,128-byte SL (see noheader_item464_skel160)."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]

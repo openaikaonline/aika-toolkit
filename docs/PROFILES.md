@@ -15,8 +15,8 @@
 ### `header12_skel160_sl72` — Header-12 / 160-Skeleton / Compact-SL (72B)
 
 - **Status**: `hypothesis`
-- **Notes**: Mid-era client family with 12-byte table headers, 160-skeleton tables, 464-byte ItemList, and 716-byte SkillData.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Notes**: UNVERIFIED hypothesis: no shipped client or server-data dump inspected has this combination. Its distinctive signatures ('GB' header tag, 16,128-byte SL, 3,640,840-byte BoneAniList) were not found on disk; the real 160-skeleton era has BoneAniList 3,640,600 bytes.
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "GB")
@@ -28,7 +28,7 @@
 
 - **Status**: `confirmed`
 - **Notes**: Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and compact 72-byte SL records.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "TK")
@@ -41,7 +41,7 @@
 
 - **Status**: `confirmed`
 - **Notes**: Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and 304-byte SL records.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "BR")
@@ -53,8 +53,8 @@
 ### `noheader_item448_skel160` — Headerless / 448B-ItemList / 160-Skeleton
 
 - **Status**: `hypothesis`
-- **Notes**: Early-2010 client family without 12-byte table headers, 160-skeleton tables, 448B ItemList, 672B SkillData, and 154x72B SL.bin.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Notes**: UNVERIFIED hypothesis: no shipped client or server-data dump inspected has 448-byte ItemList, 672-byte SkillData, or 11,088-byte SL.bin. Real headerless server data uses 464-byte ItemList, 716-byte SkillData and 16,128-byte SL (see noheader_item464_skel160).
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` magic_at(ItemList0.bin @ 0x0 == BEC7C2CF)
@@ -65,8 +65,8 @@
 ### `noheader_item464_skel160` — Headerless / 464B-ItemList / 160-Skeleton
 
 - **Status**: `hypothesis`
-- **Notes**: 2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Notes**: 2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records. Supported by headerless server-data and older-client evidence; still marked hypothesis because no single inspected client combines every signature.
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` magic_at(ItemList0.bin @ 0x0 == BEC7C2CF)

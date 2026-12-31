@@ -3,7 +3,7 @@ id           = "noheader_item464_skel160"
 display_name = "Headerless / 464B-ItemList / 160-Skeleton"
 extends      = "base"
 status       = "hypothesis"
-notes        = "2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records."
+notes        = "2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records. Supported by headerless server-data and older-client evidence; still marked hypothesis because no single inspected client combines every signature."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
