@@ -28,14 +28,14 @@ Unencrypted tables (`Ani/*`, `Objects/*`, `Texture/*`, `UI/*`, `Effect/An2Info.b
 
 ## 2. Positional Ciphers & Constants
 
-Algorithm identifiers are referenced by name from `profiles/*.toml` and implemented in `crates/aika-FORMATS/src/table/cipher.rs`. Every cipher is bijective byte-for-byte (`encrypt(decrypt(x)) == x`).
+Algorithm identifiers are referenced by name from `profiles/*.toml` and implemented in `crates/aika-formats/src/table/cipher.rs`. Every cipher is bijective byte-for-byte (`encrypt(decrypt(x)) == x`).
 
 | Profile Identifier | Key Length | Decrypt Formula (byte index `i` from `0`) | Encrypt Formula | Status | Tables Observed |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `none` | — | `b` | `b` | `[CONFIRMED]` | `Ani/*`, `Objects/*`, `Texture/*`, `UI/MobPos.bin`, `UI/npcpos.bin`, `Effect/An2Info.bin` |
 | `bin_key_1` | 102 B | `(b - (i + K1[i % 102])) mod 256` | `(b + (i + K1[i % 102])) mod 256` | `[CONFIRMED]` | `ItemList*.bin`, `PI.bin`, `SetItem*.bin` |
 | `bin_key_2` | 107 B | `(b - (i + K2[i % 107])) mod 256` | `(b + (i + K2[i % 107])) mod 256` | `[CONFIRMED]` | `SkillData*.bin`, obfuscated UI tables |
-| `bin_key_3` | 75 B | `(b - (i * K3[i % 75])) mod 256` | `(b + (i * K3[i % 75])) mod 256` | `[CONFIRMED]` | `Env/CData.bin` (4 × `6,400` B blocks with region-selected key) |
+| `bin_key_3` | selected key (`60..91` B; BR/TK `75` B) | `(b - (i * key[i % klen])) mod 256` | `(b + (i * key[i % klen])) mod 256` | `[CONFIRMED]` | `Env/CData.bin` (4 × `[6,400 B payload][4 B trailer]` blocks with a region-selected key) |
 | `mod5` | — | `(b - (i % 5)) mod 256` | `(b + (i % 5)) mod 256` | `[CONFIRMED]` | `SL.bin` |
 | `mn` | — | `(b - i) mod 256` | `(b + i) mod 256` | `[CONFIRMED]` | `UI/MN.bin` |
 | `curse` | — | `!b` (bitwise NOT) | `!b` | `[CONFIRMED]` | `UI/curse.bin` |
@@ -44,7 +44,7 @@ Algorithm identifiers are referenced by name from `profiles/*.toml` and implemen
 
 - **`BIN_KEY_1` (102 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BE C6 C0 CC C5 DB 20 B8 ...` (exact 102-byte constant defined in `aika-formats::table::cipher::BIN_KEY_1`). Validated via exact `sum32` checksum match and clean CP1252 strings on `ItemList*.bin` across multiple client families.
 - **`BIN_KEY_2` (107 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `C0 CC B0 C5 20 C0 D0 C1 ...` (exact 107-byte constant defined in `aika-formats::table::cipher::BIN_KEY_2`). Validated via exact `sum32` checksum match and clean CP1252 strings on `SkillData*.bin` across multiple client families.
-- **`BIN_KEY_3` (75 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BF EC B8 AE B8 F0 B5 CE ...` (defined in `aika-formats::table::cipher::BIN_KEY_3`; client selects among per-region keys using the same `b[i] - (i * key[i % klen])` formula on `Env/CData.bin`).
+- **`BIN_KEY_3` (75 bytes) `[CONFIRMED]`**: EUC-KR encoded byte sequence starting with `BF EC B8 AE B8 F0 B5 CE ...` (defined in `aika-formats::table::cipher::BIN_KEY_3`). This is the BR key (client index 6). The TK client (index 11) uses a different 75-byte EUC-KR key starting `B5 A5 C0 CC ...`; the client selects among 9 NUL-terminated keys of 60..91 bytes. The toolkit currently ships only the BR key.
 
 ### Plaintext Checksum (`sum32`) `[CONFIRMED]`
 
@@ -85,7 +85,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 ## 4. Per-Table Schemas
 
 ### 4.1 `ItemList<suffix>.bin` (`item_list`)
-- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 0`.
+- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 192` (`0xC0`); confirmed on the BR `ItemList6.bin` and TK `ItemList11.bin` checksums.
 - **Record size**: `464` B (modern profiles) or `448` B / `452` B (earlier profiles, configured in `profiles/*.toml`).
 - **Observed counts**: `31,000` slots (`18,921` active in `header12_suffix6_sl304`; `17,792` active in `header12_suffix11_sl72`).
 
@@ -176,7 +176,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 ---
 
 ### 4.7 `SkillData<suffix>.bin` (`skill_data`)
-- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_2"`, `checksum = "sum32"`, `checksum_start_k = 0`.
+- **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_2"`, `checksum = "sum32"`, `checksum_start_k = 72` (`0x48`); confirmed on the BR `SkillData6.bin` and TK `SkillData11.bin` checksums.
 - **Record size**: `720` B (`12,000` slots observed in both clients) `[CONFIRMED]`.
 
 | Offset | Type | JSON Field | Status | Notes |

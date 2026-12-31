@@ -16,7 +16,7 @@ Every `.jit` file begins with a 4-byte ASCII magic (`"JT.."`). No encryption or 
 | **`JT35` / `JT45`** | **BC3 (DXT5)**, 16 B per `4x4` block | `12 B`: `magic[4] + u32 width + u32 height` | **`[CONFIRMED]`** |
 | **`JT20`** | **TGA True-Color** (24/32-bit, raw type `2` or RLE type `10`) | `4 B` (`"JT20"`) + full TGA stream **without** the 18-byte TGA footer | **`[CONFIRMED]`** |
 | **`JT30`** | **DDS DX10** (`DDS_HEADER_DXT10` + `DXGI_FORMAT_BC7_UNORM = 98`) | `12 B` (`"JT30" + u32 W + u32 H`) + `20 B` `DDS_HEADER_DXT10` + BC7 mip chain | **`[CONFIRMED]`** |
-| **`JT3\0`** | Corrupted 4,096 B dev file (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`) | Invalid header (`4A 54 33 00` followed by uninitialized bytes) | **`[CONFIRMED]`** *(corrupt upstream)* |
+| **`JT3\0`** | Corrupted 4,096 B dev file (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`) | Invalid header (`4A 54 33 00` followed by leftover ASCII bytes `__CO1\0\0\0ting`) | **`[CONFIRMED]`** *(corrupt upstream)* |
 
 ---
 
@@ -27,7 +27,7 @@ Every `.jit` file begins with a 4-byte ASCII magic (`"JT.."`). No encryption or 
 ```text
 Offset  Size     Type      Field
 0x00    4 B      [u8; 4]   magic ("JT31", "JT41", "JT33", or "JT35")
-0x04    4 B      u32 LE    width  (pixels; non-multiple-of-4 values exist, e.g. 1x1, 2x2, 2x256, 500x500)
+0x04    4 B      u32 LE    width  (pixels; non-multiple-of-4 values exist, e.g. 1x1, 2x2, 2x256; 500x500 is a multiple of 4)
 0x08    4 B      u32 LE    height (pixels)
 0x0C    N B      [u8; N]   row-major BC1/BC2/BC3 blocks (mip0 followed by optional mipmap levels)
 ```
@@ -70,17 +70,17 @@ Offset  Size     Type      Field
 ### 2.3 Special / Non-Standard Files
 
 - **`JT30` (`<client>/Effect/S_DecalValhallaCircle.jit` and `<client>/Effect/STextures/S_DecalValhallaCircle.jit`, `87,440 B`) `[CONFIRMED]`**: `12 B` header (`"JT30"`, `256 x 256`) + `20 B` `DDS_HEADER_DXT10` (`DXGI_FORMAT_BC7_UNORM = 98`) + full BC7 mip chain (`87,408 B`). `DXGI_FORMAT_BC7_UNORM` is decoded in pure Rust via `bc7.rs`; non-BC7 DXGI formats return `JitError::UnsupportedDx10`.
-- **`JT3\0` (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`, `4,096 B`) `[CONFIRMED]`**: corrupt file shipped upstream. Reported cleanly as `JitError::UnsupportedMagic`.
+- **`JT3\0` (`<client>/Effect/STextures/S_AutoFishingBuff01.jit`, `4,096 B`) `[CONFIRMED]`**: corrupt file shipped upstream. Reported cleanly as `JitError::CorruptHeader`.
 
 ---
 
 ## 3. Version Stability & Verification
 
 - **Cross-version stability**: `.jit` binary layout is unchanged across all inspected client generations (2010 through modern builds).
-- **Golden hash verification**: [tests/golden/jit.sha256](../../tests/golden/jit.sha256) stores 25 SHA-256 hashes of decoded RGBA8 pixel buffers covering `JT31`, `JT41`, `JT33`, `JT35`, `JT20` (24-bit raw, 32-bit raw, 32-bit RLE, and 2-byte short tail), and non-multiple-of-4 dimensions. Run with:
+- **Golden hash verification**: [tests/golden/jit.sha256](../../tests/golden/jit.sha256) stores 50 entries (25 per profile) of SHA-256 hashes of decoded RGBA8 pixel buffers covering `JT31`, `JT41`, `JT33`, `JT35`, and `JT20` (24-bit raw, 32-bit raw, 32-bit RLE, and 2-byte short tail). Run with:
   ```bash
   AIKA_CLIENT_DIR=/path/to/your/client cargo test --workspace --features real-assets
   ```
 - **Observed decode success rates across two full official modern clients**:
   - **`JT31`, `JT41`, `JT33`, `JT35`, `JT20`**: **100.00%** across all valid files (`12,059 / 12,059` in client A; `12,107 / 12,107` in client B).
-  - **Overall (including the 2 `JT30` BC7 files and 1 corrupt `JT3\0` file per client)**: **99.98%** (`12,059 / 12,062` and `12,107 / 12,110`).
+  - **Overall (including the 2 `JT30` BC7 files and 1 corrupt `JT3\0` file per client)**: **99.99%** (`12,061 / 12,062` and `12,109 / 12,110`); only the corrupt `JT3\0` file fails.
