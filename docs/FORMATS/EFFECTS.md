@@ -20,6 +20,42 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 | `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `offset_xyz @0x20..0x2C`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
 | `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table. |
 
+### `ContainEffect.bin` containers
+
+[CONFIRMED] Each record occupies 516 bytes. Its zero-based row number is the container ID. The
+parser skips all-zero rows and retains the original IDs of later rows. All multibyte values use
+little-endian byte order.
+
+| Byte offset | Type | Export | Evidence |
+|---:|---|---|---|
+| 0, 4, 8 | Three `u32` values | `lifetime_ms`, `period_ms`, `cycle_ms` | [HYPOTHESIS] Timing roles and units. The export keeps all three values, including zeros. |
+| 13 | `u8` | Length of `children` | [CONFIRMED] Up to 16 slots. A larger count is a structural error. |
+| 100 | `f32[16]` | `phase` | [HYPOTHESIS] Start phase within a cycle. Values above 1 occur. |
+| 164 | `u8[16]` | `effect_type` | [CONFIRMED] Raw tag byte, including unrecognized values. |
+| 180 | `u8[16]` | `flags` | [UNKNOWN] Per-slot byte, exported without interpretation. |
+| 196 | `u32[16]` | `effect_id` | [CONFIRMED] Row index in the target effect table. |
+| 260, 324, 388 | Three `f32[16]` arrays | `offset_xyz` | [HYPOTHESIS] X, Y and Z offsets in file order. |
+| 12, 14–99, 452–515 | Other bytes | Omitted | [UNKNOWN] Outside this decoder's scope. |
+
+The `effects` command writes `contain_effects.json` even with `--limit 0`. It records the mapping
+from `ContainEffect.bin` to the exported filename in `manifest.json` with kind `effect`.
+The command reports an error if it cannot write the manifest.
+
+Child slot `i` uses element `i` from every array. Each child includes its zero-based `slot`.
+Repeated IDs and empty slots within the count retain their positions. Non-finite floats
+become zero, as in the other effect parsers.
+
+[CONFIRMED] Three samples contained 2,200, 2,400 and 2,400 rows. All 6,505 nonempty rows
+declared 1–16 slots. No nonzero tag or ID occurred beyond the declared count. A 2,400-row
+file also divides into 3,870 blocks of 320 bytes, so divisibility alone cannot validate the layout.
+
+The audit counts nonzero child IDs in `contain_effect_links_total`. A link contributes to
+`contain_effect_links_resolved` only if its target row is nonempty in the matching table
+(`M` mesh, `B` billboard, `P` particle, `D` decal, `T` tail). Of 42,292 nonzero links across
+the samples, 42,225 matched, 54 had no matching row and 13 had an unknown tag.
+`contain_effect_links_unknown_type` counts that last group. Missing tables leave links unresolved.
+These counters describe direct children only. They do not measure playback or skill-to-container links.
+
 ## 2.1. `PartEffect.bin` Record Layout (`6,820` B = `100` B Header + `14 × 480` B Curve Blocks) `[CONFIRMED]`
 
 Every `6,820`-byte record consists of a `100`-byte emitter header followed by `14` contiguous `480`-byte curve blocks (`15` sub-emitter tracks × `8` keyframes × `4` bytes = `480` B; `100 + 14 × 480 = 6,820` B exact EOF):

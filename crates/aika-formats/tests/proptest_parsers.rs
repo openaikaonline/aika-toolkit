@@ -80,4 +80,14 @@ proptest! {
         let _ = aika_formats::ui::parse_ypoint_links_dat(&data);
         let _ = aika_formats::ui::parse_ui_scene_layout(&data);
     }
+
+    #[test]
+    fn contain_effects_never_panic(
+        mut row in prop::collection::vec(any::<u8>(), aika_formats::effects::CONTAIN_EFFECT_RECORD),
+        count in 0u8..=17,
+    ) {
+        row[13] = count;
+        let result = aika_formats::effects::parse_contain_effects(&row);
+        prop_assert_eq!(result.is_ok(), count <= 16);
+    }
 }

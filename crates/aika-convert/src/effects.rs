@@ -5,10 +5,10 @@ use crate::maps::build_objects_index_public;
 use crate::meshes::{ms3_to_static_ir, TextureResolver};
 use crate::{write_manifest_json, ConvertError};
 use aika_formats::effects::{
-    count_fixed_records, parse_bill_effects, parse_decal_effects, parse_effect_mesh_list,
-    parse_effect_texture_list, parse_mesh_effects, parse_part_effects, parse_skill_effects,
-    parse_tail_effects, BillEffectRecord, MeshEffectRecord, DECAL_EFFECT_RECORD,
-    TAIL_EFFECT_RECORD,
+    count_fixed_records, parse_bill_effects, parse_contain_effects, parse_decal_effects,
+    parse_effect_mesh_list, parse_effect_texture_list, parse_mesh_effects, parse_part_effects,
+    parse_skill_effects, parse_tail_effects, BillEffectRecord, MeshEffectRecord,
+    CONTAIN_EFFECT_RECORD, DECAL_EFFECT_RECORD, TAIL_EFFECT_RECORD,
 };
 use aika_formats::jit::decode_jit;
 use aika_formats::ms3::parse_ms3_with_profile;
@@ -16,7 +16,7 @@ use aika_formats::naming::NameRegistry;
 use aika_ir::{AlphaModeIr, MaterialIr, MeshPrimitiveIr, StaticMeshIr, TextureIr};
 use aika_profile::VersionProfile;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -47,6 +47,9 @@ pub struct ClientEffectAuditReport {
     pub skill_effects_active: usize,
     pub skill_effect_links_total: usize,
     pub skill_effect_links_resolved: usize,
+    pub contain_effect_links_total: usize,
+    pub contain_effect_links_resolved: usize,
+    pub contain_effect_links_unknown_type: usize,
     pub jt30_bc7_decoded: usize,
     pub jt3_null_corrupt: usize,
 }
@@ -181,7 +184,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
         }
     }
 
-    let mut valid_effect_ids: BTreeMap<usize, ()> = BTreeMap::new();
+    let mut valid_effect_ids = HashSet::new();
 
     if let Ok(raw) = fs::read(eff.join("MeshEffects.bin")) {
         rep.tables_total += 1;
@@ -190,7 +193,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.tables_ok += 1;
                 rep.mesh_effects_active = v.len();
                 for r in &v {
-                    valid_effect_ids.insert(r.id, ());
+                    valid_effect_ids.insert((b'M', r.id));
                     if let Some(mp) = mesh_list.get(&(r.mesh_id as usize)) {
                         let key = Path::new(mp)
                             .file_stem()
@@ -236,7 +239,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.tables_ok += 1;
                 rep.bill_effects_active = v.len();
                 for r in &v {
-                    valid_effect_ids.insert(r.id, ());
+                    valid_effect_ids.insert((b'B', r.id));
                     if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
                         if find_effect_texture(client_dir, tp).is_some() {
                             rep.bill_effects_tex_resolved += 1;
@@ -273,7 +276,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.tables_ok += 1;
                 rep.part_effects_active = v.len();
                 for r in &v {
-                    valid_effect_ids.insert(r.id, ());
+                    valid_effect_ids.insert((b'P', r.id));
                     if !r.tracks.is_empty() {
                         rep.part_effects_with_curves += 1;
                     }
@@ -316,7 +319,11 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                     for &eid in &r.effect_ids {
                         if eid > 0 {
                             rep.skill_effect_links_total += 1;
-                            if valid_effect_ids.contains_key(&(eid as usize)) {
+                            // Preserve the existing untyped SkillEffect lookup.
+                            if b"MBP"
+                                .iter()
+                                .any(|&tag| valid_effect_ids.contains(&(tag, eid as usize)))
+                            {
                                 rep.skill_effect_links_resolved += 1;
                             }
                         }
@@ -349,7 +356,6 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
     for (fname, stride) in [
         ("DecalEffect.bin", DECAL_EFFECT_RECORD),
         ("TailEffect.bin", TAIL_EFFECT_RECORD),
-        ("ContainEffect.bin", 320),
         ("MobEffect.bin", 64),
         ("ObjEffect.bin", 48),
         ("SetitemEffect.bin", 84),
@@ -363,6 +369,18 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
             rep.tables_total += 1;
             match count_fixed_records(&raw, fname, stride) {
                 Ok((tot, nz)) => {
+                    let tag = match fname {
+                        "DecalEffect.bin" => Some(b'D'),
+                        "TailEffect.bin" => Some(b'T'),
+                        _ => None,
+                    };
+                    if let Some(tag) = tag {
+                        for (id, rec) in raw.chunks_exact(stride).enumerate() {
+                            if rec.iter().any(|&b| b != 0) {
+                                valid_effect_ids.insert((tag, id));
+                            }
+                        }
+                    }
                     rep.tables_ok += 1;
                     rep.tables.push(EffectTableAudit {
                         file: fname.into(),
@@ -386,6 +404,45 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 }
             }
         }
+    }
+
+    if let Ok(raw) = fs::read(eff.join("ContainEffect.bin")) {
+        rep.tables_total += 1;
+        let mut table = EffectTableAudit {
+            file: "ContainEffect.bin".into(),
+            bytes: raw.len(),
+            total_slots: 0,
+            active_records: 0,
+            ok: false,
+            note: String::new(),
+        };
+        match parse_contain_effects(&raw) {
+            Ok(records) => {
+                rep.tables_ok += 1;
+                table.ok = true;
+                table.total_slots = raw.len() / CONTAIN_EFFECT_RECORD;
+                table.active_records = records.len();
+                table.note = format!("{CONTAIN_EFFECT_RECORD} B/rec");
+                for child in records.iter().flat_map(|r| &r.children) {
+                    if child.effect_id == 0 {
+                        continue;
+                    }
+                    rep.contain_effect_links_total += 1;
+                    if !b"MBPDT".contains(&child.effect_type) {
+                        rep.contain_effect_links_unknown_type += 1;
+                    } else if valid_effect_ids
+                        .contains(&(child.effect_type, child.effect_id as usize))
+                    {
+                        rep.contain_effect_links_resolved += 1;
+                    }
+                }
+            }
+            Err(e) => {
+                rep.tables_failed += 1;
+                table.note = e.to_string();
+            }
+        }
+        rep.tables.push(table);
     }
 
     // Check JT30 (BC7) and JT3\0 (corrupt) files under Effect/
@@ -720,6 +777,26 @@ pub fn export_effect_samples(
         }
     }
 
+    let path = eff.join("ContainEffect.bin");
+    match fs::read(&path) {
+        Ok(raw) => {
+            let records = parse_contain_effects(&raw)
+                .map_err(|e| ConvertError::InvalidArgument(e.to_string()))?;
+            let json = serde_json::to_vec_pretty(&records).map_err(|e| {
+                ConvertError::InvalidArgument(format!("ContainEffect serialization failed: {e}"))
+            })?;
+            let name = manifest.register_path_as(
+                "ContainEffect.bin",
+                "contain_effects.json",
+                None,
+                "effect",
+            );
+            let path = out_dir.join(name);
+            fs::write(&path, json).map_err(|source| ConvertError::Io { path, source })?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => return Err(ConvertError::Io { path, source }),
+    }
     // Also export full structured JSON tables for DecalEffect, TailEffect, and PartEffect.
     if let Ok(raw) = fs::read(eff.join("DecalEffect.bin")) {
         if let Ok(recs) = parse_decal_effects(&raw) {
@@ -751,7 +828,7 @@ pub fn export_effect_samples(
     }
 
     if !manifest.entries().is_empty() {
-        let _ = write_manifest_json(&manifest, out_dir);
+        write_manifest_json(&manifest, out_dir)?;
     }
 
     Ok(exported)
