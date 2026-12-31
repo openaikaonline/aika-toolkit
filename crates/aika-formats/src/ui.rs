@@ -346,12 +346,12 @@ pub fn parse_ypoint_links_dat(data: &[u8]) -> Result<Vec<YPointLink>, UiError> {
 ///
 /// Known exact widget byte sizes:
 /// - `type 1` (Panel/Background): `48` B
-/// - `type 4` (Button): `176` B (`string_id` at `+0x28`)
+/// - `type 4` (Button): `176` B (`string_id` at `+0x24`)
 /// - `type 15` (EditBox/TextInput): `188` B
 ///
-/// For scene files containing additional widget types whose exact stride varies by version,
-/// falls back to a validated 4-byte aligned scan so every valid panel/button/label rect is recovered
-/// without panicking.
+/// Scene streams also contain type `3` widgets whose exact size is not documented. For files
+/// containing such additional widget types, the parser falls back to a validated 4-byte aligned
+/// scan so every valid panel/button/label rect is recovered without panicking.
 fn read_inline_text(data: &[u8], start: usize, end: usize) -> Option<String> {
     let slice = data.get(start..end)?;
     let nul = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());

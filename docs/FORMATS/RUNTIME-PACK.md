@@ -47,8 +47,9 @@ threads.
 - `format_version` is bumped on incompatible changes.
 - `content_hash` is the sha256 of the sorted `path\0sha256\n` lines, so two
   packs with the same files in a different order hash identically.
-- `kind` is one of `model`, `texture`, `ui_atlas`, `ui_layout`, `table`,
-  `audio`, `effect`, `font`.
+- `kind` is one of `model`, `texture`, `ui_atlas`, `ui_layout`, `table`, or
+  `effect`. `pack.rs` currently classifies other files as `table` (fallback);
+  `audio` and `font` are not emitted by the pack converter.
 - `id` is namespaced by kind and derived from the relative path without its
   extension (`model.characters.ch01`). Collisions get a numeric suffix.
 - `path` is always relative to the pack root and must not contain `..`.

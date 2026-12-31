@@ -12,10 +12,10 @@ All fields below were validated byte-for-byte against `2,879` `.MS3` files in `h
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `magic` | `[CONFIRMED]` | Always `2222` (`0x000008AE`), read from `profile.formats.ms3.magic`. |
 | `0x04` | `u32` | `render_flag_0x04` | `[CONFIRMED]` | Observed `0` or `1`; stored as a per-mesh render property by the client. |
-| `0x08` | `i32` | `render_layer_0x08` | `[CONFIRMED]` | Observed `-1`, `0`, `1`, `2`, `4`, `5`; non-zero values switch the client's render bucket. |
+| `0x08` | `i32` | `render_layer_0x08` | `[CONFIRMED]` | Observed `-1`, `0`, `1`, `2`, `3`, `4`, `5`, `6`; non-zero values switch the client's render bucket. |
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
-| `0x14` | `u32` | `mesh_count` | `[CONFIRMED]` | Number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). |
+| `0x14` | `u32` | `mesh_count` | `[HYPOTHESIS]` | Editor hint for the number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). The inspected client loader parses a single geometry chunk and never reads this field; the toolkit uses it to parse multiple chunks. |
 | `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, or `0x10000` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
 
 ---
