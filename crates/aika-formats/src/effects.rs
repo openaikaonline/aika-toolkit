@@ -23,6 +23,7 @@ pub const PART_EFFECT_TRACKS: usize = 15;
 pub const PART_EFFECT_KEYS: usize = 8;
 pub const CONTAIN_EFFECT_RECORD: usize = 516;
 pub const SKILL_EFFECT_RECORD: usize = 88;
+pub const MOB_EFFECT_RECORD: usize = 52;
 
 #[derive(Debug, Error)]
 pub enum EffectError {
@@ -704,6 +705,56 @@ pub fn parse_skill_effects(data: &[u8]) -> Result<Vec<SkillEffectRecord>, Effect
     Ok(out)
 }
 
+/// A nonempty mob row. The original slot is the mob name index.
+#[derive(Debug, Clone, Serialize)]
+pub struct MobEffectRecord {
+    pub id: usize,
+    pub animation_effects: [[u16; 2]; 4],
+    pub idle_times: [u16; 4],
+    /// Positive values refer to SkillEffect rows. Preserve both signed slots.
+    pub visual_effect_ids: [i16; 2],
+    pub blade: u16,
+    pub die_effect: u16,
+    pub scale_type: i8,
+    pub v_scale: f32,
+    pub offset_scale: f32,
+    pub pf_scale: f32,
+    pub dam_scale: f32,
+}
+
+/// Decode 52-byte MobEffect rows, including those without a visual effect.
+pub fn parse_mob_effects(data: &[u8]) -> Result<Vec<MobEffectRecord>, EffectError> {
+    let (rows, remainder) = data.as_chunks::<MOB_EFFECT_RECORD>();
+    if !remainder.is_empty() {
+        return Err(EffectError::InvalidRecordMultiple {
+            table: "MobEffect.bin",
+            actual: data.len(),
+            record_size: MOB_EFFECT_RECORD,
+        });
+    }
+    let mut out = Vec::new();
+    for (id, rec) in rows.iter().enumerate() {
+        if rec.iter().all(|&b| b == 0) {
+            continue;
+        }
+        let word = |off: usize| u16::from_le_bytes([rec[off], rec[off + 1]]);
+        out.push(MobEffectRecord {
+            id,
+            animation_effects: std::array::from_fn(|i| [word(i * 4), word(i * 4 + 2)]),
+            idle_times: std::array::from_fn(|i| word(16 + i * 2)),
+            visual_effect_ids: [word(24) as i16, word(26) as i16],
+            blade: word(28),
+            die_effect: word(30),
+            scale_type: rec[32] as i8,
+            v_scale: read_f32_le(rec, 36),
+            offset_scale: read_f32_le(rec, 40),
+            pf_scale: read_f32_le(rec, 44),
+            dam_scale: read_f32_le(rec, 48),
+        });
+    }
+    Ok(out)
+}
+
 /// One declared slot in the parallel child arrays of a container.
 #[derive(Debug, Clone, Serialize)]
 pub struct ContainEffectChild {
@@ -1036,6 +1087,63 @@ mod tests {
             parsed_pe[0].tracks[0].keyframes[1].rotation_xyz,
             [1.0, 0.0, 0.0]
         );
+    }
+
+    #[test]
+    fn mob_effects_decode_all_fields_at_their_original_index() {
+        let mut data = [0u8; 104];
+        let row = &mut data[52..];
+        for i in 0..16 {
+            row[2 * i..2 * i + 2].copy_from_slice(&(0x100 + i as u16).to_le_bytes());
+        }
+        row[26..28].copy_from_slice(&(-2i16).to_le_bytes());
+        row[32..36].copy_from_slice(&[4, 0xaa, 0xbb, 0xcc]);
+        for (i, scale) in [0.5f32, 1.25, 2.0, 3.5].into_iter().enumerate() {
+            row[36 + i * 4..40 + i * 4].copy_from_slice(&scale.to_le_bytes());
+        }
+        let records = parse_mob_effects(&data).unwrap();
+        assert_eq!(records.len(), 1);
+        let r = &records[0];
+        assert_eq!(r.id, 1);
+        assert_eq!(
+            r.animation_effects,
+            [[256, 257], [258, 259], [260, 261], [262, 263]]
+        );
+        assert_eq!(r.idle_times, [264, 265, 266, 267]);
+        assert_eq!(r.visual_effect_ids, [268, -2]);
+        assert_eq!((r.blade, r.die_effect, r.scale_type), (270, 271, 4));
+        assert_eq!(
+            [r.v_scale, r.offset_scale, r.pf_scale, r.dam_scale],
+            [0.5, 1.25, 2.0, 3.5]
+        );
+    }
+
+    #[test]
+    fn mob_effects_keep_rows_without_visual_links_and_sanitize_scales() {
+        let mut row = [0u8; 52];
+        row[32] = 0xff;
+        row[36..40].copy_from_slice(&f32::NAN.to_le_bytes());
+        row[44..48].copy_from_slice(&f32::INFINITY.to_le_bytes());
+        let records = parse_mob_effects(&row).unwrap();
+        let r = &records[0];
+        assert_eq!((r.id, r.visual_effect_ids, r.scale_type), (0, [0, 0], -1));
+        assert_eq!(
+            [r.v_scale, r.offset_scale, r.pf_scale, r.dam_scale],
+            [0.0; 4]
+        );
+    }
+
+    #[test]
+    fn mob_effects_reject_partial_rows() {
+        assert!(parse_mob_effects(&[]).unwrap().is_empty());
+        assert!(matches!(
+            parse_mob_effects(&[0; 64]),
+            Err(EffectError::InvalidRecordMultiple {
+                table: "MobEffect.bin",
+                actual: 64,
+                record_size: 52,
+            })
+        ));
     }
 
     #[test]

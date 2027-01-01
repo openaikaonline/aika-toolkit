@@ -82,6 +82,24 @@ proptest! {
     }
 
     #[test]
+    fn mob_effects_preserve_nonempty_indices(
+        data in prop::collection::vec(any::<u8>(), 4 * 52),
+        tail in 1usize..52,
+    ) {
+        use aika_formats::effects::parse_mob_effects;
+        prop_assert!(parse_mob_effects(&data[..data.len() - tail]).is_err());
+        let rows = parse_mob_effects(&data).unwrap();
+        let expected: Vec<_> = data.as_chunks::<52>().0.iter().enumerate()
+            .filter_map(|(id, row)| row.iter().any(|&b| b != 0).then_some(id)).collect();
+        prop_assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), expected);
+        for r in rows {
+            let start = 52 * r.id + 24;
+            let ids = r.visual_effect_ids.map(i16::to_le_bytes);
+            prop_assert_eq!(ids.as_flattened(), &data[start..start + 4]);
+        }
+    }
+
+    #[test]
     fn contain_effects_never_panic(
         mut row in prop::collection::vec(any::<u8>(), aika_formats::effects::CONTAIN_EFFECT_RECORD),
         count in 0u8..=17,
