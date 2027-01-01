@@ -212,7 +212,8 @@ pub fn parse_hgt(data: &[u8]) -> Result<HgtFile, MapError> {
 
 /// Observed `.att` cell attribute bit flags (16-bit mask per 1x1 m terrain cell).
 ///
-/// Bits `9`, `13`, `14`, and `15` are never set (`0` cells across both official clients).
+/// On disk, bits `9`, `13`, `14`, and `15` are never set (`0` cells across both
+/// official clients); bit `9` is toggled in memory at runtime as a dynamic blocker.
 pub mod att_flags {
     /// Bit 0 (`0x0001`): Impassable / blocked cell (`bit 0 == 0` is walkable) `[CONFIRMED]`.
     /// Proven by `0/505` NPCs (`0.0%`), `19/9,915` mob spawns (`0.2%`), and `69.9%` NavMesh
@@ -237,6 +238,10 @@ pub mod att_flags {
     pub const SPECIAL_TERRAIN_ZONE: u16 = 0x0080;
     /// Bit 8 (`0x0100`): Client-checked zone that blocks teleportation; the "region flag B" label is provisional.
     pub const REGION_FLAG_B: u16 = 0x0100;
+    /// Bit 9 (`0x0200`): Runtime-only dynamic occupancy/gate blocker. It is
+    /// always `0` on disk; the client toggles it in memory and pathfinding
+    /// treats it like bit 0/6.
+    pub const DYNAMIC_BLOCKED: u16 = 0x0200;
     /// Bit 10 (`0x0400`): No client read located; the "submerged basin" label is data-derived `[HYPOTHESIS]`.
     pub const SUBMERGED_BASIN: u16 = 0x0400;
     /// Bit 11 (`0x0800`): No client read located; the "special war pad" label is data-derived `[HYPOTHESIS]`.
@@ -244,10 +249,11 @@ pub mod att_flags {
     /// Bit 12 (`0x1000`): Fishing allowed. The client rejects fishing when this bit is clear `[CONFIRMED]`.
     pub const FISHING_ALLOWED: u16 = 0x1000;
 
-    /// Returns `true` when the cell is walkable (`BLOCKED` bit 0 is clear).
+    /// Returns `true` when the cell is walkable: bits 0, 6 and the runtime-only
+    /// bit 9 must all be clear.
     #[must_use]
     pub const fn is_walkable(mask: u16) -> bool {
-        (mask & BLOCKED) == 0
+        (mask & (BLOCKED | SECONDARY_BLOCKED | DYNAMIC_BLOCKED)) == 0
     }
 
     /// Returns a stable `snake_case` name for a single `.att` bit index (`0..=15`).
@@ -263,6 +269,7 @@ pub mod att_flags {
             6 => "secondary_blocked",
             7 => "special_terrain_zone",
             8 => "region_flag_b",
+            9 => "dynamic_blocked",
             10 => "submerged_basin",
             11 => "special_war_pad",
             12 => "fishing_allowed",
@@ -370,9 +377,12 @@ pub struct AkmTileCell {
     pub layer1_tile_id: u16,
     /// Secondary tile rotation/flip code (`0..7`).
     pub layer1_rot: u8,
-    /// Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells) `[CONFIRMED]`.
+    /// Layer-1 TTile texture ID (`0..39`, clamped by the client); the
+    /// historical name `pad_0x07` is misleading. Often holds `0xCD` debug fill
+    /// because the client clamps values above 39 to texture 0.
     pub pad_0x07: u8,
-    /// Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells) `[CONFIRMED]`.
+    /// Layer-1 TTile atlas UV sub-rect index (`0..97`, clamped by the client);
+    /// the historical name `pad_0x08` is misleading.
     pub pad_0x08: u8,
     /// Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; same distribution on void tiles) `[CONFIRMED]`.
     pub pad_0x09: u8,
@@ -384,7 +394,8 @@ pub struct AkmEnvironmentFooter {
     /// `D3DCOLOR` fog color (`[u8; 4]` at `+0x00`) `[CONFIRMED]`; the client feeds it to
     /// `D3DRS_FOGCOLOR` and blends it by the fog alpha.
     pub fog_color: [u8; 4],
-    /// Zone environment ID (`u16` at `+0x04`; observed `0, 2, 997..1006, 1030, 10000`) `[CONFIRMED]`.
+    /// Sky texture ID (`u16` at `+0x04`; the client fetches a sky texture when
+    /// `< 0x800`; `10000` disables it). The historical name `env_id` is misleading.
     pub env_id: u16,
     /// Weather kind (`u8` at `+0x06`; observed `0, 1, 2, 3, 128`) `[CONFIRMED]`.
     pub weather_kind: u8,
@@ -469,7 +480,8 @@ impl AkmFile {
 /// Decodes an `.akm` tile ID into `(material_a, material_b, variant)` using the confirmed
 /// triangular-40 indexing (`0 <= a <= b < 40`, `0 <= v < 5`).
 ///
-/// Returns `None` for `0` (unused) or `>= 4095` (void sentinel `(39, 39, 0/1)`).
+/// Returns `None` for `>= 4095`, the texture-availability cutoff in the current
+/// assets; ID `0` is a valid tile and decodes to `(0, 0, 0)`.
 pub fn decode_akm_tile_id(tile_id: u16) -> Option<(u8, u8, u8)> {
     if tile_id >= AKM_VOID_TILE_BASE {
         return None;
@@ -571,8 +583,10 @@ pub struct ZDatObject {
     /// `rot_rad[0]` as yaw around `+Y`; the exact pitch/roll axis mapping is not statically
     /// proven because the client's matrix builder is runtime-initialized `[HYPOTHESIS]`.
     pub rot_rad: [f32; 3],
-    /// Water-instance parameter word (`0xFFFFFFFF` on `99.94%` of objects; `100%` of non-`0xFFFFFFFF`
-    /// values occur exclusively on `WATER*` planes as two `u16` IDs/params) `[CONFIRMED]`.
+    /// Two `u16` water-surface texture IDs (`0xFFFFFFFF` on `99.94%` of objects;
+    /// non-`0xFFFFFFFF` values occur on `WATER*` planes). The client uses them only
+    /// for `JWater2` meshes `0x1452`/`0x1453` and treats values `< 0x800` as
+    /// texture indices. The historical name `color_flags` is misleading.
     pub color_flags: u32,
     /// Scale at `+0x20`. For generic props the client copies this single value into both mesh
     /// renderer scale fields, producing a uniform `(s, s, s)` scale `[CONFIRMED]`.
@@ -815,6 +829,9 @@ mod tests {
         assert_eq!(att.cells[0], 0x0021);
         assert!(!att_flags::is_walkable(att.cells[0]));
         assert!(att_flags::is_walkable(att.cells[1]));
+        assert!(!att_flags::is_walkable(att_flags::SECONDARY_BLOCKED));
+        assert!(!att_flags::is_walkable(att_flags::DYNAMIC_BLOCKED));
+        assert_eq!(att_flags::bit_name(9), "dynamic_blocked");
         assert_eq!(
             att_flags::flag_names(att.cells[0]),
             vec!["blocked", "region_flag_a"]

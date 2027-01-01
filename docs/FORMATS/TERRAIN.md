@@ -18,25 +18,25 @@ All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are tw
 | `0x00005` | 1 | `u8` | `sector_y` | `[CONFIRMED]` | Matches `YY` in filename. |
 | `0x00006` | 163,840 | `128×128 × 10 B` | `tiles` | `[CONFIRMED]` | Two-layer tile grid (`2.0` world units per cell, row-major `row = Z/2, col = X/2`). |
 | `0x28006` | 33,282 | `129×129 × i16` | `vertex_heights` | `[CONFIRMED]` | Signed `i16` height grid (`world_y = raw * 0.1`). Adjacent sectors share exact border rows/columns (`col 128 == next col 0`, `row 128 == next row 0`; median seam error **`0.000 m`**). |
-| `0x30208` | 64 | `AkmEnvironmentFooter` (`light_params[0..16]`) | `[CONFIRMED]` | Structured zone-environment lighting & fog block: `+0x00` `fog_color` (`[u8; 4]`, client `D3DCOLOR` fog color), `+0x04` `env_id` (`u16`, observed `0, 2, 997..1006, 1030, 10000`), `+0x06` `weather_kind` (`u8`, observed `0, 1, 2, 3, 128`), `+0x07` unused (`u8`, never read), `+0x08` **`fog_start`** (`f32`, observed `-50..200`), `+0x0C` **`fog_end`** (`f32`, observed `80..400`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]` light colors), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, observed `0.0..0.5`), `+0x24..+0x40` seven unclassified `[u8; 4]` groups `[UNKNOWN]`. |
+| `0x30208` | 64 | `AkmEnvironmentFooter` (`light_params[0..16]`) | `[CONFIRMED]` | Structured zone-environment lighting & fog block: `+0x00` `fog_color` (`[u8; 4]`, client `D3DCOLOR` fog color), `+0x04` `env_id` (`u16`, historical name; the client fetches a sky texture when the value is `< 0x800` and `10000` disables it), `+0x06` `weather_kind` (`u8`, observed `0, 1, 2, 3, 128`), `+0x07` unused (`u8`, never read), `+0x08` **`fog_start`** (`f32`, observed `-50..200`), `+0x0C` **`fog_end`** (`f32`, observed `80..400`), `+0x10`/`+0x14` `sun_diffuse`/`sun_ambient` (`[u8; 4]` light colors), `+0x18..+0x24` **`ambient_rgb_scale`** (`[f32; 3]`, observed `0.0..0.5`), `+0x24..+0x40` seven unclassified `[u8; 4]` groups `[UNKNOWN]`. |
 | `0x30248` | 16 | `4 × f32` | `tail_floats` | `[UNKNOWN]` | Four trailing zone-environment floats (e.g. `(100.0, 1.0, 100.0, 1.0)` or `(200.0, 2.0, 100.0, 0.0)`). The client copies only 80 bytes of its 84-byte runtime record from the file; the final runtime word keeps its default `1.0f`. The "two (distance, rate) pairs" reading is unproven. |
 
 ### 10-Byte Tile Cell Layout (`tiles[z * 128 + x]`)
 
 | Offset | Type | Field | Status | Notes |
 |---:|---|---|---|---|
-| `0x00` | `u16` | `layer0_tile_id` | `[CONFIRMED]` | Base terrain tile ID (`0` = unused, `4095/4096` = void sentinel). |
+| `0x00` | `u16` | `layer0_tile_id` | `[CONFIRMED]` | Base terrain tile ID; `0` is valid and resolves to `tile00000.jit`. IDs `>= 4095` have no shipped tile textures in the current assets. |
 | `0x02` | `u8` | `layer0_rot` | `[CONFIRMED]` | 8-way tile rotation/flip code (`0..7`). |
 | `0x03` | `u8` | `pad_0x03` | `[CONFIRMED-UNUSED]` | Uninitialized C++ struct padding byte (client never reads it; shares float-MSB distribution on void `4095` tiles). |
 | `0x04` | `u16` | `layer1_tile_id` | `[CONFIRMED]` | Secondary overlay tile ID (`0` = none; blended via the `JT33`/`JT35` BC2/BC3 texture alpha channel — `167/750` `LTile` textures carry alpha). |
 | `0x06` | `u8` | `layer1_rot` | `[CONFIRMED]` | 8-way tile rotation/flip code (`0..7`). |
-| `0x07` | `u8` | `pad_0x07` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells; client never reads it). |
-| `0x08` | `u8` | `pad_0x08` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0xCD` MSVC debug heap fill in `92,801` cells; client never reads it). |
+| `0x07` | `u8` | `pad_0x07` | `[CONFIRMED]` | Layer-1 `TTile` texture ID (`0..39`; the client clamps values above `0x27` to texture `0`). The historical name `pad_0x07` is misleading; `0xCD` appears because the client clamps it. |
+| `0x08` | `u8` | `pad_0x08` | `[CONFIRMED]` | Layer-1 `TTile` atlas UV sub-rect index (`0..97`; the client clamps values above `0x61` to `0`). The historical name `pad_0x08` is misleading. |
 | `0x09` | `u8` | `pad_0x09` | `[CONFIRMED-UNUSED]` | Uninitialized padding byte (`0` in `94.1%` of `layer1 != 0` cells; identical distribution when `layer1 == 0`; client never reads it). |
 
 ### Tile ID -> `Env/{LTile,MTile,STile}/*.jit` Mapping `[CONFIRMED]`
 
-Non-void tile IDs (`1..4094`) use a **triangular index over `40` terrain materials** (`0 <= a <= b < 40`) with `5` variants (`v = 0..4`) per pair:
+Tile IDs `0..4094` use a **triangular index over `40` terrain materials** (`0 <= a <= b < 40`) with `5` variants (`v = 0..4`) per pair:
 
 ```text
 pair_index = tile_id / 5      # triangular index over (a, b) with 0 <= a <= b < 40
@@ -44,7 +44,7 @@ variant    = tile_id % 5      # 0..4
 filename   = tile{a:02}{b:02}{v}.jit  (or MTile{a:02}{b:02}{v}.jit)
 ```
 
-`4095` `(39, 39, 0)` and `4096` `(39, 39, 1)` are void/untextured sentinels. Across all observed sectors, **`640 / 645` (`99.2%`)** of unique non-void tile IDs resolve to `LTile`/`MTile`/`STile` (5 orphan IDs totaling 6 cells across the entire world). `LTile`, `MTile`, and `STile` are high/medium/small resolution versions of the same 750 tile textures.
+IDs `4095` `(39, 39, 0)` and `4096` `(39, 39, 1)` (and up to the client-supported `4099`) are syntactically valid, but the current assets ship no matching `Tile3939*` textures; `aika-formats` treats `>= 4095` as the texture-availability cutoff. Across all observed sectors, **`640 / 645` (`99.2%`)** of unique tile IDs resolve to `LTile`/`MTile`/`STile` (5 orphan IDs totaling 6 cells across the entire world). `LTile`, `MTile`, and `STile` are high/medium/small resolution versions of the same 750 tile textures.
 
 Because glTF 2.0 does not natively express a 2-layer per-cell tile splat shader, `aika-convert` bakes the `128 × 128` two-layer tile grid into a single per-sector RGB PNG (`--tile-px <N>`, default `8` -> `1024 × 1024`; supports `16` -> `2048 × 2048`, `32` -> `4096 × 4096`) embedded as `baseColorTexture`. Layer 1 overlays layer 0 using the decoded `JT33`/`JT35` BC2/BC3 texture alpha channel (`SRCALPHA` / `INVSRCALPHA`), preferring `LTile` (`256 × 256`) when `tile_px > 8`.
 
