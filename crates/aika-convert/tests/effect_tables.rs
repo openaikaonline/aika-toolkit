@@ -25,6 +25,9 @@ fn full_tables_are_exported_and_failures_are_reported_in_both_layouts() {
         for (source, _, stride) in tables {
             let mut bytes = vec![0u8; stride * 2];
             bytes[stride] = 1;
+            if source == "MeshEffects.bin" {
+                bytes[stride + 0x10] = 42;
+            }
             fs::write(effects.join(source), bytes).unwrap();
         }
         let samples = export_effect_samples(&client, profile, &out, 0).unwrap();
@@ -36,6 +39,10 @@ fn full_tables_are_exported_and_failures_are_reported_in_both_layouts() {
             let rows: Value = serde_json::from_slice(&fs::read(out.join(output)).unwrap()).unwrap();
             assert_eq!(rows.as_array().unwrap().len(), 1, "{source}");
             assert_eq!(rows[0]["id"], 1, "{source}");
+            if source == "MeshEffects.bin" {
+                assert_eq!(rows[0]["use_direction"], 42);
+                assert_eq!(rows[0]["blend_mode"], 42);
+            }
             assert!(
                 entries.iter().any(|entry| entry["original_name"] == source
                     && entry["exported_name"] == output

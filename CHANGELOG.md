@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Standalone `.dds` (DXT1/3/5 and DX10 BC7), `.tga` and `.jit_old` textures are accepted by `aika-convert texture` and the texture batch pipeline.
 
 ### Changed
+- Corrected Rust API field names: `ItemRecord.class_requirement`, `skin_index`, `tint_id`, `MeshEffectRecord.use_direction`, and `AkmEnvironmentFooter.sky_texture_id`. The item-table CLI JSON keeps the old item names as aliases; mesh-effect JSON retains the old `blend_mode` alias. Direct Rust callers must update field accesses and struct literals. ItemList JSON hashes change and real-asset golden fixtures need regeneration.
+- Removed the misleading reference check between item skin indices and the static object mesh list.
 - Added the field-level audit in `docs/FORMATS/FIELD-AUDIT.md` (91 format structs / 591 fields plus 88 derived structs) and marked historical/misleading field names in the format docs and code comments.
 - **Breaking (`Effect/*` JSON)**: `MeshEffectRecord`, `BillEffectRecord`, `DecalEffectRecord` and `TailEffectRecord` header fields previously named `offset_xyz` are `u32 lifetime_ms`, `cycle_ms` and `texture_cycle_ms`; the effect JSON sidecar emits `timing_ms` directly and no longer emits `offset_xyz`.
 - **Breaking (animation/table JSON)**: `.an2` header `skeleton_bone_count` is now `total_node_count`; `.msh` header `skeleton_bone_count` is now `skeleton_slot`; `SlRecord.is_pve` is now `channel_type`. `formats.akm.version` in profiles is now `formats.akm.zone_tag_len`.

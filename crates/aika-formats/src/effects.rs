@@ -84,7 +84,7 @@ pub struct MeshEffectRecord {
     /// Raw field at byte offset `0x0c`; its full interpretation is unverified.
     pub flags_0x0c: [u8; 4],
     /// Stored direction selector; `blend_mode` is a historical name.
-    pub blend_mode: u32,
+    pub use_direction: u32,
     /// Raw field at byte offset `0x14`; its full interpretation is unverified.
     pub timing_0x14: [u16; 2],
     /// Stored bone-rotation mode; `render_type` is a historical name.
@@ -457,7 +457,7 @@ pub fn parse_mesh_effects(data: &[u8]) -> Result<Vec<MeshEffectRecord>, EffectEr
             texture_id: read_u32_le(rec, 0x04),
             sub_tex_or_type: read_u32_le(rec, 0x08),
             flags_0x0c: [rec[0x0C], rec[0x0D], rec[0x0E], rec[0x0F]],
-            blend_mode: read_u32_le(rec, 0x10),
+            use_direction: read_u32_le(rec, 0x10),
             timing_0x14: [
                 u16::from_le_bytes([rec[0x14], rec[0x15]]),
                 u16::from_le_bytes([rec[0x16], rec[0x17]]),

@@ -1217,8 +1217,8 @@ fn resolve_msh_texture(msh_stem: &str, resolver: &TextureResolver) -> Option<Pat
 /// Resolves a player equipment `ItemRecord` into `(skeleton_name, msh_stem)` under `<client>/Mesh/`.
 ///
 /// Confirmed player armor mapping (`[CONFIRMED]` across both official clients):
-/// - `class_mask` `1..=59` -> player class `CH{(class_mask / 10) + 1:02}` (covers tiers 1/2/3:
-///   `1..=3 -> CH01`, `11..=13 -> CH02`, ..., `51..=53 -> CH06`); `class_mask == 0` checks `CH01..=CH06`.
+/// - `class_requirement` `1..=59` -> player class `CH{(class_requirement / 10) + 1:02}` (covers tiers 1/2/3:
+///   `1..=3 -> CH01`, `11..=13 -> CH02`, ..., `51..=53 -> CH06`); `class_requirement == 0` checks `CH01..=CH06`.
 /// - `item_type` -> part slot: `0 -> 01` (Face), `1 -> 02` (Hair), `2 -> 03` (Helm),
 ///   `3 -> 04` (Armor/Chest), `4 -> 07` (Gloves/Gauntlets), `5 -> 08` (Boots).
 /// - `mesh_id_variant == 99` on helms (`item_type == 2`) is intentionally meshless (invisible helm).
@@ -1241,11 +1241,11 @@ pub fn resolve_item_msh_stem(
 
     let mesh_dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
     let var = item.mesh_id_variant.max(1);
-    let candidate_classes: Vec<u16> = if item.mesh_id_equip > 0 && item.mesh_id_equip <= 6 {
-        vec![item.mesh_id_equip]
-    } else if (1..=59).contains(&item.class_mask) {
-        vec![(item.class_mask / 10) + 1]
-    } else if item.class_mask == 0 {
+    let candidate_classes: Vec<u16> = if item.skin_index > 0 && item.skin_index <= 6 {
+        vec![item.skin_index]
+    } else if (1..=59).contains(&item.class_requirement) {
+        vec![(item.class_requirement / 10) + 1]
+    } else if item.class_requirement == 0 {
         vec![1, 2, 3, 4, 5, 6]
     } else {
         return None;
@@ -1445,56 +1445,57 @@ mod tests {
             fs::write(mesh_dir.join(name), b"stub").expect("write");
         }
 
-        let mk = |item_type: u16, class_mask: u16, mv: u16| aika_formats::table::ItemRecord {
-            id: 1,
-            name: String::new(),
-            name_alt: String::new(),
-            description: String::new(),
-            is_stackable: 0,
-            item_type,
-            use_flag_0x104: 0,
-            subtype_0x108: 0,
-            use_effect: 0,
-            effect_group_0x10c: 0,
-            delay_use: 0,
-            price_honor: 0,
-            price_medal: 0,
-            price_gold: 0,
-            buy_price: 0,
-            sell_price: 0,
-            class_mask,
-            class_bitmask: 0,
-            mesh_id_equip: 0,
-            mesh_id_variant: mv,
-            mesh_variants_extra: [0; 3],
-            texture_id: 0,
-            texture_variants_extra: [0; 3],
-            icon_id: 0,
-            max_stack: 1,
-            set_id: 0,
-            expires: false,
-            min_level: 1,
-            duration: 0,
-            atk_fis: 0,
-            def_fis: 0,
-            mag_atk: 0,
-            def_mag: 0,
-            hp: 0,
-            mp: 0,
-            rarity: 0,
-            trade_type: 0,
-            durability: 0,
-            effects: [0; 3],
-            effect_values: [0; 3],
-            change: false,
-            reduction: false,
-            fortification: false,
-            rank: 0,
-            max_level: 0,
-            type_price_item: 0,
-            type_price_item_value: 0,
-            can_sealed: 0,
-        };
+        let mk =
+            |item_type: u16, class_requirement: u16, mv: u16| aika_formats::table::ItemRecord {
+                id: 1,
+                name: String::new(),
+                name_alt: String::new(),
+                description: String::new(),
+                is_stackable: 0,
+                item_type,
+                use_flag_0x104: 0,
+                subtype_0x108: 0,
+                use_effect: 0,
+                effect_group_0x10c: 0,
+                delay_use: 0,
+                price_honor: 0,
+                price_medal: 0,
+                price_gold: 0,
+                buy_price: 0,
+                sell_price: 0,
+                class_requirement,
+                class_bitmask: 0,
+                skin_index: 0,
+                mesh_id_variant: mv,
+                mesh_variants_extra: [0; 3],
+                texture_id: 0,
+                texture_variants_extra: [0; 3],
+                icon_id: 0,
+                max_stack: 1,
+                tint_id: 0,
+                expires: false,
+                min_level: 1,
+                duration: 0,
+                atk_fis: 0,
+                def_fis: 0,
+                mag_atk: 0,
+                def_mag: 0,
+                hp: 0,
+                mp: 0,
+                rarity: 0,
+                trade_type: 0,
+                durability: 0,
+                effects: [0; 3],
+                effect_values: [0; 3],
+                change: false,
+                reduction: false,
+                fortification: false,
+                rank: 0,
+                max_level: 0,
+                type_price_item: 0,
+                type_price_item_value: 0,
+                can_sealed: 0,
+            };
 
         // Tier 1 Helm -> slot 03
         assert_eq!(
@@ -1506,17 +1507,17 @@ mod tests {
             resolve_item_msh_stem(&mk(3, 12, 6), &tmp),
             Some(("CH02".into(), "CH02040601".into()))
         );
-        // Tier 3 Gloves -> slot 07 (class_mask 33 -> CH04)
+        // Tier 3 Gloves -> slot 07 (class_requirement 33 -> CH04)
         assert_eq!(
             resolve_item_msh_stem(&mk(4, 33, 8), &tmp),
             Some(("CH04".into(), "CH04070801".into()))
         );
-        // Tier 3 Boots -> slot 08 (class_mask 53 -> CH06)
+        // Tier 3 Boots -> slot 08 (class_requirement 53 -> CH06)
         assert_eq!(
             resolve_item_msh_stem(&mk(5, 53, 12), &tmp),
             Some(("CH06".into(), "CH06081201".into()))
         );
-        // class_mask == 0 (all-class) resolves first matching class
+        // class_requirement == 0 (all-class) resolves first matching class
         assert_eq!(
             resolve_item_msh_stem(&mk(2, 0, 5), &tmp),
             Some(("CH01".into(), "CH01030501".into()))

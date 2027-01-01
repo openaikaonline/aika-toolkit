@@ -5,7 +5,7 @@ use aika_formats::table::{
     parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list,
     parse_item_list_with_policy, parse_mesh_list, parse_mesh_texture_list, parse_mob_pos,
     parse_npc_pos, parse_skill_data, parse_skill_data_with_policy, parse_sl, parse_valid_index,
-    ChecksumPolicy, TableMeta,
+    ChecksumPolicy, ItemListTable, ItemRecord, TableMeta,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -183,7 +183,7 @@ pub fn export_table_json(
         TableKind::ItemList => {
             let t = parse_item_list(raw, profile).map_err(wrap_err)?;
             let meta = t.meta.clone();
-            Ok((meta, serialize_json(&t)))
+            Ok((meta, serialize_item_table(&t)))
         }
         TableKind::SkillData => {
             let t = parse_skill_data(raw, profile).map_err(wrap_err)?;
@@ -260,7 +260,7 @@ pub fn export_table_json_with_policy(
         TableKind::ItemList => {
             let table = parse_item_list_with_policy(raw, profile, policy).map_err(wrap_err)?;
             let meta = table.meta.clone();
-            Ok((meta, serialize_json(&table)))
+            Ok((meta, serialize_item_table(&table)))
         }
         TableKind::SkillData => {
             let table = parse_skill_data_with_policy(raw, profile, policy).map_err(wrap_err)?;
@@ -270,6 +270,38 @@ pub fn export_table_json_with_policy(
         _ => export_table_json(kind, raw, profile, source_path),
     }
 }
+#[derive(Serialize)]
+struct CompatibleItemRecord<'a> {
+    #[serde(flatten)]
+    item: &'a ItemRecord,
+    class_mask: u16,
+    mesh_id_equip: u16,
+    set_id: u16,
+}
+
+#[derive(Serialize)]
+struct CompatibleItemTable<'a> {
+    meta: &'a TableMeta,
+    records: Vec<CompatibleItemRecord<'a>>,
+}
+
+fn serialize_item_table(table: &ItemListTable) -> Vec<u8> {
+    let records = table
+        .records
+        .iter()
+        .map(|item| CompatibleItemRecord {
+            item,
+            class_mask: item.class_requirement,
+            mesh_id_equip: item.skin_index,
+            set_id: item.tint_id,
+        })
+        .collect();
+    serialize_json(&CompatibleItemTable {
+        meta: &table.meta,
+        records,
+    })
+}
+
 fn serialize_json<T: Serialize>(value: &T) -> Vec<u8> {
     let mut s = serde_json::to_string_pretty(value).expect("serialize table JSON");
     s.push('\n');
@@ -349,34 +381,17 @@ pub fn validate_cross_references_with_policy(
         }
     })?;
 
-    let mesh_ids: HashSet<usize> = mesh_list.records.iter().map(|r| r.id).collect();
     let tex_ids: HashSet<usize> = tex_list.records.iter().map(|r| r.id).collect();
 
     let mut checks = Vec::new();
 
-    // 1. ItemList mesh_id_equip -> Objects/MeshList.bin index
-    let mut item_mesh_refs = BTreeSet::new();
+    // Item skin indices reference character skins, not static MeshList IDs.
     let mut item_tex_refs = BTreeSet::new();
     for item in &item_list.records {
-        if item.mesh_id_equip > 0 {
-            item_mesh_refs.insert(item.mesh_id_equip as usize);
-        }
         if item.texture_id > 0 {
             item_tex_refs.insert(item.texture_id as usize);
         }
     }
-    let mesh_orphans: Vec<String> = item_mesh_refs
-        .iter()
-        .filter(|id| !mesh_ids.contains(id))
-        .map(|id| id.to_string())
-        .collect();
-    checks.push(RefCheckSummary {
-        check: "ItemList.mesh_id_equip -> Objects/MeshList.bin".into(),
-        total_refs: item_mesh_refs.len(),
-        resolved: item_mesh_refs.len() - mesh_orphans.len(),
-        unresolved: mesh_orphans.len(),
-        sample_orphans: mesh_orphans.into_iter().take(10).collect(),
-    });
 
     // 2. ItemList texture_id -> Texture/MeshTextureList.bin index
     let tex_orphans: Vec<String> = item_tex_refs

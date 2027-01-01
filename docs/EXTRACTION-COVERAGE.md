@@ -49,8 +49,11 @@ actual command and output path before relying on a particular export.
 
 ## Known field and scene limits
 
-- `ItemRecord.class_mask` is a historical name for a class/rank composite;
-  the distinct client bitmask at `0x14C` is exported as `class_bitmask`.
+- `ItemRecord.class_requirement` is the class/rank composite formerly named
+  `class_mask`; the distinct client bitmask at `0x14C` is `class_bitmask`.
+  The table CLI retains the old JSON names `class_mask`, `mesh_id_equip`, and
+  `set_id` as compatibility aliases for `class_requirement`, `skin_index`,
+  and `tint_id` respectively.
 - Several set-item and mesh-effect fields have historical names that do not
   match their documented source meaning. Their names remain part of the JSON
   interface; consult [FIELD-AUDIT.md](FORMATS/FIELD-AUDIT.md) before interpreting

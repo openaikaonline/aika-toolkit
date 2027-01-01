@@ -447,8 +447,8 @@ pub struct AkmEnvironmentFooter {
     /// `D3DRS_FOGCOLOR` and blends it by the fog alpha.
     pub fog_color: [u8; 4],
     /// Sky texture ID (`u16` at `+0x04`; the client fetches a sky texture when
-    /// `< 0x800`; `10000` disables it). The historical name `env_id` is misleading.
-    pub env_id: u16,
+    /// `< 0x800`; `10000` disables it). Previously named `env_id`.
+    pub sky_texture_id: u16,
     /// Weather kind (`u8` at `+0x06`; observed `0, 1, 2, 3, 128`) `[CONFIRMED]`.
     pub weather_kind: u8,
     /// Unused byte (`+0x07`) `[UNKNOWN]`; the client never reads it.
@@ -515,7 +515,7 @@ impl AkmFile {
         let lp = &self.light_params;
         AkmEnvironmentFooter {
             fog_color: lp[0],
-            env_id: u16::from_le_bytes([lp[1][0], lp[1][1]]),
+            sky_texture_id: u16::from_le_bytes([lp[1][0], lp[1][1]]),
             weather_kind: lp[1][2],
             unused_0x07: lp[1][3],
             fog_start: f32::from_le_bytes(lp[2]),
@@ -932,7 +932,7 @@ mod tests {
         raw[5] = 8;
         raw[6..8].copy_from_slice(&200u16.to_le_bytes());
         raw[163_846..163_848].copy_from_slice(&100i16.to_le_bytes());
-        // Footer at 0x30208: +0x04 env_id=1001 (u16), +0x06 weather_kind=2, +0x07 unused,
+        // Footer at 0x30208: +0x04 sky_texture_id=1001 (u16), +0x06 weather_kind=2, +0x07 unused,
         // +0x08 fog_start=20.0, +0x0C fog_end=250.0, +0x18 ambient=0.15
         raw[0x3020C..0x30210].copy_from_slice(&[0xE9, 0x03, 2, 0]);
         raw[0x30210..0x30214].copy_from_slice(&20.0f32.to_le_bytes());
@@ -944,7 +944,7 @@ mod tests {
         assert!((akm.sample_bilinear_y(0.0, 0.0) - 10.0).abs() < 1e-5);
         let env = akm.environment_footer();
         assert_eq!(
-            (env.env_id, env.weather_kind, env.unused_0x07),
+            (env.sky_texture_id, env.weather_kind, env.unused_0x07),
             (1001, 2, 0)
         );
         assert!((env.fog_start - 20.0).abs() < 1e-5);

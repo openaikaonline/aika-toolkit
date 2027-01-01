@@ -100,25 +100,25 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x104` | `u32` | `use_flag_0x104` | `[UNKNOWN]` | Purpose not identified in the inspected client paths; ten faction-ore items carry values in `919..=930` and all other items store `0` |
 | `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Material type index shown by the client tooltip as "Tipo de Material: <name>" (1 Mineral, 2 Couro, 3 Tecido, 4 Joia, 5 Essência, 6 Objeto Natural, 7 Outro; 0 = none). The JSON name `subtype_0x108` is historical and not a client sub-type |
 | `0x10C` | `u16` | `use_effect` | `[CONFIRMED]` | Low 16 bits of the 32-bit use parameter (`UseEffect` in the server struct); incomplete for the 24 BR items whose high 16 bits are non-zero |
-| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Full 32-bit client use parameter: a use-effect index for regular items, or a direct amount for coupon/currency items (e.g. 100000 on the 100,000-gold coupon). The JSON name is historical; prefer a single `use_value` field when renaming |
+| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Full 32-bit client use parameter: a use-effect index for regular items, or a direct amount for coupon/currency items (e.g. 100000 on the 100,000-gold coupon). The previous JSON name is retained as a compatibility alias; prefer a single `use_value` field when renaming |
 | `0x114` | `u32` | `delay_use` | `[OUT-OF-SCOPE]` | Use delay |
 | `0x118` | `u32` | `price_honor` | `[OUT-OF-SCOPE]` | Honor price |
 | `0x11C` | `u32` | `price_medal` | `[OUT-OF-SCOPE]` | Medal price |
 | `0x120` | `u32` | `price_gold` | `[OUT-OF-SCOPE]` | Server-structured gold price |
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price (server struct name: `SellPrince`) |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price (server struct name: `Null_0`) |
-| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is exported as `class_bitmask` at `0x14C`. The JSON name is historical |
-| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Client `SkinIndex` (1-based; the client stores `value - 1` as the actor skin index and reports "Wrong SkinIndex" when negative). It is not a mesh id and not `Objects/MeshList.bin`; the JSON name is historical |
+| `0x12C` | `u16` | `class_requirement` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is exported as `class_bitmask` at `0x14C`. The previous JSON name is retained as a compatibility alias |
+| `0x12E` | `u16` | `skin_index` | `[CONFIRMED]` | Client `SkinIndex` (1-based; the client stores `value - 1` as the actor skin index and reports "Wrong SkinIndex" when negative). It is not a mesh id or an `Objects/MeshList.bin` index; `mesh_id_equip` remains a JSON compatibility alias |
 | `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | First of four equipment mesh ids at `0x130..0x136`; the client selects them per equipment/body part |
 | `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Remaining equipment mesh ids (`0x132`, `0x134`, `0x136`) |
 | `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | First of four equipment texture ids at `0x138..0x13E`, paired with the mesh slots |
 | `0x13A..0x13E` | `[u16; 3]` | `texture_variants_extra` | `[CONFIRMED]` | Remaining equipment texture ids (`0x13A`, `0x13C`, `0x13E`) |
 | `0x140` | `u16` | `icon_id` | `[CONFIRMED]` | Icon atlas index (`UI/ItemIcons*.jit`) |
 | `0x142` | `u16` | `max_stack` | `[CONFIRMED]` | Maximum stack count |
-| `0x144` | `u16` | `set_id` | `[CONFIRMED]` | `Conjunto`/appearance group (0..255); the client reads the low byte as an equipment color/tint in the actor model and as a gate for the special-effect tooltip. It is not the stat-set id indexed by `UI/SetItem.bin` |
+| `0x144` | `u16` | `tint_id` | `[CONFIRMED]` | Raw `Conjunto`/appearance group word; the client reads the low byte as an equipment color/tint and tooltip gate. It is not the stat-set id indexed by `UI/SetItem.bin`; `set_id` remains a JSON compatibility alias |
 | `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
-| `0x14C` | `u32` | `class_bitmask` | `[CONFIRMED]` | Client class bitmask; distinct from the historical `class_mask` composite at `0x12C` |
+| `0x14C` | `u32` | `class_bitmask` | `[CONFIRMED]` | Client class bitmask; distinct from the `class_requirement` composite at `0x12C` |
 | `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
 | `0x166` | `u16` | `atk_fis` | `[CONFIRMED]` | Physical attack (`ATKFis`) |
 | `0x168` | `u16` | `def_fis` | `[CONFIRMED]` | Physical defense (`DefFis`) |
@@ -140,7 +140,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x1BA` | `u16` | `type_price_item_value` | `[OUT-OF-SCOPE]` | Alternative price value |
 | `0x1CC` | `u16` | `can_sealed` | `[OUT-OF-SCOPE]` | Sealing flag |
 
-**Naming note**: client-confirmed names (`mesh_id_equip` at `0x12E`, `buy_price`/`sell_price` at `0x124`/`0x128`, `max_stack` at `0x142`) are kept for the client-side converters. The server record definition uses different labels for some of the same bytes (`MeshIDEquip` at `0x130`, `SellPrince` at `0x124`, `Null_0` at `0x128`, `Unk_1` at `0x142`). Bytes not listed above are padding or unidentified fields in the 464 B record.
+**Naming note**: client-confirmed names (`skin_index` at `0x12E`, `buy_price`/`sell_price` at `0x124`/`0x128`, `max_stack` at `0x142`) are kept for the client-side converters. The server record definition uses different labels for some of the same bytes (`MeshIDEquip` at `0x130`, `SellPrince` at `0x124`, `Null_0` at `0x128`, `Unk_1` at `0x142`). Bytes not listed above are padding or unidentified fields in the 464 B record.
 
 ---
 
@@ -326,7 +326,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 
 Running `aika-convert table all --check-refs` validates five cross-reference relationships and reports orphans honestly rather than hiding them:
 
-1. **`ItemList.mesh_id_equip -> Objects/MeshList.bin`**: Only `16/110` (`header12_suffix6_sl304`) and `16/109` (`header12_suffix11_sl72`) IDs appear in `Objects/MeshList.bin`. **Reason**: `ItemList.mesh_id_equip` is a **character/equipment `.msh` part index** (resolved under `<client>/Mesh/` by skeleton + slot + mesh ID), whereas `Objects/MeshList.bin` indexes **static world/effect `.MS3` props**. The overlap on IDs `1..16` is coincidental slot numbering.
+1. **Historical comparison of `ItemList.skin_index` against `Objects/MeshList.bin`**: Only `16/110` (`header12_suffix6_sl304`) and `16/109` (`header12_suffix11_sl72`) values overlap. The skin index selects a character/equipment skin, whereas `Objects/MeshList.bin` indexes static world/effect `.MS3` props. The overlap is coincidental, so `--check-refs` no longer treats this comparison as a valid reference check.
 2. **`ItemList.texture_id -> Texture/MeshTextureList.bin`**: `22/22` IDs fall within active `MeshTextureList` indices in both clients, though character equipment textures are likewise resolved by `<client>/Texture/` naming patterns (`<skel><part><mesh><tex>.jit`) rather than `MeshTextureList.bin`.
 3. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12_suffix6_sl304` and `2,761/3,079` (`318` missing) in `header12_suffix11_sl72` — removed `.MS3` prop paths remain registered in `MeshList.bin`.
 4. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12_suffix6_sl304` and `6,556/6,584` (`28` missing) in `header12_suffix11_sl72`.

@@ -121,11 +121,11 @@ pub struct ItemRecord {
     pub sell_price: u32,
     /// Server `Classe` composite at 0x12C (class tens plus rank units), not a
     /// bitmask; the client compares `value / 10` with the player's class.
-    pub class_mask: u16,
+    pub class_requirement: u16,
     /// Client `SkinIndex` at 0x12E (1-based; the client stores
     /// `value - 1` as the actor skin index). It is not a
     /// `Objects/MeshList.bin` id.
-    pub mesh_id_equip: u16,
+    pub skin_index: u16,
     /// First of four equipment mesh ids at 0x130..0x137.
     pub mesh_id_variant: u16,
     /// Remaining equipment mesh ids at offsets 0x132, 0x134, 0x136.
@@ -141,12 +141,12 @@ pub struct ItemRecord {
     /// `Conjunto`/appearance group at 0x144 (0..255), read by the client
     /// as an equipment color/tint byte. It is not the stat-set id
     /// indexed by `UI/SetItem.bin`.
-    pub set_id: u16,
+    pub tint_id: u16,
     /// Whether the stored expiration flag is nonzero.
     pub expires: bool,
     /// Stored minimum level.
     pub min_level: u16,
-    /// Client class bitmask stored at offset `0x14C`, distinct from `class_mask`.
+    /// Client class bitmask stored at offset `0x14C`, distinct from `class_requirement`.
     pub class_bitmask: u32,
     /// Stored duration value; its unit and interpretation are not established here.
     pub duration: u32,
@@ -264,15 +264,15 @@ pub fn parse_item_list_with_policy(
             price_gold: rd_u32(rec, 0x120),
             buy_price: rd_u32(rec, 0x124),
             sell_price: rd_u32(rec, 0x128),
-            class_mask: rd_u16(rec, 0x12C),
-            mesh_id_equip: rd_u16(rec, 0x12E),
+            class_requirement: rd_u16(rec, 0x12C),
+            skin_index: rd_u16(rec, 0x12E),
             mesh_id_variant: rd_u16(rec, 0x130),
             mesh_variants_extra: [rd_u16(rec, 0x132), rd_u16(rec, 0x134), rd_u16(rec, 0x136)],
             texture_id: rd_u16(rec, 0x138),
             texture_variants_extra: [rd_u16(rec, 0x13A), rd_u16(rec, 0x13C), rd_u16(rec, 0x13E)],
             icon_id: rd_u16(rec, 0x140),
             max_stack: rd_u16(rec, 0x142),
-            set_id: rd_u16(rec, 0x144),
+            tint_id: rd_u16(rec, 0x144),
             expires: rd_u8(rec, 0x148) != 0,
             min_level: rd_u16(rec, 0x14A),
             class_bitmask: rd_u32(rec, 0x14C),
@@ -1687,7 +1687,7 @@ mod extra_bin_tests {
             let table = parse_item_list(&raw, &profile).unwrap();
             assert_eq!(table.records.len(), 1);
             assert_eq!(table.records[0].id, 1);
-            assert_eq!(table.records[0].class_mask, 0x1234);
+            assert_eq!(table.records[0].class_requirement, 0x1234);
             assert_eq!(table.records[0].class_bitmask, 0x8765_4321);
         }
     }

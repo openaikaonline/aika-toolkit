@@ -121,8 +121,11 @@ pub struct ExportedEffectJson {
     pub texture_id: Option<u32>,
     /// Resolved texture path, if available.
     pub texture_path: Option<String>,
-    /// Blend mode stored in the source effect.
+    /// Historical raw value; for mesh effects this is the direction selector.
     pub blend_mode: u32,
+    /// Mesh direction selector, absent for billboard effects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub use_direction: Option<u32>,
     /// Visibility cull distance stored in the source effect.
     pub cull_distance: f32,
     /// Keyframe count stored in the source effect.
@@ -588,7 +591,8 @@ pub fn export_mesh_effect(
         mesh_path: mesh_path.clone(),
         texture_id: Some(rec.texture_id),
         texture_path: tex_path.clone(),
-        blend_mode: rec.blend_mode,
+        blend_mode: rec.use_direction,
+        use_direction: Some(rec.use_direction),
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         timing_ms: [rec.lifetime_ms, rec.cycle_ms, rec.texture_cycle_ms],
@@ -674,6 +678,7 @@ pub fn export_bill_effect(
         texture_id: Some(rec.texture_id),
         texture_path: tex_path.clone(),
         blend_mode: rec.blend_mode,
+        use_direction: None,
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
         timing_ms: [rec.lifetime_ms, rec.cycle_ms, rec.texture_cycle_ms],
@@ -766,6 +771,23 @@ fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
         }
     }
     map
+}
+
+#[derive(Serialize)]
+struct CompatibleMeshEffect {
+    #[serde(flatten)]
+    record: MeshEffectRecord,
+    blend_mode: u32,
+}
+
+fn parse_compatible_mesh_effects(data: &[u8]) -> Result<Vec<CompatibleMeshEffect>, EffectError> {
+    Ok(parse_mesh_effects(data)?
+        .into_iter()
+        .map(|record| CompatibleMeshEffect {
+            blend_mode: record.use_direction,
+            record,
+        })
+        .collect())
 }
 
 fn export_effect_table<T: Serialize>(
@@ -908,7 +930,7 @@ pub fn export_effect_samples(
         &mut manifest,
         "MeshEffects.bin",
         "mesh_effects.json",
-        parse_mesh_effects,
+        parse_compatible_mesh_effects,
     )?;
     export_effect_table(
         &eff,

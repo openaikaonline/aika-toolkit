@@ -12,7 +12,7 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 
 | File | Record Size | Slots (A / B) | Active (A / B) | Status | Key Fields |
 |---|---:|---|---|---|
-| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `blend_mode @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `lifetime_ms @0x34`, `cycle_ms @0x38`, `texture_cycle_ms @0x3C`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
+| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `use_direction @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `lifetime_ms @0x34`, `cycle_ms @0x38`, `texture_cycle_ms @0x3C`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
 | `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `lifetime_ms @0x24`, `cycle_ms @0x28`, `texture_cycle_ms @0x2C`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail. |
 | `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `texture_count @0x08`, `keyframe_count @0x4C`, `particle_count @0x50`, `cull_distance @0x54`, `lifetime_ms @0x58`, `cycle_ms @0x5C`, `texture_cycle_ms @0x60`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
 | `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | 16 type tags at `0x06` and 16 little-endian IDs at `0x16`, followed by two 16-byte attachment arrays at `0x36` and `0x46` (default `0x18`). |
@@ -177,7 +177,10 @@ Playback remains outside its scope.
   mesh and texture IDs and paths, `blend_mode`, `cull_distance`,
   `keyframe_count`, `timing_ms`, `keyframes`, and `approximation_note`.
   Mesh samples use resolved `.MS3` geometry; billboard samples use a textured
-  quad. Runtime billboarding and blending behavior are approximations.
+  quad. For mesh effects, `use_direction` is the confirmed direction selector;
+  the old `blend_mode` key remains as a compatibility alias for that value. The
+  billboard field's semantics remain unverified. Runtime billboarding and
+  blending behavior are approximations.
 - **PartEffect / TailEffect / DecalEffect / SkillEffect / ContainEffect /
   MobEffect**: nonempty parsed rows are written to their respective structured
   JSON files. All eight table exports are registered in the manifest and

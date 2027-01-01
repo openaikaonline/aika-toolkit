@@ -173,9 +173,9 @@ mod tests {
         r1[0x120..0x124].copy_from_slice(&30u32.to_le_bytes()); // price_gold
         r1[0x124..0x128].copy_from_slice(&200u32.to_le_bytes()); // buy_price
         r1[0x128..0x12C].copy_from_slice(&40u32.to_le_bytes()); // sell_price
-        r1[0x12E..0x130].copy_from_slice(&5u16.to_le_bytes()); // mesh_id_equip
+        r1[0x12E..0x130].copy_from_slice(&5u16.to_le_bytes()); // skin_index
         r1[0x138..0x13A].copy_from_slice(&3u16.to_le_bytes()); // texture_id
-        r1[0x144..0x146].copy_from_slice(&122u16.to_le_bytes()); // set_id
+        r1[0x144..0x146].copy_from_slice(&122u16.to_le_bytes()); // tint_id
         r1[0x148] = 1; // expires
         r1[0x14A..0x14C].copy_from_slice(&75u16.to_le_bytes()); // min_level
         r1[0x150..0x154].copy_from_slice(&600u32.to_le_bytes()); // duration
@@ -212,7 +212,7 @@ mod tests {
         assert!(parsed.meta.roundtrip_ok);
         assert_eq!(parsed.records.len(), 1);
         assert_eq!(parsed.records[0].name, "Iron Sword");
-        assert_eq!(parsed.records[0].mesh_id_equip, 5);
+        assert_eq!(parsed.records[0].skin_index, 5);
         assert_eq!(parsed.records[0].texture_id, 3);
         assert_eq!(parsed.records[0].use_effect, 57);
         assert_eq!(parsed.records[0].price_honor, 10);
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(parsed.records[0].price_gold, 30);
         assert_eq!(parsed.records[0].buy_price, 200);
         assert_eq!(parsed.records[0].sell_price, 40);
-        assert_eq!(parsed.records[0].set_id, 122);
+        assert_eq!(parsed.records[0].tint_id, 122);
         assert!(parsed.records[0].expires);
         assert_eq!(parsed.records[0].min_level, 75);
         assert_eq!(parsed.records[0].duration, 600);
