@@ -110,7 +110,8 @@ decoders.
   `cargo clippy --workspace --all-targets -- -D warnings` pass.
 - Real-data checks: 2,742 Environment images decoded (2,736 `.jit` + 6 `.dds`)
   and 224 UI images decoded (217 `.jit` + 6 `.tga` + 1 `.jit_old`) with zero
-  failures; all 18 effect tables parsed and one effect exported from the
+  failures; 18 `Effect/*.bin` tables audited (all except `An2Info.bin`, handled
+  by `table`, and the unparsed `SwingEF.bin`), and one effect exported from the
   Alternative `Assets/` tree.
 
 ## Limitations

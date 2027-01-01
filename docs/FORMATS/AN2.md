@@ -16,7 +16,7 @@ Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` 
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | `2` (`28 B/key`, no scale) or `3` (`40 B/key`, with scale), checked against `profile.formats.an2.versions`. |
 | `0x04` | `u32` | `total_node_count` | `[CONFIRMED]` | Per-clip total node count (keyed bones plus helper nodes), not a rig-wide skeleton bone count. The client reads and discards this word; the same skeleton varies per clip (e.g. `CH01` stores `76` and `68`). |
-| `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default, configurable via `--fps` with optional per-skeleton speed override from `BoneAniList + 0x4AC`). |
+| `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default, configurable via `--fps`). |
 | `0x0C` | `u32` | `animated_bone_count` | `[CONFIRMED]` | Number of keyframed bones (`0..animated_bone_count - 1`), matching the owning `.bon` bone count (`68` on `CH01`). |
 | `0x10` | `u32` | `event_count` | `[CONFIRMED]` | Number of active animation events (`0..=8`; `644` clips / `828` events in Client A and `674` clips / `857` events in Client B). |
 | `0x14..0x3C` | `[(u32, u8); 8]` | `events` (`8 x 5 B` packed) | `[CONFIRMED]` | Unaligned 5-byte records: `(frame: u32 LE, flags: u8)`. First `event_count` entries are active; `827/828` in Client A and `856/857` in Client B satisfy `frame < num_frames`. The single violation is `MT590306.an2` event 0 (`frame = 19`, `num_frames = 19`, flags `4`) in both clients. `flags` is an 8-bit combat/effect trigger bitmask shifted into bits `8..15` of the runtime event word (`0x10` primary hit `460x`; `0x20`/`0x08` alternating L/R hand/gunfire; `0x04`, `0x80`, `0x02`, `0x28`, `0x38`, `0x7F`, `0xFF`). |
@@ -30,7 +30,7 @@ where `key_size = 28` for `version == 2` and `40` for `version == 3`.
 
 ### Playback Frame Rate (`30.0` FPS default, runtime-driven `[CONFIRMED]`)
 
-The `.an2` binary format stores only integer frame counts (`num_frames`) and no explicit FPS or duration field. At runtime, the client advances animations via `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per entity/action or via `BoneAniList + 0x4AC`) and `keyframe = sub_frame / subframe_div` (typically `4`, `8`, or `16` interpolated sub-steps per keyframe; typical `8..9 ms × 4` yields ~28–31 FPS). Across all `3,247` loose `.an2` files in `header12_suffix6_sl304`, the `num_frames` histogram peaks sharply at `30` (`364` clips) and `15` (`329` clips), followed by `20` (`268`), `25` (`253`), `10` (`150`), `12` (`145`), `1` (`137`), `40` (`111`), `35` (`109`), `45` (`91`), `22` (`80`), and `50` (`71`). The earlier values after the top two were inaccurate. `aika-convert` defaults to `30.0` FPS and exposes `--fps <RATE>` on `animation` and `character --animations`.
+The `.an2` binary format stores only integer frame counts (`num_frames`) and no explicit FPS or duration field. At runtime, the client advances animations via `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per entity/action) and `keyframe = sub_frame / subframe_div` (typically `4`, `8`, or `16` interpolated sub-steps per keyframe; typical `8..9 ms × 4` yields ~28–31 FPS). `BoneAniList + 0x4AC` is exported under the historical name `speed_override_0x4ac`; the inspected client paths do not support reading it as `ms_per_subframe` (see [TABLE.md](TABLE.md)). The converter still applies that legacy value as a fallback FPS heuristic when no `--fps` is supplied. Across all `3,247` loose `.an2` files in `header12_suffix6_sl304`, the `num_frames` histogram peaks sharply at `30` (`364` clips) and `15` (`329` clips), followed by `20` (`268`), `25` (`253`), `10` (`150`), `12` (`145`), `1` (`137`), `40` (`111`), `35` (`109`), `45` (`91`), `22` (`80`), and `50` (`71`). The earlier values after the top two were inaccurate. `aika-convert` defaults to `30.0` FPS and exposes `--fps <RATE>` on `animation` and `character --animations`.
 
 ---
 
@@ -57,7 +57,7 @@ Under the Z-reflection `S = diag(1, 1, -1)`:
 - `rotation_gltf = normalize([-qx, -qy, qz, qw])` (with hemisphere sign continuity `dot(q_prev, q_cur) < 0 => negate q_cur` for glTF `LINEAR` interpolation)
 - `scale_gltf = [sx, sy, sz]` (unchanged; omitted for v2 clips)
 
-Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose consistency (`MT14` idle mean dev = `0.000`, `MT05` v3 idle = `0.010`, `CH01..CH06` idle = `0.061..0.171`), and visually across 20 animated characters/mobs in `out/animations/filmstrip_m4.png`.
+Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose consistency (`MT14` idle mean dev = `0.000`, `MT05` v3 idle = `0.010`, `CH01..CH06` idle = `0.061..0.171`), and visually across 20 animated characters/mobs rendered from the converted glTF files.
 
 ---
 
