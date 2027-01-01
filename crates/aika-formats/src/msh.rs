@@ -1,7 +1,7 @@
 //! Pure-Rust parser for Aika Online skinned mesh (`.msh`) files (`version = 2`).
 //!
 //! Layout (`[CONFIRMED]` on 100% of files across both official clients):
-//! - `0x00..0x24` (`9 x u32`): header (`version`, `reserved_0x04`, `skeleton_bone_count`,
+//! - `0x00..0x24` (`9 x u32`): header (`version`, `reserved_0x04`, `skeleton_slot`,
 //!   `fvf`, `vertex_stride`, `num_influences`, `bone_count`, `vertex_count`, `index_count`)
 //! - `bone_count x 64 B`: Direct3D 9 row-major inverse bind matrices (`v_bone = v_mesh * IBM`)
 //! - `bone_count x 4 B`: `i32` skeleton bone IDs mapped into the owning `.bon` hierarchy
@@ -119,10 +119,13 @@ pub enum MshError {
 pub struct MshHeader {
     pub version: u32,
     /// Unused exporter rig-metadata integer (read and discarded by the client): `100%` of
-    /// observed `.msh` files (`11,888/11,888`) store `0`, `0xFFFFFFFF`, or `skeleton_bone_count`
+    /// observed `.msh` files (`11,888/11,888`) store `0`, `0xFFFFFFFF`, or `skeleton_slot`
     /// `[CONFIRMED-UNUSED]`.
     pub reserved_0x04: u32,
-    pub skeleton_bone_count: u32,
+    /// Skeleton node / part slot index (validated against the `.bon` bone count plus
+    /// part count; values `>= bone_count` select the attachable part slot). It is not
+    /// the mesh-local `bone_count`.
+    pub skeleton_slot: u32,
     pub fvf: u32,
     pub vertex_stride: u32,
     pub num_influences: u32,
@@ -257,7 +260,7 @@ fn parse_msh_inner(data: &[u8], expected_version: u32) -> Result<MshFile, MshErr
         });
     }
     let reserved_0x04 = cur.read_u32()?;
-    let skeleton_bone_count = cur.read_u32()?;
+    let skeleton_slot = cur.read_u32()?;
     let fvf_off = cur.pos;
     let fvf_raw = cur.read_u32()?;
     let vertex_stride = cur.read_u32()?;
@@ -283,7 +286,7 @@ fn parse_msh_inner(data: &[u8], expected_version: u32) -> Result<MshFile, MshErr
     let header = MshHeader {
         version,
         reserved_0x04,
-        skeleton_bone_count,
+        skeleton_slot,
         fvf: fvf_raw,
         vertex_stride,
         num_influences,
