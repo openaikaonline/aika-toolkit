@@ -90,7 +90,7 @@ Offset  Size     Type      Field
 - **Cross-version stability**: `.jit` binary layout is unchanged across all inspected client generations (2010 through modern builds).
 - **Golden hash verification**: [tests/golden/jit.sha256](../../tests/golden/jit.sha256) stores 50 entries (25 per profile) of SHA-256 hashes of decoded RGBA8 pixel buffers covering `JT31`, `JT41`, `JT33`, `JT35`, and `JT20` (24-bit raw, 32-bit raw, 32-bit RLE, and 2-byte short tail). Run with:
   ```bash
-  AIKA_CLIENT_DIR=/path/to/your/client cargo test --workspace --features real-assets
+  cargo test-real --client-dir /path/to/your/client
   ```
 - **JT45**: BC3 alias verified by a synthetic decoder test; it is not included in the 50 golden hashes above.
 - **Observed decode success rates across two full official modern clients**:

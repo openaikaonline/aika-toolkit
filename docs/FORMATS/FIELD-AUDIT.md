@@ -1224,7 +1224,7 @@ These are not Aika file fields in the sense above: they are IR mirrors, profile 
 - `crates/aika-formats/src/lib.rs`: `AssetProbe`
 - `crates/aika-formats/src/naming.rs`: `ManifestEntry`, `NameCollision`, `ExportManifest`, `NameRegistry`
 - `crates/aika-ir/src/lib.rs`: `TextureIr`, `MaterialIr`, `MeshPrimitiveIr`, `StaticMeshIr`, `BoneIr`, `SkinnedPrimitiveIr`, `SkinnedCharacterIr`, `AnimationEventIr`, `AnimationTrailWindowIr`, `BoneChannelIr`, `AnimationClipIr`, `VertexIr`, `MeshIr`, `BoneNodeIr`, `SkeletonIr`, `BoneKeyframeIr`, `AnimationIr`, `TerrainIr`, `PlacedObjectIr`, `NavMeshIr`, `SceneNodeIr`, `SceneIr`
-- `crates/aika-profile/src/config.rs`: `ConfiguredClient`, `ClientConfig`, `ResolvedClient`
+- `crates/aika-profile/src/client.rs`: `ResolvedClient`
 - `crates/aika-profile/src/detect.rs`: `SignatureMatch`, `ProfileScore`, `DetectionReport`
 - `crates/aika-profile/src/lib.rs`: `ProfileRegistry`
 - `crates/aika-profile/src/schema.rs`: `DetectSpec`, `TableContainerSpec`, `ItemListTableSpec`, `SkillDataTableSpec`, `SlTableSpec`, `BoneAniListTableSpec`, `AniTableSpec`, `TablesSpec`, `VersionNumSpec`, `MagicNumSpec`, `VersionsListSpec`, `FormatsSpec`, `AkmSpec`, `FeaturesSpec`, `VersionProfile`

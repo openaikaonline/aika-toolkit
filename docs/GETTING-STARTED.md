@@ -23,24 +23,31 @@ Blender is optional and is used below to view `.glb` files.
 
 ## 2. Choose a client
 
-Set the directory for the current shell session:
+Pass the client directory on every run that reads client assets. The toolkit does not read an environment variable or a configuration file for this path:
+
+```sh
+aika-inspect --client-dir /path/to/client profile
+aika-inspect --client-dir /path/to/client list --summary
+```
 
 ```powershell
-$env:AIKA_CLIENT_DIR = 'C:\path\to\client'
+aika-inspect --client-dir 'C:\path\to\client' profile
+aika-inspect --client-dir 'C:\path\to\client' list --summary
 ```
+
+To avoid repeating the path in an interactive shell, keep it in a normal shell variable and pass it explicitly:
 
 ```sh
-export AIKA_CLIENT_DIR=/path/to/client
+client=/path/to/client
+aika-inspect --client-dir "$client" profile
 ```
 
-Alternatively, pass `--client-dir` to a command or configure named clients in a local `aika.toml`, based on [`aika.example.toml`](../aika.example.toml). You can point to either the original client root or an alternative `Assets/` tree; see [asset layouts](ASSETS-COVERAGE.md).
-
-Check which profile the toolkit detects:
-
-```sh
-aika-inspect profile
-aika-inspect list --summary
+```powershell
+$client = 'C:\path\to\client'
+aika-inspect --client-dir $client profile
 ```
+
+You can point `--client-dir` to either the original client root or an alternative `Assets/` tree; see [asset layouts](ASSETS-COVERAGE.md).
 
 If detection is ambiguous, inspect the candidates and specify a suitable profile with `--profile`. A profile describes a family of file layouts; it does not guarantee every file in a client is supported. See [client profiles](PROFILES.md).
 
@@ -50,14 +57,14 @@ Choose filenames and map sectors that exist in your client:
 
 ```sh
 # Decode an example texture to PNG.
-aika-convert texture Texture/example.jit
+aika-convert --client-dir /path/to/client texture Texture/example.jit
 
 # List available sectors, then export one of them.
-aika-convert map list
-aika-convert map z010808
+aika-convert --client-dir /path/to/client map list
+aika-convert --client-dir /path/to/client map z010808
 
 # Export supported data tables as JSON.
-aika-convert table all
+aika-convert --client-dir /path/to/client table all
 ```
 
 Output normally goes under `out/`. Some commands also write a `manifest.json` that maps exported names to source names. Use `--help` on a command for its output options:

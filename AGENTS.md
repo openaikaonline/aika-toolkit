@@ -25,7 +25,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Stop and report on the first failure; never bypass a failing check.
 
-Default tests must not depend on game files; use synthetic fixtures. Tests that require a real client must be behind `#[cfg(feature = "real-assets")]` and skip gracefully when no client is configured.
+Default tests must not depend on game files; use synthetic fixtures. Tests that require a real client must be behind `#[cfg(feature = "real-assets")]` and skip gracefully when no client directory was supplied through `cargo test-real --client-dir <PATH>`.
 
 For Markdown or path-policy changes, also run:
 
@@ -40,7 +40,7 @@ CI additionally checks relative Markdown links, Cargo Deny, and the fuzz build.
 
 Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika-convert` (and `aika-inspect` for read-only views).
 
-- `aika-profile`: loads `profiles/*.toml`, resolves `extends`, detects the client family by weighted signatures, and resolves client configuration.
+- `aika-profile`: loads `profiles/*.toml`, resolves `extends`, detects the client family by weighted signatures, and resolves the explicit `--client-dir` selection.
 - `aika-formats`: safe, clean-room parsers (`no unsafe`), typed errors carrying file/offset context, and canonical `snake_case` naming.
 - `aika-ir`: version-agnostic intermediate representation; keep it decoupled from output formats.
 - `aika-convert`: IR -> PNG / glTF / JSON, coordinate conversion, splat baking, effects, UI, audio, and parallel batch conversion.
@@ -52,7 +52,7 @@ Put binary-layout work in `aika-formats`, format-independent transforms in `aika
 
 - Client differences are **data**, not Rust branches. Use `profiles/<id>.toml` (inheriting `profiles/base.toml`) when the difference fits the existing profile schema. A genuinely new binary layout still needs a parser.
 - Ambiguous or unknown clients must fail explicitly and require `--profile <id>`. Never guess silently; `aika-inspect profile` reports candidate scores for diagnosis.
-- Client-directory precedence: `--client-dir`, then `--client <name>`, then `AIKA_CLIENT_DIR`, then `aika.toml` (`default_client`, or the first `[[client]]` entry when it is unset).
+- Client-directory selection: `--client-dir` is the only source. There is no environment variable, configuration file, or implicit fallback; use `cargo test-real --client-dir <PATH>` for feature-gated real-assets tests.
 - `docs/PROFILES.md` is generated. Do not hand-edit it; regenerate it with `aika-inspect profile --render-docs`.
 
 ## Conventions that must not drift

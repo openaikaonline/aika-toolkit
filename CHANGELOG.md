@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `aika-xtask` and the `cargo test-real --client-dir <PATH>` alias to run the feature-gated real-assets golden tests with an explicit client directory; `--update-goldens` refreshes golden hashes.
+
+### Changed
+
+- **Breaking (CLI)**: `--client-dir` is now the only way to select the client directory. For commands that access client assets, pass it on every run. Default output paths no longer come from configuration and always use `out/`, and additional profile directories are no longer configurable from the CLI.
+
+### Removed
+
+- **Breaking (CLI and library)**: removed `AIKA_CLIENT_DIR`, `aika.toml` discovery, `aika.example.toml`, the `--client` and `--config` flags, and the `aika-profile` items `ClientConfig`, `ConfiguredClient`, `CONFIG_FILE_NAME`, `ENV_CLIENT_DIR`, and `resolve_client_dir`. `resolve_client` now takes only the explicit directory option and returns `MissingClientDir` otherwise.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

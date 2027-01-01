@@ -70,39 +70,44 @@ aika-convert --version
 
 ### 2. Select your client
 
-Set the client directory for your shell session, using the location of your own installation:
+Pass the client directory on every run that reads client assets:
+
+```sh
+aika-inspect --client-dir /path/to/client profile
+aika-inspect --client-dir /path/to/client list --summary
+```
 
 ```powershell
-# PowerShell
-$env:AIKA_CLIENT_DIR = 'C:\path\to\client'
+aika-inspect --client-dir 'C:\path\to\client' profile
+aika-inspect --client-dir 'C:\path\to\client' list --summary
 ```
+
+There is no environment variable or configuration-file fallback. To avoid repeating the path in an interactive shell, keep it in a normal shell variable and pass it explicitly:
 
 ```sh
-# Linux / macOS
-export AIKA_CLIENT_DIR=/path/to/client
+client=/path/to/client
+aika-inspect --client-dir "$client" profile
 ```
 
-Then inspect the detected profile and available assets:
-
-```sh
-aika-inspect profile
-aika-inspect list --summary
+```powershell
+$client = 'C:\path\to\client'
+aika-inspect --client-dir $client profile
 ```
 
-You can also use `--client-dir` or configure named clients in a local `aika.toml`; see [Getting Started](docs/GETTING-STARTED.md). If profile detection is ambiguous, select a profile explicitly with `--profile` after checking the reported candidates.
+`--client-dir` accepts either the Original client root or an Alternative `Assets/` tree; see [asset layouts](docs/ASSETS-COVERAGE.md). If profile detection is ambiguous, select a profile explicitly with `--profile` after checking the reported candidates.
 
 ### 3. Make your first exports
 
 ```sh
 # Replace the example filename with a texture in your client.
-aika-convert texture Texture/example.jit
+aika-convert --client-dir /path/to/client texture Texture/example.jit
 
 # List map sectors, then export one available sector.
-aika-convert map list
-aika-convert map z010808
+aika-convert --client-dir /path/to/client map list
+aika-convert --client-dir /path/to/client map z010808
 
 # Export supported tables as JSON.
-aika-convert table all
+aika-convert --client-dir /path/to/client table all
 ```
 
 By default, output goes under `out/`. To inspect a model or map, open Blender and choose **File → Import → glTF 2.0**, then select the exported `.glb`. Switch to Material Preview to see textures. The [Blender guide](docs/GETTING-STARTED.md#4-opening-in-blender) has more detail.
@@ -112,18 +117,18 @@ By default, output goes under `out/`. To inspect a model or map, open Blender an
 
 ```sh
 # Inspect a single file.
-aika-inspect info Texture/example.jit
+aika-inspect --client-dir /path/to/client info Texture/example.jit
 
 # Assemble a character with animations (choose a target in your client).
-aika-convert character ch_01 --animations --lock-root
+aika-convert --client-dir /path/to/client character ch_01 --animations --lock-root
 
 # Export UI assets or effect tables.
-aika-convert ui
-aika-convert effects
+aika-convert --client-dir /path/to/client ui
+aika-convert --client-dir /path/to/client effects
 
 # Inventory files; optionally preserve all regular files in a separate output directory.
-aika-convert assets
-aika-convert assets --copy-all --out out/assets-backup
+aika-convert --client-dir /path/to/client assets
+aika-convert --client-dir /path/to/client assets --copy-all --out out/assets-backup
 ```
 
 Run `aika-convert --help` or `aika-inspect --help` to see every command, and add `--help` after a command for its options. Inventory and raw copies preserve or classify files; they do not imply that every file has been decoded.
@@ -132,7 +137,7 @@ Run `aika-convert --help` or `aika-inspect --help` to see every command, and add
 
 ## Documentation
 
-- **[Getting Started](docs/GETTING-STARTED.md)** — configuration, conversion, and Blender.
+- **[Getting Started](docs/GETTING-STARTED.md)** — client selection, conversion, and Blender.
 - **[Format specifications](docs/FORMATS/README.md)** — layouts, field evidence, and format-specific notes.
 - **[Extraction coverage](docs/EXTRACTION-COVERAGE.md)** and **[limitations](docs/LIMITATIONS.md)** — what is exported and what remains uncertain.
 - **[Profiles](docs/PROFILES.md)** and **[architecture](docs/ARCHITECTURE.md)** — client variants and how the toolkit is organized.
@@ -147,6 +152,12 @@ cargo build --release
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Run the feature-gated real-assets golden tests through the wrapper, which accepts the client directory as a parameter:
+
+```sh
+cargo test-real --client-dir /path/to/client
 ```
 
 Read the [contribution guide](CONTRIBUTING.md) before submitting changes. Please do not include client files or local machine paths in contributions.
