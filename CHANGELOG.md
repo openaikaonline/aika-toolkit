@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - Export full parsed MeshEffects and BillEffect tables and register all eight effect-table JSON exports. `assets --copy-all` preserves traversed regular files regardless of inventory classification.
@@ -26,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking (`PartEffect.bin` JSON)**: corrected the header and curve field semantics against the client parser and original `Part*.txt.bak` templates. `0x58..0x60` are now `u32` milliseconds (`lifetime_ms`, `cycle_ms`, `texture_cycle_ms`), not floats; blocks 7..9 are `rotation_xyz`, blocks 10..12 are `cycle_radius_xyz`, and block 13 is `flip_loop_wave`. Added the client-parsed emitter header fields (`texture_count`, `alpha_mode`, `visible_term`, `use_direction`, etc.) and removed the misleading `blend_flags_0x14` grouping.
 - `ContainEffect` children now export `color_argb` from bytes `452..516`; timing, phase, offset, and color roles were confirmed against the client.
 - Map export now applies the generic client's uniform `+0x20` scale to placed objects; `.att` bit 12 is exposed as `FISHING_ALLOWED` (the client's fishing-permission bit).
+
+### Removed
+
+- Moved the experimental Windows runtime, proxy, host, and MCP crates to a separate repository. This repository now focuses on the inspection and conversion toolkit.
 
 ### Fixed
 
