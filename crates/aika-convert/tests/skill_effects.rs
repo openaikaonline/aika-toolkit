@@ -16,8 +16,8 @@ fn fixture(name: &str, skills: &[u8]) -> PathBuf {
 #[test]
 fn skill_links_use_the_tagged_row_and_count_repeated_slots() {
     let mut row = [0u8; 88];
-    row[6..12].copy_from_slice(b"MBPDTC");
-    for i in 0..6 {
+    row[6..13].copy_from_slice(b"MBPDTCS");
+    for i in 0..7 {
         row[22 + 2 * i] = 1 + i as u8;
     }
     row[21] = b'C';
@@ -36,10 +36,22 @@ fn skill_links_use_the_tagged_row_and_count_repeated_slots() {
         table[id * stride] = 1;
         fs::write(effects.join(format!("{name}.bin")), table).unwrap();
     }
+    let mut skin = vec![0u8; 50 * 4852];
+    skin[7 * 4852] = 1;
+    fs::write(effects.join("SkinEffect.bin"), skin).unwrap();
     let audit = audit_client_effects(&root);
     fs::remove_dir_all(&root).unwrap();
-    assert_eq!(audit.skill_effect_links_total, 7);
-    assert_eq!(audit.skill_effect_links_resolved, 7);
+    assert_eq!(audit.skill_effect_links_total, 8);
+    assert_eq!(audit.skill_effect_links_resolved, 8);
+    let skin_table = audit
+        .tables
+        .iter()
+        .find(|table| table.file == "SkinEffect.bin")
+        .unwrap();
+    assert!(skin_table.ok);
+    assert_eq!(skin_table.total_slots, 50);
+    assert_eq!(skin_table.active_records, 1);
+    assert_eq!(skin_table.note, "4852 B/rec");
 }
 
 #[test]
@@ -66,7 +78,7 @@ fn skill_links_reject_cross_table_matches_and_separate_unknown_tags() {
         assert_eq!(audit.skill_effect_links_resolved, 0);
         assert_eq!(
             serde_json::to_value(audit).unwrap()["skill_effect_links_unknown_type"],
-            2
+            1
         );
     }
 }
@@ -79,14 +91,20 @@ fn container_targets_are_specific_to_skill_slots() {
     let root = fixture("container", &row);
     let mut containers = vec![0u8; 258 * 516];
     let container = &mut containers[257 * 516..];
-    container[13] = 1;
+    container[13] = 2;
     container[164] = b'C';
     container[196..200].copy_from_slice(&257u32.to_le_bytes());
+    container[165] = b'S';
+    container[200..204].copy_from_slice(&14u32.to_le_bytes());
     fs::write(root.join("Effect/ContainEffect.bin"), containers).unwrap();
+    let mut skins = vec![0u8; 50 * 4852];
+    skins[14 * 4852] = 1;
+    fs::write(root.join("Effect/SkinEffect.bin"), skins).unwrap();
     let audit = audit_client_effects(&root);
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(audit.skill_effect_links_resolved, 1);
-    assert_eq!(audit.contain_effect_links_resolved, 0);
+    assert_eq!(audit.contain_effect_links_total, 2);
+    assert_eq!(audit.contain_effect_links_resolved, 1);
     assert_eq!(audit.contain_effect_links_unknown_type, 1);
 }
 

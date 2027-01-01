@@ -22,6 +22,8 @@ pub const PART_EFFECT_CURVE_BLOCKS: usize = 14;
 pub const PART_EFFECT_TRACKS: usize = 15;
 pub const PART_EFFECT_KEYS: usize = 8;
 pub const CONTAIN_EFFECT_RECORD: usize = 516;
+pub const SKIN_EFFECT_RECORD: usize = 4_852;
+pub const SKIN_EFFECT_ROWS: usize = 50;
 pub const SKILL_EFFECT_RECORD: usize = 88;
 pub const MOB_EFFECT_RECORD: usize = 52;
 
