@@ -36,8 +36,8 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 
 ### Profile-driven design
 - Client differences are **data**, not Rust branches: add `profiles/<id>.toml` (inheriting `profiles/base.toml`) instead of `if` on folder/server names.
-- Ambiguous or unknown clients must fail explicitly with candidate scores and require `--profile <id>`. Never guess silently.
-- Lookup order for the client directory: `--client-dir`, then `AIKA_CLIENT_DIR`, then `aika.toml`.
+- Ambiguous or unknown clients must fail explicitly and require `--profile <id>`. Never guess silently; `aika-inspect profile` reports candidate scores for diagnosis.
+- Lookup order for the client directory: `--client-dir`, then `--client <name>`, then `AIKA_CLIENT_DIR`, then `aika.toml` (`default_client`, or the first `[[client]]` entry when it is unset).
 
 ## Conventions (`docs/CONVENTIONS.md`) - verified, do not change casually
 
@@ -46,7 +46,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 - UV: **no V-flip**.
 - Animation keys at 30 FPS, `LINEAR`; bone matrix and animation-key transforms are documented there.
 - Terrain heights: `world_y = raw_i16 * 0.1`, `+Y` up.
-- All user-visible names use `aika_formats::naming::to_snake_case`; preserve originals in glTF `extras.source_name` and `manifest.json`.
+- Asset-derived user-visible names use `aika_formats::naming::to_snake_case`; preserve originals in glTF `extras.source_name` and `manifest.json`. Fixed report names (`assets-coverage.json`, `aika-pack.json`) and `--copy-all` raw paths are exceptions.
 - Exported JSON/text: UTF-8 without BOM, LF line endings.
 - Document every new format under `docs/FORMATS/` with evidence, not assumptions.
 

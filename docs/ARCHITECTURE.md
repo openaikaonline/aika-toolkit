@@ -33,5 +33,5 @@ Client generations differ in table header framing (`0` vs `12` bytes), record st
 
 - Every client family is declared as data in `profiles/<id>.toml`, inheriting shared defaults from `profiles/base.toml`.
 - Detection scores every profile using weighted signatures (`file_exists`, `file_size`, `file_size_multiple_of`, `magic_at`, `table_header_tag`, `ini_key`, `dir_exists`, `file_count`).
-- Ambiguous ties or unknown clients fail explicitly with candidate scores and require `--profile <id>` rather than guessing silently.
-- Adding support for a new client generation only requires adding a TOML profile file (or placing one in `extra_profiles_dir`).
+- Ambiguous ties or unknown clients make conversion fail explicitly and require `--profile <id>` rather than guessing silently. `aika-inspect profile` prints candidate scores and matching rules for diagnosis.
+- Adding support for a new client generation that reuses existing parsers requires only a TOML profile file (or one in `extra_profiles_dir`); a new binary layout still needs a parser.
