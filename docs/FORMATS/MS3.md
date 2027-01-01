@@ -1,8 +1,10 @@
 # Static Mesh Format (`.MS3`)
 
+Static objects such as buildings and props use `.MS3` meshes. This reference covers the observed layout; see [object placement](ZDAT.md) for how meshes are placed in a map sector.
+
 This document specifies the binary layout of Aika Online static mesh files (`.MS3`, located in `<client>/Objects/`, `<client>/Effect/`, and `<client>/Mesh/`), implemented in `aika-formats::ms3`.
 
-All fields below were validated byte-for-byte against `2,879` `.MS3` files in `header12_suffix6_sl304` and `2,862` `.MS3` files in `header12_suffix11_sl72` (`5,741 / 5,741` parsed with `0` failures). No `.MS3` file in either client carries skeletal bone/skinning data.
+The parser was checked against `2,879` `.MS3` files in `header12_suffix6_sl304` and `2,862` `.MS3` files in `header12_suffix11_sl72` (`5,741 / 5,741` parsed with `0` failures). A successful parse does not prove the meaning of every field. No `.MS3` file in either client carries skeletal bone/skinning data.
 
 ---
 

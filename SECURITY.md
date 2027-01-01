@@ -5,7 +5,7 @@
 `aika-toolkit` parses binary files supplied by users (textures, meshes, skeletons, animations, terrain, effects, UI, and encrypted tables). Because parsers may be run on untrusted or malformed binary inputs, memory safety, bounded allocations, and panic-free error handling are security priorities:
 
 - The five asset-pipeline crates (`aika-profile`, `aika-formats`, `aika-ir`, `aika-convert`, `aika-inspect`) are written in safe Rust (`no unsafe`).
-- Every parser returns typed errors with file/offset context and is covered by property-based fuzz tests (`proptest`) and `cargo-fuzz` targets.
+- Parsers use typed errors, and property-based tests (`proptest`) and `cargo-fuzz` targets exercise supported inputs. Coverage varies by parser; these tests do not prove the absence of vulnerabilities.
 
 ## Supported Versions
 

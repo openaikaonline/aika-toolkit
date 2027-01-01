@@ -1,5 +1,7 @@
 # UI Assets, Icons, Strings & Audio Inventory (`UI/*`, `Sound/*`, `Shader/*`, `BGM/*`)
 
+This guide covers UI atlases, strings, scene previews, and the audio inventory. Scene widget discovery can fall back to a partial scan, so a preview is not proof of a complete layout.
+
 ## 1. Item Icon Atlases (`UI/ItemIcons01..12.jit`) `[CONFIRMED]`
 
 - Twelve `1024 × 1024` `.jit` atlases (`JT35` / `JT20`).

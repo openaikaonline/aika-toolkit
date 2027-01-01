@@ -1,5 +1,7 @@
 # Format Coverage & Verification Status
 
+> **Reading this matrix:** Counts describe the reference clients and checks named below. A successful structural parse is not proof that every field is understood or independently exported. See [extraction coverage](EXTRACTION-COVERAGE.md) and [known limitations](LIMITATIONS.md) for current caveats.
+
 Summary of all supported asset formats, coverage across both official reference clients (`header12_suffix6_sl304` and `header12_suffix11_sl72`), documentation tag counts in `docs/FORMATS/*.md`, and automated test evidence. The tag columns are literal occurrences of each label in the linked document; `Open` is the sum of `[HYPOTHESIS]` and `[UNKNOWN]`.
 
 ## Format Matrix

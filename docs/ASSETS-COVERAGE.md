@@ -1,5 +1,7 @@
 # Asset Tree Layouts & Coverage Inventory
 
+Use this guide to locate assets in either supported directory layout and understand what the inventory and copy options actually preserve. For decoder gaps, see [extraction coverage](EXTRACTION-COVERAGE.md).
+
 The toolkit reads both client layouts without copying or rewriting the client:
 
 - **Original**: `Ani/`, `Texture/`, `Mesh/`, `Effect/`, `Env/`, `Sound/`, `bgm/`, `Shader/`, `Objects/`, `UI/` at the client root.
@@ -38,7 +40,7 @@ aika-convert texture <AikaClient>/Assets/Textures/<file>.jit -o out/textures
 # inventory report (hashes every file, no conversion)
 aika-convert assets --client-dir <AikaClient> -o out/assets
 
-# report + byte-exact preservation of files that no decoder handles yet
+# report + byte-exact preservation of files classified as raw or source
 aika-convert assets --client-dir <AikaClient> -o out/assets --copy-raw
 
 # preserve every traversed regular file, regardless of classification

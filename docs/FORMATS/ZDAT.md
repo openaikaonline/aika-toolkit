@@ -1,5 +1,7 @@
 # Sector Object Placement (`Env/z01XXYY.dat`)
 
+Placement files describe where static objects belong in a sector. Read this alongside [terrain](TERRAIN.md) when reconstructing a map.
+
 Each sector placement file `<client>/Env/z01XXYY.dat` stores the static `.MS3` props, buildings, trees, rocks, and procedural grass billboards placed in sector `(XX, YY)`.
 
 ## Binary Layout `[CONFIRMED]`

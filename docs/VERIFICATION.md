@@ -1,5 +1,7 @@
 # Client Behavior Verification Matrix
 
+Use this matrix to trace documented observations back to a format and a client behavior. Findings and sample coverage are scoped to the client versions examined; see [extraction coverage](EXTRACTION-COVERAGE.md) for exporter limitations.
+
 This document compares `aika-toolkit` parsers and format specifications against observed client loading and rendering behavior for each supported asset format. All findings are described in plain language; every mismatch was cross-checked against real client asset files before updating parsers or documentation.
 
 Verdict categories:

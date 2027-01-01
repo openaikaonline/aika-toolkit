@@ -1,5 +1,7 @@
 # Character Assembly & Asset Linking Chain
 
+Start here to understand how skeletons, model parts, textures, and item data come together in a character export. The linked tables describe observed relationships and remaining limits.
+
 This document specifies how Aika Online links data tables (`BoneAniList.bin`, `ItemList*.bin`, `MeshTextureList.bin`) to skeleton (`.bon`), skinned mesh (`.msh`), and texture (`.jit`) assets.
 
 ---

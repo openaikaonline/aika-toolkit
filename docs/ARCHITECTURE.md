@@ -1,5 +1,7 @@
 # Architecture
 
+Follow the path from a local client file to an open-format export, then use the crate table below to find where a change belongs. For your first conversion, start with [Getting Started](GETTING-STARTED.md).
+
 `aika-toolkit` is organized as a Cargo workspace of five asset-pipeline crates that cleanly separate version detection, binary parsing, version-agnostic intermediate representations, and open-format exporters.
 
 ## Workspace Crates

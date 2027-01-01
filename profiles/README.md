@@ -1,5 +1,7 @@
 # Client Version Profiles Schema (`profiles/*.toml`)
 
+Use this reference when reading or adding a client profile. For the profiles currently shipped with the toolkit, see the [generated profile list](../docs/PROFILES.md).
+
 Built-in client profiles live in this directory and are embedded into the `aika-profile` crate via `include_str!`. Additional custom profiles can be loaded at runtime via `extra_profiles_dir` in `aika.toml`.
 
 Profiles describe **binary format families** using descriptive `snake_case` IDs (never server or folder names). Detection works exclusively by scoring binary signatures against a client directory.

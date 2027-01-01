@@ -1,5 +1,7 @@
 # Skeleton Hierarchy Format (`.bon`)
 
+A `.bon` file describes a skeleton hierarchy. This page covers its layout and explains how it relates to the bind pose and [skinned meshes](MSH.md).
+
 This document specifies the binary layout of Aika Online skeleton hierarchy files (`<client>/Ani/*.bon`), implemented in `aika-formats::bon`.
 
 Validated against **100%** of `.bon` files in both official clients:

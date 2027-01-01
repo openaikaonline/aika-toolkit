@@ -1,8 +1,10 @@
 # Binary Data Tables (`.bin`)
 
+Use this reference to connect table inputs, JSON output, and observed fields. File layouts and meanings can differ by profile; see [extraction coverage](../EXTRACTION-COVERAGE.md) for known gaps.
+
 This document specifies the container framing, positional obfuscation ciphers, checksum algorithm, and per-table binary/JSON schemas for Aika Online static `.bin` data tables implemented in `aika-formats::table`.
 
-All paths below use generic `<client>/...` placeholders. Version-dependent parameters (`header_len`, `filename_suffix`, `record_size`, `cipher`, `checksum`, `checksum_start_k`, `skeleton_capacity`, `ani_table.slots`) are loaded from `profiles/*.toml` rather than hardcoded.
+All paths below use generic `<client>/...` placeholders. Many version-dependent parameters are loaded from `profiles/*.toml`. Some additional table exporters use the fixed layouts documented below; check each table’s notes for its supported variants.
 
 ---
 

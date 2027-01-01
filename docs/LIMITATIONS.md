@@ -1,5 +1,7 @@
 # Known Limitations
 
+Start here when an export looks different from the game or a field is missing. The notes distinguish exporter approximations from quirks observed in particular client files.
+
 This document lists intentional export approximations and upstream client data quirks. Most documented binary fields are resolved to `[CONFIRMED]`, `[CONFIRMED-UNUSED]`, or `[OUT-OF-SCOPE]`; remaining open items are tagged `[HYPOTHESIS]` or `[UNKNOWN]` in the format documents (see [STATUS.md](STATUS.md) and [VERIFICATION.md](VERIFICATION.md)).
 
 ## Export Approximations

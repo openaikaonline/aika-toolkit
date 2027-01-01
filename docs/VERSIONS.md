@@ -1,5 +1,7 @@
 # Client Version Matrix & Profiles
 
+Use this comparison to understand why the toolkit asks for a profile and how client families differ. For the current profile values, see the [generated profile reference](PROFILES.md).
+
 Cross-generation comparison of Aika Online client file layouts (2010 through modern releases).
 All profile matching in `aika-profile` is **data-driven** via TOML files in `profiles/` and relies purely on binary signatures—never on directory names.
 

@@ -1,5 +1,7 @@
 # Research Credits & Format References
 
+This page credits the community work that helped inform the project. For the toolkit’s own findings, begin with the [format index](FORMATS/README.md).
+
 All code in `aika-toolkit` is a clean-room Rust implementation written from binary format specifications and validated directly against real client files. No source code is copied from third-party tools.
 
 We gratefully acknowledge the public community research and open-source tools whose format documentation and prior investigations helped formulate initial hypotheses (subsequently audited and corrected against official client binaries):

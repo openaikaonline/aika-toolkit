@@ -1,5 +1,7 @@
 # Skinned Mesh Format (`.msh`)
 
+Skinned `.msh` parts are used with a [skeleton](BON.md) to assemble characters and creatures. This page describes their observed vertex, bone, and index data.
+
 This document specifies the binary layout of Aika Online skinned mesh files (`<client>/Mesh/*.msh`), implemented in `aika-formats::msh`.
 
 Validated byte-for-byte against **100%** of `.msh` files in both official clients (`11,888 / 11,888` exact size & structural pass, `0` bind-pose identity failures):

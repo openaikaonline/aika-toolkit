@@ -1,99 +1,81 @@
-# Getting Started
+# Getting started
 
-This guide walks through building `aika-toolkit`, pointing it at your own Aika Online client installation, running your first conversions, and opening the resulting `.glb` files in Blender.
+This guide takes you from installation to opening a converted model in Blender. You will need your own local client files; the toolkit does not distribute them.
 
-> **Important:** `aika-toolkit` does not ship any game assets, data tables, or binaries. You must supply your own local client directory.
+## 1. Install the tools
 
-## 1. Install
+Choose a prebuilt archive or install from source using the [README installation instructions](../README.md#1-install). To build a local checkout instead, install stable Rust and run:
 
-See the [Install section in README.md](../README.md#install) for prebuilt release binaries (Windows `x86_64`, Linux `x86_64`, macOS `arm64`), SHA-256 verification, and `cargo install --git`.
-
-To build from a local checkout instead (requires the latest stable Rust via `rust-toolchain.toml`):
-
-```bash
+```sh
 git clone https://github.com/openaikaonline/aika-toolkit.git
 cd aika-toolkit
 cargo build --release --bin aika-inspect --bin aika-convert
 ```
 
-Verify the installation:
+The executables are in `target/release/`. Add that directory to `PATH`, or run them from there. Check your installation:
 
-```bash
+```sh
 aika-inspect --version
 aika-convert --version
 ```
 
-- **Blender** *(optional)*: Blender `4.x` / `5.x` for viewing `.glb` exports or running the headless render scripts in `tools/blender/`.
+Blender is optional and is used below to view `.glb` files.
 
-## 2. Configure Your Client Directory
+## 2. Choose a client
 
-`aika-toolkit` has **no built-in default path**. Provide your client root using any of the following (in precedence order):
+Set the directory for the current shell session:
 
-1. CLI flag: `--client-dir /path/to/your/client` (the Original client root or the Alternative `Assets/` folder both work)
-2. Environment variable: `AIKA_CLIENT_DIR=/path/to/your/client`
-3. Local config file: copy `aika.example.toml` to `aika.toml` (git-ignored) and edit `[[client]]`:
-
-```toml
-default_client = "main"
-output_dir = "out"
-
-[[client]]
-name = "main"
-path = "/path/to/your/client"
-profile = "auto"
+```powershell
+$env:AIKA_CLIENT_DIR = 'C:\path\to\client'
 ```
 
-Verify profile detection before converting:
+```sh
+export AIKA_CLIENT_DIR=/path/to/client
+```
 
-```bash
+Alternatively, pass `--client-dir` to a command or configure named clients in a local `aika.toml`, based on [`aika.example.toml`](../aika.example.toml). You can point to either the original client root or an alternative `Assets/` tree; see [asset layouts](ASSETS-COVERAGE.md).
+
+Check which profile the toolkit detects:
+
+```sh
 aika-inspect profile
+aika-inspect list --summary
 ```
 
-The Alternative layout stores assets under `Assets/` (`Animations`, `Textures`,
-`Meshes`, `Effects`, `Environment`, `Sounds`, `Music`, `Shaders`, `Objects`, `UI`).
-The toolkit resolves those folders automatically and falls back to the Original
-top-level layout; asset-only clients are detected from the animation tables even
-when the old `Nation`/`SL`/`ItemList` files are absent. See
-[ASSETS-COVERAGE.md](ASSETS-COVERAGE.md).
+If detection is ambiguous, inspect the candidates and specify a suitable profile with `--profile`. A profile describes a family of file layouts; it does not guarantee every file in a client is supported. See [client profiles](PROFILES.md).
 
-## 3. First Conversions
+## 3. Convert an asset
 
-All exports use deterministic `snake_case` filenames under `<output_dir>` (default `out/`) and write a `manifest.json` mapping each exported path back to its original client filename.
+Choose filenames and map sectors that exist in your client:
 
-```bash
-# Decode a single .jit texture to PNG
+```sh
+# Decode an example texture to PNG.
 aika-convert texture Texture/example.jit
 
-# Export encrypted data tables to JSON (with cross-reference checks)
-aika-convert table all --check-refs
+# List available sectors, then export one of them.
+aika-convert map list
+aika-convert map z010808
 
-# Convert a static .MS3 prop to glTF 2.0 (.glb)
-aika-convert mesh airship_01
-
-# Assemble a skinned character with animations (.glb)
-aika-convert character ch_01 --animations --lock-root
-
-# Export a full map sector (terrain + textures + instanced objects + grass + navmesh)
-aika-convert map z010808 --tile-px 16
-
-# Run a parallel, resumable batch conversion of the entire client
-aika-convert all --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
-
-# 100% asset-tree coverage report, optionally preserving raw-handled files
-aika-convert assets --copy-raw
+# Export supported data tables as JSON.
+aika-convert table all
 ```
+
+Output normally goes under `out/`. Some commands also write a `manifest.json` that maps exported names to source names. Use `--help` on a command for its output options:
+
+```sh
+aika-convert mesh --help
+aika-convert character --help
+```
+
+To inventory the client without converting it, run `aika-convert assets`. To preserve every traversed regular file, use `aika-convert assets --copy-all` with an output directory outside the client tree. An inventory or raw copy is not the same as a structured export; see [extraction coverage](EXTRACTION-COVERAGE.md).
 
 ## 4. Opening in Blender
 
-1. Open Blender and choose **File -> Import -> glTF 2.0 (.glb/.gltf)**.
-2. Select any exported `.glb` (for example `out/characters/ch_01.glb` or `out/maps/z_010808.glb`).
-3. Switch viewport shading to **Material Preview** to inspect embedded textures, `MASK`/`BLEND` alpha materials, vertex colors, and armatures.
-4. For animated characters, press **Space** in the Timeline or open the **Action Editor** to switch between exported animation clips.
+1. In Blender, select **File → Import → glTF 2.0**.
+2. Open an exported `.glb`, such as a file from `out/maps/`.
+3. Choose **Material Preview** to inspect textures and materials.
+4. For an animated export, use the Timeline or Action Editor to play its clips.
 
-To run the optional headless Blender preview scripts, set `BLENDER_PATH` to your Blender executable:
+Exports may approximate game rendering, and some fields are still being researched. See [known limitations](LIMITATIONS.md) before relying on visual or data fidelity.
 
-```bash
-"$BLENDER_PATH" --background --python tools/blender/render_m4_filmstrip.py -- \
-  --inputs out/animations/samples/<profile>/ch_01.glb \
-  --out out/animations/filmstrip_blender.png
-```
+[README](../README.md) · [Documentation home](INDEX.md) · [Format specifications](FORMATS/README.md)

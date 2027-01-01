@@ -1,5 +1,7 @@
 # Runtime Asset Pack (`aika-pack.json`) - our format
 
+Use this page when producing or consuming a toolkit runtime pack. For a recorded example run and its failures, see the [pack report](../PACK_REPORT.md).
+
 This is **not** an original Aika format. It is the interchange format between
 `aika-convert` and the `aika-online` client (`aika-asset-pack`). The client
 never reads original game files.

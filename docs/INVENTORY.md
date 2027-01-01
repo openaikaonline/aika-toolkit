@@ -1,5 +1,7 @@
 # Client Asset Inventory
 
+Use this historical inventory to find which types of files were observed in the reference clients. An inventory entry does not by itself mean the file has a structured exporter; see [extraction coverage](EXTRACTION-COVERAGE.md).
+
 Read-only structural inventory of Aika Online client asset directories, using generic `<client>/...` paths.
 
 Confidence labels:

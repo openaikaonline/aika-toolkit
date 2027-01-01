@@ -2,7 +2,7 @@
 Audit date: 2027-01-01. This is a historical snapshot, not a current proof of complete field coverage. The later `MobEffectRecord` and subsequent documentation changes are not included in its counts or per-field verdicts.
 
 Since that snapshot, the five names `class_requirement`, `skin_index`, `tint_id`, `use_direction` (mesh effects), and `sky_texture_id` have been corrected in the Rust API. Table and effect JSON preserve the previous names as compatibility aliases where applicable. The historical tables below retain their original names and verdicts.
-The workspace has **179 structs**: **91 format structs** that decode Aika client bytes (591 fields, including six private `Cursor` helper fields) and **88 derived structs** in the IR, profile and converters (519 fields, mostly tool configuration/output). This document lists all of them. Every format field gets a verdict; the derived structs are classified as mirrors of Aika data or as tool/config/output types.
+At the time of this audit, the workspace had **179 structs**: **91 format structs** that decode Aika client bytes (591 fields, including six private `Cursor` helper fields) and **88 derived structs** in the IR, profile and converters (519 fields, mostly tool configuration/output). The tables below list the structs in that snapshot. Each listed format field has a verdict; the derived structs are classified as mirrors of Aika data or as tool/config/output types.
 ## Verdicts
 - **C** — confirmed: offset, width/type and stated meaning agree with the client parser/runtime, a shipped source template, the server reference definitions, or a real-data invariant.
 - **FIX** — corrected in this audit (the field is now C).

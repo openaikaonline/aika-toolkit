@@ -1,5 +1,7 @@
 # Skeletal Animation Format (`.an2` & `Ani/An2Chunk.bin`)
 
+Looking for motion data? This reference covers loose animation clips and the packed animation cache. For assembling a model with those clips, see [character assembly](CHARACTER.md).
+
 This document specifies the binary layout of Aika Online skeletal animation clips (`<client>/Ani/*.an2`, versions 2 and 3) and the consolidated animation cache (`<client>/Ani/An2Chunk.bin`), implemented in `aika-formats::an2`.
 
 Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` in both official clients:

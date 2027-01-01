@@ -1,5 +1,7 @@
 # Terrain & Sector Formats (`.hgt`, `.att`, `.clr`, `.akm`, `Env/*Tile`)
 
+Terrain exports combine height, tile, color, and attribute data. This guide describes each input and its role in a sector; see [object placement](ZDAT.md) for buildings and props.
+
 All world sectors are named `<client>/Env/z01XXYY.<ext>` where `(XX, YY)` are two-digit sector coordinates in `00..15` (`16 × 16` grid). Each sector spans **`256.0 × 256.0` world units** (`[CONFIRMED]`, proven by object positions in `z*.dat`, `NaviMeshData.nvi` coordinates, and `0.000 m` adjacent-sector seam continuity on `.akm`).
 
 ## 1. `.hgt` — Heightmap `[CONFIRMED]`

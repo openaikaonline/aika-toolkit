@@ -1,5 +1,7 @@
 # Coordinate System, Winding, and UV Conventions
 
+Use these conventions when importing exported assets or changing a converter. They define how positions, triangle winding, UVs, and names move from the client into glTF.
+
 This document records the empirically and visually verified spatial, winding, and texture coordinate conventions used when converting Aika Online Direct3D 9 assets into glTF 2.0 (`.glb`).
 
 ---

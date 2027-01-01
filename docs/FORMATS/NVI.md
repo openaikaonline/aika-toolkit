@@ -1,5 +1,7 @@
 # Global Navigation Mesh (`Env/NaviMeshData.nvi`)
 
+Navigation meshes describe walkable geometry across sectors. This page records the observed layout and its relationship to exported terrain and cell attributes.
+
 `<client>/Env/NaviMeshData.nvi` (`9,675,802` B in both reference clients) stores the triangulated walkable navigation mesh for all `146` navigable sectors, subdivided into `8 × 8` sub-cells per sector.
 
 ## Binary Layout `[CONFIRMED]`

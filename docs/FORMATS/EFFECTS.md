@@ -1,5 +1,7 @@
 # Visual Effects Formats (`Effect/*`, `Effect/STextures`)
 
+This reference explains the effect tables and what their exported fields represent. The glTF previews are approximations; not every effect file or field has an independent structured export. See [extraction coverage](../EXTRACTION-COVERAGE.md).
+
 All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]`.
 
 ## 1. Resource Lists `[CONFIRMED]`
