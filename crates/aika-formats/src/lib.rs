@@ -105,7 +105,7 @@ pub fn magic_tag(head: &[u8]) -> String {
         }
         if head[0] <= 4 && (head[1..3] == *b"z0" || head[1..3] == *b"Z0") {
             return format!(
-                "AKM(v={},zone={})",
+                "AKM(zone_tag_len={},zone={})",
                 head[0],
                 String::from_utf8_lossy(&head[1..4])
             );
@@ -211,7 +211,7 @@ fn probe_jit(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
     if head.len() >= 4 {
         let tag = &head[..4];
         match tag {
-            b"JT31" | b"JT41" | b"JT33" | b"JT43" | b"JT35" | b"JT45" => {
+            b"JT31" | b"JT41" | b"JT33" | b"JT35" | b"JT45" => {
                 let codec = match tag[3] {
                     b'1' => "BC1 (DXT1, 8 B/block)",
                     b'3' => "BC2 (DXT3, 16 B/block)",
@@ -293,8 +293,8 @@ fn probe_msh(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
     let mut details = Vec::new();
     if head.len() >= 36 {
         let ver = read_u32(head, 0).unwrap_or(0);
-        let part = read_u32(head, 4).unwrap_or(0);
-        let unk = read_u32(head, 8).unwrap_or(0);
+        let reserved = read_u32(head, 4).unwrap_or(0);
+        let skeleton_slot = read_u32(head, 8).unwrap_or(0);
         let fvf = read_u32(head, 12).unwrap_or(0);
         let stride = read_u32(head, 16).unwrap_or(0);
         let max_infl = read_u32(head, 20).unwrap_or(0);
@@ -309,8 +309,8 @@ fn probe_msh(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
             + 2;
 
         details.push((
-            "Version / Part".into(),
-            format!("ver={ver}, part={part}, aux={unk}"),
+            "Version / Reserved".into(),
+            format!("version={ver}, reserved_0x04=0x{reserved:08X}, skeleton_slot={skeleton_slot}"),
         ));
         details.push((
             "FVF / Stride".into(),
@@ -454,13 +454,13 @@ fn probe_bon(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
 fn probe_akm(head: &[u8], file_size: u64, magic_summary: String) -> AssetProbe {
     let mut details = Vec::new();
     if head.len() >= 6 {
-        let ver = head[0];
+        let zone_tag_len = head[0];
         let zone = String::from_utf8_lossy(&head[1..4]);
         let sx = head[4];
         let sy = head[5];
         details.push((
             "Sector".into(),
-            format!("ver={ver}, zone={zone}, coords=({sx}, {sy})"),
+            format!("zone_tag_len={zone_tag_len}, zone={zone}, coords=({sx}, {sy})"),
         ));
         details.push((
             "Size".into(),
