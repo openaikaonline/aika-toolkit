@@ -2,6 +2,7 @@
 //! (PNG, glTF 2.0, JSON) written under `out/`.
 
 pub mod animations;
+pub mod assets;
 pub mod batch;
 pub mod character;
 pub mod effects;

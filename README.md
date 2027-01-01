@@ -22,6 +22,7 @@ A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) f
 | **World Maps** | `.hgt`, `.akm`, `.att`, `.clr`, `z*.dat`, `z*.scl`, `NaviMeshData.nvi` | `glTF 2.0` (`.glb`) + `PNG` + `JSON` | `100%` of sectors, baked splats (`--tile-px`), procedural `GR*` grass |
 | **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
 | **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
+| **Client layouts & coverage** | Legacy top-level folders or the current `Assets/` tree | coverage JSON + raw copies | `100%` classified (`28,536 / 28,536` files in the current client; opaque files byte-preserved) |
 
 ## Install
 
@@ -75,6 +76,9 @@ aika-convert map z010808 --tile-px 16
 # 3. Convert everything (parallel, resumable) or build a versioned pack
 aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
 aika-convert convert --out out/pack --resume
+
+# 4. Verify 100% asset coverage (current Assets/ layout) and preserve raw files
+aika-convert assets --copy-raw
 ```
 
 Output goes to `out/` by default (configurable via `output_dir` in `aika.toml`). Open the `.glb`

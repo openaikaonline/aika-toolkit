@@ -374,6 +374,22 @@ enum Commands {
         dry_run: bool,
     },
 
+    /// Build a 100% coverage report for the asset tree and optionally preserve
+    /// files that no decoder currently handles byte-for-byte.
+    Assets {
+        /// Output directory (default: `<output_dir>/assets/`).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// Copy `raw`/`source` files to `<out>/raw/` preserving their paths.
+        #[arg(long)]
+        copy_raw: bool,
+
+        /// Also copy metadata files (`desktop.ini`, `vssver.scc`).
+        #[arg(long)]
+        copy_metadata: bool,
+    },
+
     /// Convert the whole client into a versioned runtime asset pack with a
     /// per-file failure report (`aika-pack.json` + `failures.json`).
     Convert {
@@ -1812,6 +1828,35 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             );
             if !dry_run {
                 write_json(&out.join("audio_inventory.json"), &rep)?;
+            }
+            Ok(())
+        }
+        Commands::Assets {
+            out,
+            copy_raw,
+            copy_metadata,
+        } => {
+            let resolved = resolve_client(
+                cli.client_dir.as_deref(),
+                cli.client.as_deref(),
+                cli.config.as_deref(),
+            )?;
+            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("assets"));
+            let rep = aika_convert::assets::export_asset_coverage(
+                &resolved.path,
+                &out,
+                copy_raw,
+                copy_metadata,
+            )?;
+            let report_path = out.join("assets-coverage.json");
+            write_json(&report_path, &rep)?;
+            println!(
+            "Assets coverage: {} files, {} bytes | handlers={:?} | actions={:?} | unclassified={}",
+            rep.total_files, rep.total_bytes, rep.by_handler, rep.by_action, rep.unclassified
+        );
+            println!("Report: {}", report_path.display());
+            if copy_raw {
+                println!("Raw copies: {}", out.join("raw").display());
             }
             Ok(())
         }

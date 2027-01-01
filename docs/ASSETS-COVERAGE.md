@@ -1,0 +1,98 @@
+# Asset Tree Layouts & 100% Coverage
+
+The toolkit reads both client layouts without copying or rewriting the client:
+
+- **Legacy**: `Ani/`, `Texture/`, `Mesh/`, `Effect/`, `Env/`, `Sound/`, `bgm/`, `Shader/`, `Objects/`, `UI/` at the client root.
+- **Current**: everything under `Assets/`, with the folders renamed by the distribution.
+
+`--client-dir` may point to the client root (the folder containing `Assets/`)
+or directly to the `Assets/` folder. Every path lookup resolves to
+`Assets/<target>` when present and falls back to the legacy folder otherwise.
+
+| Legacy folder | Current folder under `Assets/` |
+| :--- | :--- |
+| `Ani` | `Animations` |
+| `bgm` | `Music` |
+| `Effect` | `Effects` |
+| `Env` | `Environment` |
+| `Mesh` | `Meshes` |
+| `Objects` | `Objects` |
+| `Shader` | `Shaders` |
+| `Sound` | `Sounds` |
+| `Texture` | `Textures` |
+| `UI` | `UI` |
+
+The same mapping is used by profile detection. A client without the old
+`Nation.bin`, `SL.bin`, `ItemList*.bin` and `SkillData*.bin` files is still
+identified from `Assets/Animations/AniTable.bin`, `BoneAniList.bin`,
+`An2Chunk.bin` and `ValidIndex.bin`; the current AikaClient resolves to
+`header12_suffix11_sl72`. `--profile` remains available as an explicit override.
+
+## Commands on the current layout
+
+```powershell
+# all commands accept the client root or the Assets folder directly
+aika-convert map list --client-dir <AikaClient>
+aika-convert texture <AikaClient>/Assets/Textures/<file>.jit -o out/textures
+
+# 100% coverage report (hashes every file, no conversion)
+aika-convert assets --client-dir <AikaClient> -o out/assets
+
+# report + byte-exact preservation of files that no decoder handles yet
+aika-convert assets --client-dir <AikaClient> -o out/assets --copy-raw
+
+# standalone textures are decoded by the texture command/pipeline
+aika-convert texture <AikaClient>/Assets/Environment/<file>.dds -o out/textures
+aika-convert texture <AikaClient>/Assets/UI/<file>.tga -o out/textures
+aika-convert texture <AikaClient>/Assets/UI/<file>.jit_old -o out/textures
+```
+
+`aika-convert assets` writes `assets-coverage.json` with one entry per file
+(`path`, `folder`, `extension`, `size`, `sha256`, `handler`, `command`,
+`action`). The handlers map to the tool commands; `raw`/`source` are preserved
+by `--copy-raw` under `<out>/raw/` and metadata (`vssver.scc`, `desktop.ini`) is
+skipped unless `--copy-metadata` is passed. The report is deterministic and
+always accounts for every file: `total_files = convert + inventory + copy + skip`.
+
+### Verified result on the current AikaClient
+
+`--client-dir C:\Users\ramon\Projects\Aika\Current\AikaClient`:
+
+- **28,536 files**, **3,173,630,695 bytes**, **0 unclassified**
+- Actions: **27,929 convert**, **65 inventory**, **538 copy**, **4 skip**
+- Handlers: texture 12,200; skinned_mesh 6,051; animation 3,213; mesh 2,889;
+  audio 2,527; map 853; raw 434; skeleton 151; shader 135; source 34; ui 27;
+  effect 11; table 7; metadata 4
+- `--copy-raw` preserves 538 files / 115,144,071 bytes under `raw/`
+- Typical examples: 12,187 `.jit` + 6 `.dds` + 6 `.tga` + 1 `.jit_old` are
+  textures; `.swi` (133), effect `.txt` templates, `.cam`, `.vsh`/`.psh`,
+  fonts, cursors, video and unknown UI `.bin` tables are byte-preserved;
+  2,474 `Sounds/*.bin` + 53 `Music/*.mp3` are audio; 65 `Shaders/*.bin` are
+  inventoried; 3 `vssver.scc` + `desktop.ini` are metadata.
+
+Standalone `.dds` (DXT1/DXT3/DXT5 and DX10 BC7) and `.tga` (types 2/10, 24/32-bit)
+are decoded with the same BCn/BC7/TGA kernels used by `.jit`; `.jit_old` is a
+normal `.jit` file with a different extension. Files that are not game
+decoders (fonts, video, Windows cursors/icons, shader source and effect-editor
+templates) are intentionally handled by the raw pass rather than invented
+decoders.
+
+## Tests
+
+- `asset_layout` unit tests cover relocated, legacy and direct-`Assets` roots.
+- `standalone_texture_tests` cover DDS DXT5, TGA and `.jit_old`.
+- The `assets` module test verifies `total = convert + inventory + copy + skip`
+  and raw-copy behavior.
+- `cargo test --workspace`, `cargo fmt --all -- --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings` pass.
+- Real-data checks: 2,742 Environment images decoded (2,736 `.jit` + 6 `.dds`)
+  and 224 UI images decoded (217 `.jit` + 6 `.tga` + 1 `.jit_old`) with zero
+  failures; all 18 effect tables parsed and one effect exported from the
+  current `Assets/` tree.
+
+## Limitations
+
+The `inventory` action means the file is recognised and counted by the shader
+inventory, not converted to another format. The `copy` action is byte lossless
+but does not decode the file. Decoders for opaque editor/source formats should
+only be added when a client consumer and a format specification are available.

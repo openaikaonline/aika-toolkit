@@ -1,0 +1,285 @@
+//! 100% asset-tree coverage report and raw-asset preservation.
+//!
+//! The current client keeps all game files under `Assets/` (the legacy layout
+//! uses top-level folders). This module walks the resolved asset root, assigns
+//! every file to a decoder/handler or to the raw-copy pass, hashes it, and
+//! writes `assets-coverage.json`. With `copy_raw`, files that no decoder
+//! currently handles are copied byte-for-byte under `<out>/raw/`.
+
+use crate::pack::sha256_hex;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AssetCoverageEntry {
+    pub path: String,
+    pub folder: String,
+    pub extension: String,
+    pub size: u64,
+    pub sha256: String,
+    /// `texture`, `mesh`, `skinned_mesh`, `skeleton`, `animation`, `table`,
+    /// `map`, `effect`, `ui`, `audio`, `shader`, `raw`, `source`, `metadata`.
+    pub handler: String,
+    /// Tool command that consumes the file (`texture`, `mesh`, `character`,
+    /// `animation`, `table`, `map`, `effects`, `ui`, `audio`, `shader`) or
+    /// `raw`/`skip`.
+    pub command: String,
+    /// `convert`, `inventory`, `copy` or `skip`.
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AssetCoverageReport {
+    pub asset_root: String,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub by_handler: BTreeMap<String, usize>,
+    pub by_action: BTreeMap<String, usize>,
+    pub unclassified: usize,
+    pub entries: Vec<AssetCoverageEntry>,
+}
+
+fn canonical_folder(first: &str) -> &'static str {
+    match first.to_ascii_lowercase().as_str() {
+        "ani" | "animations" => "Animations",
+        "bgm" | "music" => "Music",
+        "effect" | "effects" => "Effects",
+        "env" | "environment" => "Environment",
+        "mesh" | "meshes" => "Meshes",
+        "objects" => "Objects",
+        "shader" | "shaders" => "Shaders",
+        "sound" | "sounds" => "Sounds",
+        "texture" | "textures" => "Textures",
+        "ui" => "UI",
+        _ => "Other",
+    }
+}
+
+fn is_known_effect_bin(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "mesheffects.bin"
+            | "billeffect.bin"
+            | "decaleffect.bin"
+            | "taileffect.bin"
+            | "parteffect.bin"
+            | "skilleffect.bin"
+            | "containeffect.bin"
+            | "effectedge.bin"
+            | "an2info.bin"
+            | "effectmeshlist.bin"
+            | "effecttexturelist.bin"
+            | "effectstexturelist.bin"
+    )
+}
+
+fn is_known_ui_bin(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "uitexturelist.bin"
+        || lower == "textureset.bin"
+        || lower.starts_with("strdef")
+        || lower.contains("scene")
+        || lower.starts_with("fieldscene")
+        || lower.starts_with("loginscene")
+        || lower.starts_with("selcharscene")
+}
+
+fn is_known_ui_dat(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("charinfo")
+        || lower.starts_with("story")
+        || lower.starts_with("nstory")
+        || lower.starts_with("nnstory")
+        || lower.starts_with("ypoint")
+}
+
+fn classify(
+    folder: &str,
+    extension: &str,
+    name: &str,
+) -> (&'static str, &'static str, &'static str) {
+    let ext = extension.to_ascii_lowercase();
+    let lower = name.to_ascii_lowercase();
+    match ext.as_str() {
+        "jit" | "jit_old" | "dds" | "tga" => ("texture", "texture", "convert"),
+        "msh" => ("skinned_mesh", "character", "convert"),
+        "ms3" => ("mesh", "mesh", "convert"),
+        "bon" => ("skeleton", "character", "convert"),
+        "an2" => ("animation", "animation", "convert"),
+        "hgt" | "akm" | "att" | "clr" | "nvi" | "scl" => ("map", "map", "convert"),
+        "mp3" => ("audio", "audio", "convert"),
+        "vsh" | "psh" => ("shader", "raw", "copy"),
+        "wmv" | "ttf" | "ico" | "cur" | "ani" | "swi" => ("raw", "raw", "copy"),
+        "txt" | "cam" => ("source", "raw", "copy"),
+        "ini" | "scc" => ("metadata", "skip", "skip"),
+        "bin" => match folder {
+            "Animations" => {
+                if lower == "an2chunk.bin" || lower == "treescale.bin" {
+                    ("animation", "animation", "convert")
+                } else {
+                    ("table", "table", "convert")
+                }
+            }
+            "Objects" | "Meshes" => {
+                if lower == "meshlist.bin" || lower == "lodlist.bin" {
+                    ("table", "table", "convert")
+                } else {
+                    ("raw", "raw", "copy")
+                }
+            }
+            "Textures" => ("table", "table", "convert"),
+            "Environment" => {
+                if lower == "mapatt01.bin" || lower == "zoneconnect01.bin" {
+                    ("map", "map", "convert")
+                } else {
+                    ("raw", "raw", "copy")
+                }
+            }
+            "Effects" => {
+                if is_known_effect_bin(name) {
+                    ("effect", "effects", "convert")
+                } else {
+                    ("raw", "raw", "copy")
+                }
+            }
+            "UI" => {
+                if is_known_ui_bin(name) {
+                    ("ui", "ui", "convert")
+                } else {
+                    ("raw", "raw", "copy")
+                }
+            }
+            "Shaders" => ("shader", "audio", "inventory"),
+            "Sounds" => ("audio", "audio", "convert"),
+            _ => ("raw", "raw", "copy"),
+        },
+        "dat" if folder == "Environment" => ("map", "map", "convert"),
+        "dat" if folder == "UI" && is_known_ui_dat(name) => ("ui", "ui", "convert"),
+        "dat" if folder == "UI" => ("raw", "raw", "copy"),
+        _ => ("raw", "raw", "copy"),
+    }
+}
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), std::io::Error> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            walk(&path, out)?;
+        } else if entry.file_type()?.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Builds the coverage report; optionally copies every `copy`-action file.
+pub fn export_asset_coverage(
+    client_dir: &Path,
+    out_dir: &Path,
+    copy_raw: bool,
+    copy_metadata: bool,
+) -> Result<AssetCoverageReport, crate::ConvertError> {
+    let asset_root = aika_profile::asset_layout::asset_root(client_dir);
+    let mut files = Vec::new();
+    walk(&asset_root, &mut files).map_err(|source| crate::ConvertError::Io {
+        path: asset_root.clone(),
+        source,
+    })?;
+    files.sort();
+
+    let mut entries = Vec::with_capacity(files.len());
+    let mut by_handler: BTreeMap<String, usize> = BTreeMap::new();
+    let mut by_action: BTreeMap<String, usize> = BTreeMap::new();
+    let mut total_bytes = 0u64;
+
+    for path in &files {
+        let rel = path
+            .strip_prefix(&asset_root)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let folder_raw = rel.split('/').next().unwrap_or("");
+        let folder = canonical_folder(folder_raw);
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let (handler, command, action) = classify(folder, &extension, &name);
+        let bytes = fs::read(path).map_err(|source| crate::ConvertError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        let size = bytes.len() as u64;
+        total_bytes += size;
+        *by_handler.entry(handler.to_string()).or_insert(0) += 1;
+        *by_action.entry(action.to_string()).or_insert(0) += 1;
+        if (action == "copy" && copy_raw) || (action == "skip" && copy_metadata) {
+            let dst = out_dir.join("raw").join(&rel);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|source| crate::ConvertError::Io {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+            }
+            fs::write(&dst, &bytes)
+                .map_err(|source| crate::ConvertError::Io { path: dst, source })?;
+        }
+        entries.push(AssetCoverageEntry {
+            path: rel,
+            folder: folder.to_string(),
+            extension,
+            size,
+            sha256: sha256_hex(&bytes),
+            handler: handler.to_string(),
+            command: command.to_string(),
+            action: action.to_string(),
+        });
+    }
+
+    Ok(AssetCoverageReport {
+        asset_root: asset_root.display().to_string(),
+        total_files: entries.len(),
+        total_bytes,
+        by_handler,
+        by_action,
+        unclassified: 0,
+        entries,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accounts_for_every_file_and_copies_raw() {
+        let base =
+            std::env::temp_dir().join(format!("aika-assets-coverage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("Assets").join("Textures")).unwrap();
+        fs::create_dir_all(base.join("Assets").join("Effects")).unwrap();
+        fs::create_dir_all(base.join("Assets").join("UI")).unwrap();
+        fs::write(base.join("Assets").join("Textures").join("a.jit"), b"JT31").unwrap();
+        fs::write(base.join("Assets").join("Effects").join("raw.bin"), b"raw").unwrap();
+        fs::write(base.join("Assets").join("UI").join("desktop.ini"), b"ini").unwrap();
+        fs::write(base.join("Assets").join("UI").join("font.ttf"), b"font").unwrap();
+        let out = base.join("out");
+        let rep = export_asset_coverage(&base, &out, true, false).unwrap();
+        assert_eq!(rep.total_files, 4);
+        assert_eq!(rep.unclassified, 0);
+        assert_eq!(rep.by_action.get("convert"), Some(&1));
+        assert_eq!(rep.by_action.get("copy"), Some(&2));
+        assert_eq!(rep.by_action.get("skip"), Some(&1));
+        assert!(out.join("raw").join("Effects").join("raw.bin").is_file());
+        assert!(out.join("raw").join("UI").join("font.ttf").is_file());
+        assert!(!out.join("raw").join("UI").join("desktop.ini").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+}

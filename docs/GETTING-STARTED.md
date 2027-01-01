@@ -53,7 +53,8 @@ The current distribution stores assets under `Assets/` (`Animations`, `Textures`
 `Meshes`, `Effects`, `Environment`, `Sounds`, `Music`, `Shaders`, `Objects`, `UI`).
 The toolkit resolves those folders automatically and falls back to the legacy
 top-level layout; asset-only clients are detected from the animation tables even
-when the old `Nation`/`SL`/`ItemList` files are absent.
+when the old `Nation`/`SL`/`ItemList` files are absent. See
+[ASSETS-COVERAGE.md](ASSETS-COVERAGE.md).
 
 ## 3. First Conversions
 
@@ -77,6 +78,9 @@ aika-convert map z010808 --tile-px 16
 
 # Run a parallel, resumable batch conversion of the entire client
 aika-convert all --kind textures --kind tables --kind meshes --kind maps --jobs 8 --resume
+
+# 100% asset-tree coverage report, optionally preserving raw-handled files
+aika-convert assets --copy-raw
 ```
 
 ## 4. Opening in Blender
