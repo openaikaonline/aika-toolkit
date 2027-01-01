@@ -12,15 +12,25 @@ All 20 `Effect/*.bin` files are stored **unencrypted (raw binary)** `[CONFIRMED]
 
 ## 2. Core Effect Tables
 
-| File | Record Size | Slots (A / B) | Active (A / B) | Status | Key Fields |
-|---|---:|---|---|---|---|
-| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` | `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `use_direction @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `lifetime_ms @0x34`, `cycle_ms @0x38`, `texture_cycle_ms @0x3C`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block). |
-| `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` | `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `lifetime_ms @0x24`, `cycle_ms @0x28`, `texture_cycle_ms @0x2C`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail. |
-| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` | `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `texture_count @0x08`, `keyframe_count @0x4C`, `particle_count @0x50`, `cull_distance @0x54`, `lifetime_ms @0x58`, `cycle_ms @0x5C`, `texture_cycle_ms @0x60`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`. |
-| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` | 16 type tags at `0x06` and 16 little-endian IDs at `0x16`, followed by two 16-byte attachment arrays at `0x36` and `0x46` (default `0x18`). |
-| `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` | Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `lifetime_ms @0x30`, `cycle_ms @0x34`, `texture_cycle_ms @0x38`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail. |
-| `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` | Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `lifetime_ms @0x20`, `cycle_ms @0x24`, `texture_cycle_ms @0x28`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`). |
-| `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` | Animation event -> effect/sound trigger table. |
+| File | Record Size | Slots (A / B) | Active (A / B) | Status |
+|---|---:|---|---|---|
+| `MeshEffects.bin` | `624` B | `1,700` / `1,700` | `1,344` / `1,344` | `[CONFIRMED]` |
+| `BillEffect.bin` | `352` B | `1,500` / `1,500` | `1,201` / `1,200` | `[CONFIRMED]` |
+| `PartEffect.bin` | `6,820` B | `3,700` / `3,500` | `3,253` / `3,245` | `[CONFIRMED]` |
+| `SkillEffect.bin` | `88` B | `2,560` / `2,560` | `2,560` / `2,560` | `[CONFIRMED]` |
+| `DecalEffect.bin` | `256` B | `350` / `350` | `240` / `240` | `[CONFIRMED]` |
+| `TailEffect.bin` | `932` B | `150` / `150` | `55` / `55` | `[CONFIRMED]` |
+| `An2Info.bin` | `3,520` B (A) / `2,920` B (B) | `3,210` / `3,163` | `3,210` / `3,163` | `[CONFIRMED]` |
+
+### Key fields
+
+- **`MeshEffects.bin`**: `64` B header (`mesh_id @0x00`, `texture_id @0x04`, `sub_tex_or_type @0x08`, `use_direction @0x10`, `render_type @0x18`, `cull_distance @0x2C`, `keyframe_count @0x30`, `lifetime_ms @0x34`, `cycle_ms @0x38`, `texture_cycle_ms @0x3C`) + `14 × 40` B keyframe curve blocks (`0x40..0x270`, `10` keys/block).
+- **`BillEffect.bin`**: `48` B header (`texture_id @0x00`, `sub_tex_or_type @0x04`, `blend_mode @0x0C`, `render_type @0x14`, `cull_distance @0x1C`, `keyframe_count @0x20`, `lifetime_ms @0x24`, `cycle_ms @0x28`, `texture_cycle_ms @0x2C`) + `9 × 32` B curve blocks (`0x30..0x150`, `8` keys/block) + `16` B tail.
+- **`PartEffect.bin`**: `100` B emitter header (`mesh_id @0x00` [`-1` = billboard], `texture_id @0x04`, `texture_count @0x08`, `keyframe_count @0x4C`, `particle_count @0x50`, `cull_distance @0x54`, `lifetime_ms @0x58`, `cycle_ms @0x5C`, `texture_cycle_ms @0x60`) + **`14 × 480` B keyframe curve blocks (`0x0064..0x1AA4` exact EOF)**, each `[15 tracks][8 keyframes] × 4 B`.
+- **`SkillEffect.bin`**: 16 type tags at `0x06` and 16 little-endian IDs at `0x16`, followed by two 16-byte attachment arrays at `0x36` and `0x46` (default `0x18`).
+- **`DecalEffect.bin`**: Ground decal effects: `60` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x1C`, `keyframe_count @0x2C`, `lifetime_ms @0x30`, `cycle_ms @0x34`, `texture_cycle_ms @0x38`) + `6 × 32` B curve blocks (`0x3C..0xFC`, `8` keys/block) + `4` B tail.
+- **`TailEffect.bin`**: Weapon/projectile ribbon trails: `44` B header (`texture_id @0x00`, `blend_mode @0x08`, `cull_distance @0x14`, `keyframe_count @0x1C`, `lifetime_ms @0x20`, `cycle_ms @0x24`, `texture_cycle_ms @0x28`) + `12`-keyframe ribbon channel arrays (`0x2C..0x3A4`).
+- **`An2Info.bin`**: Animation event -> effect/sound trigger table.
 
 ### `ContainEffect.bin` containers
 
