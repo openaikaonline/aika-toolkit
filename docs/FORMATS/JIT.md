@@ -37,9 +37,14 @@ Offset  Size     Type      Field
 ```
 
 - **Mip0 byte size**:
-  $$\text{blocks\_w} = \max\left(1, \lceil \text{width} / 4 \rceil\right), \quad \text{blocks\_h} = \max\left(1, \lceil \text{height} / 4 \rceil\right)$$
-  $$\text{mip0\_bytes} = \text{blocks\_w} \times \text{blocks\_h} \times \text{block\_bytes}$$
-  where `block_bytes = 8` for `JT31`/`JT41` and `16` for `JT33`/`JT35`.
+
+  ```text
+  blocks_w   = max(1, ceil(width / 4))
+  blocks_h   = max(1, ceil(height / 4))
+  mip0_bytes = blocks_w * blocks_h * block_bytes
+  ```
+
+  `block_bytes` is `8` for `JT31`/`JT41` and `16` for `JT33`/`JT35`.
 - **Mipmaps**: ~1,700+ files per client store extra mip levels immediately after `mip0`. Across 100% of `JT31`/`JT41`/`JT33`/`JT35` files tested in official modern clients, `payload.len() >= mip0_bytes` (zero truncated BCn payloads).
 - **Pure-Rust BC1/BC2/BC3 decoding**:
   - **RGB565 expansion**: exact top-bit replication (`r8 = (r5 << 3) | (r5 >> 2)`, `g8 = (g6 << 2) | (g6 >> 4)`, `b8 = (b5 << 3) | (b5 >> 2)`).
