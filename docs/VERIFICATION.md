@@ -44,8 +44,8 @@ Verdict categories:
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
 | `.msh` header (`36` B = `9 × u32`) | `version == 2`, `fvf`, `vertex_stride`, `num_influences`, `bone_count`, `vertex_count`, `index_count` | Identical sequential reads and exact field order | **`MATCH`** |
-| `.msh` `unk_0x04` | Exporter rig metadata (`0`, `0xFFFFFFFF`, or other values; not simply `skeleton_bone_count`) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
-| `.msh` `0x08` (`skeleton_bone_count`) | Total bone count / expected bone slots | Checked `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`) | **`NEW INFORMATION`** |
+| `.msh` `unk_0x04` | Exporter rig metadata (`0`, `0xFFFFFFFF`, or other values; not simply `skeleton_slot`) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
+| `.msh` `0x08` (`skeleton_slot`) | Skeleton node / part slot index | Checked `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`) | **`NEW INFORMATION`** |
 | `.msh` bone palette & buffers | `bone_count × 64` B IBMs, `bone_count × 4` B bone IDs, VB, `u16` IB | Identical | **`MATCH`** |
 | `.msh` `trailing_flags` byte 0 (`t0`) | `[HYPOTHESIS]` two-sided / cull flag | Non-zero `t0` sets `D3DRS_CULLMODE = D3DCULL_NONE` (double-sided) for the draw call and restores `D3DCULL_CCW` afterward | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
 | `.msh` `trailing_flags` byte 1 (`t1`) | `[HYPOTHESIS]` shader / blend mode | Render blend mode selector: `0` = opaque/default, `1`/`10` = alpha-test + alpha-blend (`SRCALPHA`/`INVSRCALPHA`), `3` = translucent fade, `5` = additive (`DESTBLEND = ONE`). Value `2` also occurs (`333` files) but is not yet characterized. | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]` for the listed modes)* |
@@ -60,7 +60,7 @@ Verdict categories:
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
 | `.bon` layout | Flat array of `N × 8` B (`parent_id: i32`, `bone_id: i32`), `N = file_size / 8` | Identical | **`MATCH`** |
-| `.an2` header (`76` B) | `version` (`2`/`3`), `skeleton_bone_count`, `num_frames`, `animated_bone_count`, `event_count`, `8 × 5` B `(u32 frame, u8 flags)`, `4 × 4` B `trail_windows` | Identical byte-for-byte; `skeleton_bone_count` is read and ignored; `animated_bone_count` is checked `<= bon_bone_count` | **`MATCH`** |
+| `.an2` header (`76` B) | `version` (`2`/`3`), `total_node_count`, `num_frames`, `animated_bone_count`, `event_count`, `8 × 5` B `(u32 frame, u8 flags)`, `4 × 4` B `trail_windows` | Identical byte-for-byte; `total_node_count` is read and ignored; `animated_bone_count` is checked `<= bon_bone_count` | **`MATCH`** |
 | `.an2` keyframes (v2 / v3) | v2 = `28` B (`trans[3]`, `quat_xyzw[4]`); v3 = `40` B (`scale[3]`, `trans[3]`, `quat_xyzw[4]`) | Identical | **`MATCH`** |
 | `.an2` playback FPS / time units | `30.0` FPS default, configurable via `--fps` | No FPS stored in `.an2`. Runtime computes `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per action/entity or `BoneAniList + 0x4AC`) and `frame = sub_frame / subframe_div` (typically `4`, `8`, or `16` sub-steps per keyframe). Typical `8..9 ms × 4` ≈ `28..31` FPS | **`NEW INFORMATION`** *(confirms runtime-driven speed)* |
 | `An2Chunk.bin` `unk_0x0404` (`21,504` B) | `[UNKNOWN]` event/metadata arrays | Exact breakdown: `event_counts[256]` (`1,024` B) + `events[256][8]` (`16,384` B, padded 8 B each) + `trail_windows[256][4]` (`4,096` B) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |

@@ -27,6 +27,7 @@ Complete reference documentation for `aika-toolkit`.
 ## Verification, Coverage & Reference
 - [Coverage & Verification Status](STATUS.md)
 - [Client Behavior Verification Matrix](VERIFICATION.md)
+- [Field Audit — every struct and Aika-sourced field](FORMATS/FIELD-AUDIT.md)
 - [Known Limitations](LIMITATIONS.md)
 - [Asset Inventory](INVENTORY.md)
 - [Client Version Matrix](VERSIONS.md)

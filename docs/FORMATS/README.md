@@ -2,6 +2,8 @@
 
 All specifications are derived clean-room from binary inspection, client behavior verification, and cross-version validation. Fields are tagged `[CONFIRMED]`, `[CONFIRMED-UNUSED]`, `[OUT-OF-SCOPE]`, `[HYPOTHESIS]`, or `[UNKNOWN]`. See [../STATUS.md](../STATUS.md) and [../VERIFICATION.md](../VERIFICATION.md) for the full coverage matrix.
 
+- [Field Audit — every struct and every Aika-sourced field](FIELD-AUDIT.md)
+
 - [JoyImpact Textures (`.jit` — BC1/BC2/BC3/BC7/TGA)](JIT.md)
 - [Encrypted Binary Data Tables (`.bin`)](TABLE.md)
 - [Static Meshes (`.MS3`)](MS3.md)
