@@ -1,127 +1,152 @@
+<div align="center">
+
 # aika-toolkit
 
+**Inspect, explore, and convert Aika Online client assets.**
+
+Turn textures, models, animations, maps, and data into open formats you can explore with Blender and other tools.
+
+[Get started](#get-started) · [What you can do](#what-you-can-do) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
+
 [![CI](https://github.com/openaikaonline/aika-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/openaikaonline/aika-toolkit/actions/workflows/ci.yml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust: stable](https://img.shields.io/badge/rust-stable-orange.svg)](rust-toolchain.toml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-> **Unofficial project.** Not affiliated with, endorsed by, or sponsored by the game's publisher or developers. Game names are trademarks of their owners.
+</div>
 
-A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) for inspecting and converting Aika Online client assets into open formats (`PNG`, `glTF 2.0` `.glb`, `JSON`) ready for Blender and modern engines.
+![A map sector exported with aika-toolkit and rendered in Blender](docs/images/decoded-map.png)
 
-> **Game files are not included.** The screenshots below show converted game content; game artwork and trademarks belong to their respective owners. To run the tools, point them at your own local client installation. Intended for educational, preservation, and interoperability use; anti-cheat, protection bypasses, and cracks are out of scope.
+<div align="center"><sub>A map sector exported to glTF and rendered in Blender.</sub></div>
 
-## From client files to Blender
+## From game files to open formats
 
-These images were rendered in Blender from actual toolkit `.glb` exports: a map sector, a static mesh, and a skinned creature. Screenshots are illustrative; the source game files are not distributed here.
-
-![A decoded map sector rendered in Blender](docs/images/decoded-map.png)
+`aika-toolkit` is a Rust command-line toolkit for examining Aika Online client files and exporting their contents. Use **`aika-inspect`** to explore files and detect a client profile, and **`aika-convert`** to produce PNG, glTF 2.0 (`.glb`), JSON, and other outputs.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/decoded-mesh.png" alt="A decoded stone tower rendered in Blender"><br><strong>Static mesh</strong> · MS3 → glTF</td>
-    <td align="center"><img src="docs/images/decoded-character.png" alt="A decoded skinned creature rendered in Blender"><br><strong>Skinned creature</strong> · MSH + BON → glTF</td>
+    <td align="center"><img src="docs/images/decoded-mesh.png" alt="A stone tower exported from a static mesh and rendered in Blender"><br><strong>Static meshes</strong> · MS3 → glTF</td>
+    <td align="center"><img src="docs/images/decoded-character.png" alt="A skinned creature exported and rendered in Blender"><br><strong>Skinned models</strong> · MSH + BON → glTF</td>
   </tr>
 </table>
 
-To reproduce a preview from your own converted file, see [Opening in Blender](docs/GETTING-STARTED.md#4-opening-in-blender) and [the headless render helper](tools/blender/render_readme.py).
+The previews above were rendered in Blender from toolkit exports. They show game artwork, which belongs to its respective owners. Source client files are not included; supply your own client installation. This is an unofficial project and is not affiliated with the game's publisher or developers.
 
-## Features
+## What you can do
 
-| Area | Input Formats | Output Formats | Coverage |
-| :--- | :--- | :--- | :--- |
-| **Textures** | `.jit` (`JT31`/`JT41` BC1, `JT33` BC2, `JT35`/`JT45` BC3, `JT30` BC7, `JT20` TGA) | `PNG` | `100%` of valid `.jit` files (`1` upstream corrupt `JT3\0` rejected cleanly) |
-| **Data Tables** | Encrypted & raw `.bin` (12 tables, CP1252 / CP949 per profile) | `JSON` | `100%` checksum & round-trip verified |
-| **Static Meshes** | `.MS3` (all 6 observed vertex layouts, multi-chunk, lightmap UVs) | `glTF 2.0` (`.glb`) | `100%` parsed & validated in Blender |
-| **Characters & Armor** | `.bon` skeletons + `.msh` skinned meshes + `ItemList` linking | `glTF 2.0` (`.glb`) | `100%` of shipped `.bon`/`.msh`, bind-pose verified |
-| **Animations** | `.an2` (v2 & v3), `An2Chunk.bin`, `AniTable.bin`, events & trails | `glTF 2.0` (`.glb`) + `JSON` | `100%` loose & packed clips, `--fps` & `--lock-root` |
-| **World Maps** | `.hgt`, `.akm`, `.att`, `.clr`, `z*.dat`, `z*.scl`, `NaviMeshData.nvi` | `glTF 2.0` (`.glb`) + `PNG` + `JSON` | `100%` of sectors, baked splats (`--tile-px`), procedural `GR*` grass |
-| **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
-| **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
-| **Client layouts & coverage** | Original top-level folders or the Alternative `Assets/` tree | inventory JSON + raw copies | Files classified by type; `--copy-all` preserves traversed regular files |
+| Explore | Typical inputs | Export or inspect |
+| --- | --- | --- |
+| **Textures** | `.jit`, `.dds`, `.tga` | PNG images and contact sheets |
+| **Models** | `.MS3`, `.msh`, `.bon` | Static meshes and skinned models as `.glb` |
+| **Animations** | `.an2`, animation tables | Animated glTF and event data |
+| **Maps** | Terrain, placement and navigation files | Map sectors as `.glb`, images and JSON |
+| **Data and effects** | Client tables and effect files | Structured JSON and selected effect previews |
+| **UI and audio** | UI atlases, strings, scenes and sound files | Images, JSON, and supported audio |
+| **Asset inventory** | Original client folders or an alternative `Assets/` tree | Inventory reports and optional byte-for-byte copies |
 
-## Install
+Coverage depends on the client profile, file variant, and exporter. Some fields remain unidentified, scene layouts may use a partial scan, and not every inventoried file has a structured decoder. See [extraction coverage](docs/EXTRACTION-COVERAGE.md), [known limitations](docs/LIMITATIONS.md), and the [field audit](docs/FORMATS/FIELD-AUDIT.md) for details.
 
-**Prebuilt binaries (recommended):** download the archive for your platform from the
-[latest release](https://github.com/openaikaonline/aika-toolkit/releases/latest)
-(`aika-toolkit-v0.1.0-windows-x86_64.zip`, `aika-toolkit-v0.1.0-linux-x86_64.tar.gz`,
-or `aika-toolkit-v0.1.0-macos-arm64.tar.gz`), extract it, and put `aika-convert` and
-`aika-inspect` somewhere on your `PATH`.
+## Get started
 
-Verify the download:
+### 1. Install
 
-```bash
-# Linux / macOS
-sha256sum -c SHA256SUMS --ignore-missing
-```
+Download the archive for your platform from [GitHub Releases](https://github.com/openaikaonline/aika-toolkit/releases/latest), extract it, and add the two executables to your `PATH`.
 
-```powershell
-# Windows
-Get-FileHash .\aika-toolkit-v0.1.0-windows-x86_64.zip -Algorithm SHA256
-```
+Or install from source with [Rust](https://www.rust-lang.org/tools/install):
 
-Windows may show a SmartScreen warning because the binaries are not code-signed.
-You can verify the checksum above or build from source.
-
-**From source:** requires the latest stable Rust (configured via `rust-toolchain.toml`).
-
-```bash
+```sh
 cargo install --git https://github.com/openaikaonline/aika-toolkit aika-inspect aika-convert
 ```
 
-## Quickstart
+Check that both commands are available:
 
-Point the tools at your own, legitimately obtained client directory. Lookup order:
-`--client-dir`, `--client <name>`, `AIKA_CLIENT_DIR`, then `aika.toml` (see `aika.example.toml`).
+```sh
+aika-inspect --version
+aika-convert --version
+```
 
-```bash
-export AIKA_CLIENT_DIR=/path/to/your/client     # PowerShell: $env:AIKA_CLIENT_DIR = "C:\path\to\client"
+### 2. Select your client
 
-# 1. Inspect the client and verify profile detection
+Set the client directory for your shell session, using the location of your own installation:
+
+```powershell
+# PowerShell
+$env:AIKA_CLIENT_DIR = 'C:\path\to\client'
+```
+
+```sh
+# Linux / macOS
+export AIKA_CLIENT_DIR=/path/to/client
+```
+
+Then inspect the detected profile and available assets:
+
+```sh
 aika-inspect profile
 aika-inspect list --summary
+```
+
+You can also use `--client-dir` or configure named clients in a local `aika.toml`; see [Getting Started](docs/GETTING-STARTED.md). If profile detection is ambiguous, select a profile explicitly with `--profile` after checking the reported candidates.
+
+### 3. Make your first exports
+
+```sh
+# Replace the example filename with a texture in your client.
+aika-convert texture Texture/example.jit
+
+# List map sectors, then export one available sector.
+aika-convert map list
+aika-convert map z010808
+
+# Export supported tables as JSON.
+aika-convert table all
+```
+
+By default, output goes under `out/`. To inspect a model or map, open Blender and choose **File → Import → glTF 2.0**, then select the exported `.glb`. Switch to Material Preview to see textures. The [Blender guide](docs/GETTING-STARTED.md#4-opening-in-blender) has more detail.
+
+<details>
+<summary><strong>More commands</strong></summary>
+
+```sh
+# Inspect a single file.
 aika-inspect info Texture/example.jit
 
-# 2. Convert individual assets
-aika-convert texture Texture/example.jit
-aika-convert table all --check-refs             # add --warn-checksum for modified tables
-aika-convert mesh airship_01
+# Assemble a character with animations (choose a target in your client).
 aika-convert character ch_01 --animations --lock-root
-aika-convert map z010808 --tile-px 16
 
-# 3. Convert everything (parallel, resumable) or build a versioned pack
-aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
-aika-convert convert --out out/pack --resume
+# Export UI assets or effect tables.
+aika-convert ui
+aika-convert effects
 
-# 4. Inventory the asset tree and preserve raw-handled files
-aika-convert assets --copy-raw
+# Inventory files; optionally preserve all regular files in a separate output directory.
+aika-convert assets
+aika-convert assets --copy-all --out out/assets-backup
 ```
 
-Output goes to `out/` by default (configurable via `output_dir` in `aika.toml`). Open the `.glb`
-files in Blender (File > Import > glTF 2.0), or see [Getting Started](docs/GETTING-STARTED.md).
+Run `aika-convert --help` or `aika-inspect --help` to see every command, and add `--help` after a command for its options. Inventory and raw copies preserve or classify files; they do not imply that every file has been decoded.
 
-## Building and testing
-
-```bash
-cargo build --release
-cargo test --workspace                       # no client files required
-AIKA_CLIENT_DIR=/path/to/client cargo test --workspace \
-  --features aika-convert/real-assets,aika-inspect/real-assets   # optional golden checks
-```
+</details>
 
 ## Documentation
 
-Start at the [Documentation Index](docs/INDEX.md):
+- **[Getting Started](docs/GETTING-STARTED.md)** — configuration, conversion, and Blender.
+- **[Format specifications](docs/FORMATS/README.md)** — layouts, field evidence, and format-specific notes.
+- **[Extraction coverage](docs/EXTRACTION-COVERAGE.md)** and **[limitations](docs/LIMITATIONS.md)** — what is exported and what remains uncertain.
+- **[Profiles](docs/PROFILES.md)** and **[architecture](docs/ARCHITECTURE.md)** — client variants and how the toolkit is organized.
+- **[Documentation index](docs/INDEX.md)** — all guides, references, and verification reports.
 
-- [Getting Started](docs/GETTING-STARTED.md) — build, configuration, first conversions, Blender workflow
-- [Architecture](docs/ARCHITECTURE.md) — crates, pipeline diagram, version profiles
-- [Format Specifications](docs/FORMATS/README.md) — `.jit`, `.bin`, `.MS3`, `.bon`, `.msh`, `.an2`, terrain, effects, UI
-- [Coverage & Verification Status](docs/STATUS.md) & [Client Verification Matrix](docs/VERIFICATION.md)
-- [Known Limitations](docs/LIMITATIONS.md) & [Conventions](docs/CONVENTIONS.md)
+## Development
 
-## Status
+Build and run the asset-free workspace tests with stable Rust:
 
-Version 0.1.0. Every supported asset format is decoded and verified against two client versions; see [docs/STATUS.md](docs/STATUS.md) for per-format coverage and test evidence.
+```sh
+cargo build --release
+cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Read the [contribution guide](CONTRIBUTING.md) before submitting changes. Please do not include client files or local machine paths in contributions.
 
 ## License
 
-Dual-licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Game names and artwork are the property of their respective owners.
