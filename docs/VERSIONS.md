@@ -16,7 +16,7 @@ All profile matching in `aika-profile` is **data-driven** via TOML files in `pro
 | Static / Scene Mesh | `.MS3` | `u32 LE = 2222` (`AE 08 00 00`) | Unchanged magic and dynamic FVF flags. |
 | Skeleton Hierarchy | `.bon` | `8 B` `(i32 parent_id, i32 bone_id)` pairs | Identical across all generations. |
 | Skeletal Animation | `.an2` | `u32 LE = 2` (`28 B/key`) & `u32 LE = 3` (`40 B/key`) | Both v2 and v3 already coexisted in 2010 builds. |
-| Terrain Map Sector | `.akm` | `ver = 3`, `"z01"`/`"Z01"`, `197,208 B` fixed | Only total sector count grows across expansions (80 -> 177). |
+| Terrain Map Sector | `.akm` | `zone_tag_len = 3`, `"z01"`/`"Z01"`, `197,208 B` fixed | The first byte is the zone-tag length prefix, not a format version. Only total sector count grows across expansions (80 -> 177). |
 | Terrain Grids | `.hgt` / `.att` / `.clr` | `256 x 256 x u16` (`131,072 B`) | World `.hgt` is `4 B + 4096 x 4096 x u16`. |
 | Global NavMesh | `.nvi` | `u32 LE = 7777` (`61 1E 00 00`) | Outer group count grows with map expansions (73 -> 146). |
 | Compiled Shaders | `Shader/*.bin` | `01 01 FE FF` (`vs_1_1`), `01 01 FF FF` (`ps_1_1`) | Some builds also include `.vsh`/`.psh` source files. |

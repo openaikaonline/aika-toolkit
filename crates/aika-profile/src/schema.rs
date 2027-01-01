@@ -266,7 +266,15 @@ pub struct FormatsSpec {
     #[serde(default)]
     pub an2: VersionsListSpec,
     #[serde(default)]
-    pub akm: VersionNumSpec,
+    pub akm: AkmSpec,
+}
+
+/// `.akm` header prefix observed in a profile (first byte is the zone-tag
+/// length, `3` for the `z01` header; it is not a format version).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AkmSpec {
+    #[serde(default)]
+    pub zone_tag_len: u32,
 }
 
 /// `[features]` section describing format capabilities consumers can rely on.

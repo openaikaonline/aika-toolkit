@@ -279,12 +279,12 @@ impl ProfileRegistry {
                 md.push_str(&format!("- **Notes**: {}\n", p.notes));
             }
             md.push_str(&format!(
-                "- **Formats**: `.jit` ({}), `.msh` v{}, `.MS3` magic {}, `.an2` v{:?}, `.akm` v{}\n",
+                "- **Formats**: `.jit` ({}), `.msh` v{}, `.MS3` magic {}, `.an2` v{:?}, `.akm` zone-tag length {}\n",
                 p.formats.jit.join(", "),
                 p.formats.msh.version,
                 p.formats.ms3.magic,
                 p.formats.an2.versions,
-                p.formats.akm.version,
+                p.formats.akm.zone_tag_len,
             ));
             md.push_str(&format!(
                 "- **Detection** (`min_score = {}`):\n",

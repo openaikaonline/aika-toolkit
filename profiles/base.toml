@@ -53,7 +53,7 @@ jit = ["JT31", "JT33", "JT35", "JT41", "JT20", "JT30", "JT45"]
 msh = { version = 2 }
 ms3 = { magic = 2222 }
 an2 = { versions = [2, 3] }
-akm = { version = 3 }
+akm = { zone_tag_len = 3 }
 
 [features]
 an2_scale_keys = true
