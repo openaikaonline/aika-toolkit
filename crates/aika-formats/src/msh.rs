@@ -156,9 +156,9 @@ pub enum MshError {
 pub struct MshHeader {
     /// Stored MSH format version.
     pub version: u32,
-    /// Unused exporter rig-metadata integer (read and discarded by the client): `100%` of
-    /// observed `.msh` files (`11,888/11,888`) store `0`, `0xFFFFFFFF`, or `skeleton_slot`
-    /// `[CONFIRMED-UNUSED]`.
+    /// Unused exporter rig-metadata integer (read and discarded by the client)
+    /// `[CONFIRMED-UNUSED]`. Observed values include `0`, `0xFFFFFFFF`, and other words
+    /// that are not simply copies of `skeleton_slot`; their origin is unresolved.
     pub reserved_0x04: u32,
     /// Skeleton node / part slot index (validated against the `.bon` bone count plus
     /// part count; values `>= bone_count` select the attachable part slot). It is not
