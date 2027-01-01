@@ -1,6 +1,7 @@
 //! Static `.bin` data table ciphers, checksums, and binary parsers.
 
 pub mod cipher;
+pub mod constants;
 pub mod parsers;
 
 pub use cipher::{
@@ -8,6 +9,7 @@ pub use cipher::{
     unwrap_table_container_with_policy, ChecksumKind, ChecksumPolicy, CipherKind,
     DecryptedContainer, TableContainerSpec, BIN_KEY_1, BIN_KEY_2, BIN_KEY_3,
 };
+pub use constants::*;
 pub use parsers::{
     parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list,
     parse_item_list_with_policy, parse_mesh_list, parse_mesh_texture_list, parse_mob_pos,
@@ -341,12 +343,16 @@ mod tests {
         plain[32..36].copy_from_slice(&[127, 0, 0, 1]);
         plain[36..41].copy_from_slice(b"Alpha");
         plain[60..64].copy_from_slice(&(-1i32).to_le_bytes());
+        plain[64..68].copy_from_slice(&SL_NATION_ELSINORE.to_le_bytes());
+        plain[68..72].copy_from_slice(&SL_CHANNEL_TYPE_PVE_1.to_le_bytes());
         let enc = encrypt_bytes(&plain, CipherKind::Mod5);
         let sl = parse_sl(&enc, prof).expect("parse sl");
         assert_eq!(sl.records.len(), 1);
         assert_eq!(sl.records[0].ip, "127.0.0.1");
         assert_eq!(sl.records[0].name, "Alpha");
-        assert_eq!(sl.records[0].status, -1);
+        assert_eq!(sl.records[0].status, SL_STATUS_NO_DATA);
+        assert_eq!(sl.records[0].nation_id, SL_NATION_ELSINORE);
+        assert_eq!(sl.records[0].channel_type, SL_CHANNEL_TYPE_PVE_1);
 
         let mut ml = vec![0u8; 96 * 2];
         ml[96 + 4..96 + 21].copy_from_slice(b"Objects\\prop1.MS3");
