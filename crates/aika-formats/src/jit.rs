@@ -18,12 +18,19 @@ use thiserror::Error;
 /// Known `.jit` header variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum JitVariant {
+    /// `JT31` header with BC1-compressed pixels.
     Jt31,
+    /// `JT41` header with BC1-compressed pixels.
     Jt41,
+    /// `JT33` header with BC2-compressed pixels.
     Jt33,
+    /// `JT35` header with BC3-compressed pixels.
     Jt35,
+    /// `JT45` header with BC3-compressed pixels.
     Jt45,
+    /// `JT20` header followed by a TGA image stream.
     Jt20,
+    /// `JT30` header followed by a DX10 extension and texture payload.
     Jt30Dx10,
 }
 
@@ -54,8 +61,11 @@ impl JitVariant {
 /// Parsed `.jit` metadata header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct JitHeader {
+    /// Recognized JIT header and encoding variant.
     pub variant: JitVariant,
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
     /// For BCn variants, true when payload size exceeds `mip0` (contains mipmap levels).
     pub has_extra_mips: bool,
@@ -63,8 +73,8 @@ pub struct JitHeader {
     pub tga_bpp: Option<u8>,
     /// For `JT20`, true when TGA image type is 10 (RLE true-color).
     pub tga_rle: bool,
-    /// For `JT20`, number of trailing bytes zero-padded (<= 18 B) when a source file's
-    /// footer stripper trimmed slightly into the final pixel.
+    /// For `JT20`, number of missing pixel bytes supplied from the prefix of the
+    /// literal 18-byte TGA footer when the source payload is short.
     pub truncated_tail_bytes: usize,
     /// For `JT30`, the `DXGI_FORMAT` value from the embedded 20-byte `DDS_HEADER_DXT10`.
     pub dxgi_format: Option<u32>,
@@ -73,39 +83,75 @@ pub struct JitHeader {
 /// Decoded RGBA8 image produced from a `.jit` buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodedJit {
+    /// Parsed metadata for the decoded image.
     pub header: JitHeader,
     /// Tightly packed `width * height * 4` RGBA8 pixels, top-to-bottom, left-to-right.
     pub rgba: Vec<u8>,
 }
 
+/// Errors encountered while parsing or decoding texture files.
 #[derive(Debug, Error)]
 pub enum JitError {
+    /// Error message: `truncated .jit header: expected >= {expected} B, got {actual} B`.
     #[error("truncated .jit header: expected >= {expected} B, got {actual} B")]
-    TruncatedHeader { expected: usize, actual: usize },
+    TruncatedHeader {
+        /// Expected value.
+        expected: usize,
+        /// Actual value encountered.
+        actual: usize,
+    },
 
+    /// Error message: `corrupt .jit header (source file damaged): magic {0:02X?}`.
     #[error("corrupt .jit header (source file damaged): magic {0:02X?}")]
-    CorruptHeader([u8; 4]),
+    CorruptHeader(
+        /// Damaged magic bytes.
+        [u8; 4],
+    ),
 
+    /// Error message: `unsupported .jit magic: {0:02X?}`.
     #[error("unsupported .jit magic: {0:02X?}")]
-    UnsupportedMagic([u8; 4]),
+    UnsupportedMagic(
+        /// Unrecognized magic bytes.
+        [u8; 4],
+    ),
 
+    /// Error message: `JT30 variant (DDS DX10, DXGI_FORMAT={dxgi_format}, {width}x{height}) is not yet supported`.
     #[error(
         "JT30 variant (DDS DX10, DXGI_FORMAT={dxgi_format}, {width}x{height}) is not yet supported"
     )]
     UnsupportedDx10 {
+        /// DXGI format value in the source header.
         dxgi_format: u32,
+        /// Source image width in pixels.
         width: u32,
+        /// Source image height in pixels.
         height: u32,
     },
 
+    /// Error message: `invalid .jit dimensions: {width}x{height}`.
     #[error("invalid .jit dimensions: {width}x{height}")]
-    InvalidDimensions { width: u32, height: u32 },
+    InvalidDimensions {
+        /// Source image width in pixels.
+        width: u32,
+        /// Source image height in pixels.
+        height: u32,
+    },
 
+    /// Error message: `truncated .jit payload: expected >= {expected} B, got {actual} B`.
     #[error("truncated .jit payload: expected >= {expected} B, got {actual} B")]
-    TruncatedPayload { expected: usize, actual: usize },
+    TruncatedPayload {
+        /// Expected value.
+        expected: usize,
+        /// Actual value encountered.
+        actual: usize,
+    },
 
+    /// Error message: `invalid TGA stream in JT20: {0}`.
     #[error("invalid TGA stream in JT20: {0}")]
-    InvalidTga(String),
+    InvalidTga(
+        /// Description of the invalid TGA stream.
+        String,
+    ),
 }
 
 /// Decodes a `.jit` byte buffer into tightly packed RGBA8 pixels.
@@ -179,10 +225,14 @@ fn decode_jt30_dx10(data: &[u8]) -> Result<DecodedJit, JitError> {
     })
 }
 
+/// Block-compression codec selected for texture decoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BcKind {
+    /// BC1 block compression.
     Bc1,
+    /// BC2 block compression.
     Bc2,
+    /// BC3 block compression.
     Bc3,
 }
 

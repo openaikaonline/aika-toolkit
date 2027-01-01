@@ -72,51 +72,89 @@ impl MshFvf {
     }
 }
 
+/// Errors encountered while parsing skinned meshes.
 #[derive(Debug, Error)]
 pub enum MshError {
+    /// Error message: `unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})`.
     #[error("unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})")]
     UnexpectedEof {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Number of bytes needed at the reported offset.
         need: usize,
+        /// Length of the input in bytes.
         len: usize,
     },
+    /// Error message: `unsupported .msh version at offset 0x{offset:X}: expected {expected}, found {found}`.
     #[error("unsupported .msh version at offset 0x{offset:X}: expected {expected}, found {found}")]
     UnsupportedVersion {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Expected value.
         expected: u32,
+        /// Value encountered in the input.
         found: u32,
     },
+    /// Error message: `unsupported .msh FVF 0x{fvf:X} at offset 0x{offset:X}`.
     #[error("unsupported .msh FVF 0x{fvf:X} at offset 0x{offset:X}")]
-    UnsupportedFvf { offset: usize, fvf: u32 },
+    UnsupportedFvf {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Flexible vertex format associated with the error.
+        fvf: u32,
+    },
+    /// Error message: `stride/influence mismatch for FVF {fvf}: header has stride={stride}, influences={influences}`.
     #[error("stride/influence mismatch for FVF {fvf}: header has stride={stride}, influences={influences}")]
     StrideMismatch {
+        /// Flexible vertex format associated with the error.
         fvf: &'static str,
+        /// Vertex stride found in the input.
         stride: u32,
+        /// Number of influences found in the input.
         influences: u32,
     },
+    /// Error message: `invalid vertex index {index} at offset 0x{offset:X} (vertex count {limit})`.
     #[error("invalid vertex index {index} at offset 0x{offset:X} (vertex count {limit})")]
     InvalidVertexIndex {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Index that failed validation.
         index: u16,
+        /// Exclusive upper bound for the index.
         limit: usize,
     },
+    /// Error message: `invalid local bone index {index} at offset 0x{offset:X} (bone palette count {limit})`.
     #[error(
         "invalid local bone index {index} at offset 0x{offset:X} (bone palette count {limit})"
     )]
     InvalidBoneIndex {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Index that failed validation.
         index: u8,
+        /// Exclusive upper bound for the index.
         limit: usize,
     },
+    /// Error message: `non-finite vertex weight at offset 0x{offset:X}`.
     #[error("non-finite vertex weight at offset 0x{offset:X}")]
-    NonFiniteWeight { offset: usize },
+    NonFiniteWeight {
+        /// Byte offset associated with the error.
+        offset: usize,
+    },
+    /// Error message: `unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)`.
     #[error("unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)")]
-    TrailingBytes { offset: usize, remaining: usize },
+    TrailingBytes {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Number of unconsumed bytes.
+        remaining: usize,
+    },
 }
 
 /// 36-byte `.msh` file header (`9 x u32`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MshHeader {
+    /// Stored MSH format version.
     pub version: u32,
     /// Unused exporter rig-metadata integer (read and discarded by the client): `100%` of
     /// observed `.msh` files (`11,888/11,888`) store `0`, `0xFFFFFFFF`, or `skeleton_slot`
@@ -126,19 +164,28 @@ pub struct MshHeader {
     /// part count; values `>= bone_count` select the attachable part slot). It is not
     /// the mesh-local `bone_count`.
     pub skeleton_slot: u32,
+    /// Stored Direct3D flexible vertex format flags.
     pub fvf: u32,
+    /// Number of bytes per source vertex.
     pub vertex_stride: u32,
+    /// Number of bone influences per vertex.
     pub num_influences: u32,
+    /// Number of bones in the mesh-local palette.
     pub bone_count: u32,
+    /// Number of source vertices.
     pub vertex_count: u32,
+    /// Number of triangle-list indices.
     pub index_count: u32,
 }
 
 /// Decoded `.msh` vertex in raw D3D9 coordinates with normalized 4-slot skinning weights.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MshVertex {
+    /// Vertex position in D3D9 coordinates.
     pub position: [f32; 3],
+    /// Vertex normal in D3D9 coordinates.
     pub normal: [f32; 3],
+    /// Vertex texture coordinates.
     pub uv: [f32; 2],
     /// Mesh-local bone palette indices (`0..bone_count`).
     pub bone_indices: [u8; 4],
@@ -149,13 +196,17 @@ pub struct MshVertex {
 /// Parsed `.msh` skinned mesh file.
 #[derive(Debug, Clone)]
 pub struct MshFile {
+    /// Parsed MSH header.
     pub header: MshHeader,
+    /// Recognized vertex layout.
     pub fvf: MshFvf,
     /// Raw D3D9 row-major 4x4 inverse bind matrices (`v_bone = v_mesh * IBM`).
     pub inverse_bind_matrices: Vec<[f32; 16]>,
     /// Mapping from mesh-local palette index (`0..bone_count`) to skeleton `.bon` bone ID.
     pub bone_ids: Vec<i32>,
+    /// Decoded skinned vertices.
     pub vertices: Vec<MshVertex>,
+    /// Triangle-list vertex indices in source winding order.
     pub indices: Vec<u16>,
     /// Trailing 2-byte render/material flags (`[t0, t1]` little-endian).
     pub trailing_flags: u16,
@@ -185,8 +236,11 @@ impl MshFile {
     }
 }
 
+/// A byte cursor used while parsing a binary file.
 struct Cursor<'a> {
+    /// Source bytes read by the cursor.
     data: &'a [u8],
+    /// Current byte offset into the source.
     pos: usize,
 }
 

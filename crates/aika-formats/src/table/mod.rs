@@ -22,22 +22,51 @@ pub use parsers::{
 
 use thiserror::Error;
 
+/// Errors encountered while parsing table data.
 #[derive(Debug, Error)]
 pub enum TableError {
+    /// A profile names a table algorithm that the toolkit does not recognize.
     #[error("unknown {kind} algorithm identifier: `{name}`")]
-    UnknownAlgorithm { kind: &'static str, name: String },
+    UnknownAlgorithm {
+        /// Category of algorithm being selected.
+        kind: &'static str,
+        /// Unrecognized algorithm identifier.
+        name: String,
+    },
 
+    /// Error message: `invalid record size: {0}`.
     #[error("invalid record size: {0}")]
-    InvalidRecordSize(usize),
+    InvalidRecordSize(
+        /// Invalid record size in bytes.
+        usize,
+    ),
 
+    /// Error message: `truncated table file: expected >= {expected} B, got {actual} B`.
     #[error("truncated table file: expected >= {expected} B, got {actual} B")]
-    Truncated { expected: usize, actual: usize },
+    Truncated {
+        /// Expected value.
+        expected: usize,
+        /// Actual value encountered.
+        actual: usize,
+    },
 
+    /// Error message: `table body length ({body_len} B) is not a multiple of record size ({record_size} B)`.
     #[error("table body length ({body_len} B) is not a multiple of record size ({record_size} B)")]
-    SizeMismatch { body_len: usize, record_size: usize },
+    SizeMismatch {
+        /// Body length in bytes.
+        body_len: usize,
+        /// Required record size in bytes.
+        record_size: usize,
+    },
 
+    /// Error message: `table checksum mismatch: stored=0x{stored:08X}, computed=0x{computed:08X}`.
     #[error("table checksum mismatch: stored=0x{stored:08X}, computed=0x{computed:08X}")]
-    ChecksumMismatch { stored: u32, computed: u32 },
+    ChecksumMismatch {
+        /// Value stored in the input.
+        stored: u32,
+        /// Checksum calculated from the decoded body.
+        computed: u32,
+    },
 }
 
 fn resolve_encoding(name: &str) -> (&'static str, &'static encoding_rs::Encoding) {

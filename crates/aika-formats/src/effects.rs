@@ -25,49 +25,79 @@ pub const CONTAIN_EFFECT_RECORD: usize = 516;
 pub const SKILL_EFFECT_RECORD: usize = 88;
 pub const MOB_EFFECT_RECORD: usize = 52;
 
+/// Errors encountered while parsing effect tables.
 #[derive(Debug, Error)]
 pub enum EffectError {
+    /// Error message: `ContainEffect.bin at offset {offset}: child count {count} exceeds 16`.
     #[error("ContainEffect.bin at offset {offset}: child count {count} exceeds 16")]
-    InvalidChildCount { offset: usize, count: u8 },
+    InvalidChildCount {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Count found in the input.
+        count: u8,
+    },
+    /// Error message: `invalid size for {table}: {actual} bytes is not a multiple of record size {record_size}`.
     #[error(
         "invalid size for {table}: {actual} bytes is not a multiple of record size {record_size}"
     )]
     InvalidRecordMultiple {
+        /// Name of the affected table.
         table: &'static str,
+        /// Actual value encountered.
         actual: usize,
+        /// Required record size in bytes.
         record_size: usize,
     },
 }
 
+/// One path entry from an effect asset list.
 #[derive(Debug, Clone, Serialize)]
 pub struct EffectPathEntry {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Path stored in the source effect list.
     pub path: String,
 }
 
 /// One keyframe across the 14 curve channels (`0x40..0x270`, 10 keys/block) of `MeshEffects.bin`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MeshEffectKeyframe {
+    /// Time value for this curve keyframe.
     pub time: f32,
+    /// Packed ARGB color for this keyframe.
     pub color_argb: u32,
+    /// Remaining floating-point curve values for this keyframe.
     pub channels: [f32; 12],
 }
 
 /// Parsed `624`-byte `MeshEffects.bin` record (`64` B header + `14 x 40` B curve blocks).
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Mesh identifier stored in the effect record.
     pub mesh_id: u32,
+    /// Texture identifier stored in the effect record.
     pub texture_id: u32,
+    /// Stored texture-count value; `sub_tex_or_type` is a historical name.
     pub sub_tex_or_type: u32,
+    /// Raw field at byte offset `0x0c`; its full interpretation is unverified.
     pub flags_0x0c: [u8; 4],
+    /// Stored direction selector; `blend_mode` is a historical name.
     pub blend_mode: u32,
+    /// Raw field at byte offset `0x14`; its full interpretation is unverified.
     pub timing_0x14: [u16; 2],
+    /// Stored bone-rotation mode; `render_type` is a historical name.
     pub render_type: u32,
+    /// Raw field at byte offset `0x1c`; its full interpretation is unverified.
     pub params_0x1c: [u16; 2],
+    /// Raw field at byte offset `0x20`; its full interpretation is unverified.
     pub extra_flags_0x20: [u8; 4],
+    /// Raw field at byte offset `0x24`; its full interpretation is unverified.
     pub anim_flags_0x24: [u8; 6],
+    /// Stored visibility cull distance.
     pub cull_distance: f32,
+    /// Number of active keyframes recorded in the header.
     pub keyframe_count: u32,
     /// Life time in milliseconds (`0` = forever, `0x34`).
     pub lifetime_ms: u32,
@@ -75,29 +105,43 @@ pub struct MeshEffectRecord {
     pub cycle_ms: u32,
     /// Texture-frame cycle time in milliseconds (`0x3C`).
     pub texture_cycle_ms: u32,
+    /// Decoded keyframes in source slot order.
     pub keyframes: Vec<MeshEffectKeyframe>,
 }
 
 /// One keyframe across the 9 curve channels (`0x30..0x150`, 8 keys/block) of `BillEffect.bin`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BillEffectKeyframe {
+    /// Time value for this curve keyframe.
     pub time: f32,
+    /// Packed ARGB color for this keyframe.
     pub color_argb: u32,
+    /// Remaining floating-point curve values for this keyframe.
     pub channels: [f32; 7],
 }
 
 /// Parsed `352`-byte `BillEffect.bin` record (`48` B header + `9 x 32` B curve blocks + `16` B tail).
 #[derive(Debug, Clone, Serialize)]
 pub struct BillEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Texture identifier stored in the effect record.
     pub texture_id: u32,
+    /// Stored sub-texture or type value; its interpretation is not established.
     pub sub_tex_or_type: u32,
+    /// Raw field at byte offset `0x08`; its full interpretation is unverified.
     pub flags_0x08: [u8; 4],
+    /// Stored blend mode.
     pub blend_mode: u32,
+    /// Raw field at byte offset `0x10`; its full interpretation is unverified.
     pub timing_0x10: [u16; 2],
+    /// Stored render type.
     pub render_type: u32,
+    /// Raw field at byte offset `0x18`; its full interpretation is unverified.
     pub params_0x18: [u16; 2],
+    /// Stored visibility cull distance.
     pub cull_distance: f32,
+    /// Number of active keyframes recorded in the header.
     pub keyframe_count: u32,
     /// Life time in milliseconds (`0` = forever, `0x24`); the timer names are
     /// inferred from the identical `%u` parser sequence and data pattern.
@@ -106,33 +150,51 @@ pub struct BillEffectRecord {
     pub cycle_ms: u32,
     /// Texture-frame cycle time in milliseconds (`0x2C`), inferred like `lifetime_ms`.
     pub texture_cycle_ms: u32,
+    /// Decoded keyframes in source slot order.
     pub keyframes: Vec<BillEffectKeyframe>,
+    /// Raw field at byte offset `0x150`; its full interpretation is unverified.
     pub tail_floats_0x150: [f32; 2],
+    /// Raw field at byte offset `0x158`; its full interpretation is unverified.
     pub tail_flag_0x158: u16,
+    /// Raw field at byte offset `0x15a`; its full interpretation is unverified.
     pub tail_bytes_0x15a: [u8; 4],
 }
 
 /// One keyframe across the 6 curve channels (`0x3C..0xFC`, 8 keys/block) of `DecalEffect.bin`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DecalEffectKeyframe {
+    /// Time value for this curve keyframe.
     pub time: f32,
+    /// Packed ARGB color for this keyframe.
     pub color_argb: u32,
+    /// Remaining floating-point curve values for this keyframe.
     pub channels: [f32; 4],
 }
 
 /// Parsed `256`-byte `DecalEffect.bin` record (`60` B header + `6 x 32` B curve blocks + `4` B tail).
 #[derive(Debug, Clone, Serialize)]
 pub struct DecalEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Texture identifier stored in the effect record.
     pub texture_id: u32,
+    /// Stored sub-texture or type value; its interpretation is not established.
     pub sub_tex_or_type: u32,
+    /// Stored blend mode.
     pub blend_mode: u32,
+    /// Raw field at byte offset `0x0c`; its full interpretation is unverified.
     pub scale_param_0x0c: f32,
+    /// Raw field at byte offset `0x10`; its full interpretation is unverified.
     pub timing_0x10: [u16; 2],
+    /// Stored render type.
     pub render_type: u32,
+    /// Raw field at byte offset `0x18`; its full interpretation is unverified.
     pub params_0x18: [u16; 2],
+    /// Stored visibility cull distance.
     pub cull_distance: f32,
+    /// Raw field at byte offset `0x20`; its full interpretation is unverified.
     pub decal_params_0x20: [f32; 3],
+    /// Number of active keyframes recorded in the header.
     pub keyframe_count: u32,
     /// Life time in milliseconds (`0` = forever, `0x30`); the timer names are
     /// inferred from the identical `%u` parser sequence and data pattern.
@@ -141,22 +203,34 @@ pub struct DecalEffectRecord {
     pub cycle_ms: u32,
     /// Texture-frame cycle time in milliseconds (`0x38`), inferred like `lifetime_ms`.
     pub texture_cycle_ms: u32,
+    /// Decoded keyframes in source slot order.
     pub keyframes: Vec<DecalEffectKeyframe>,
+    /// Raw field at byte offset `0xfc`; its full interpretation is unverified.
     pub tail_flags_0xfc: [u8; 3],
 }
 
 /// Parsed `932`-byte `TailEffect.bin` record (`44` B header + 12-keyframe ribbon curves).
 #[derive(Debug, Clone, Serialize)]
 pub struct TailEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Texture identifier stored in the effect record.
     pub texture_id: u32,
+    /// Stored sub-texture or type value; its interpretation is not established.
     pub sub_tex_or_type: u32,
+    /// Stored blend mode.
     pub blend_mode: u32,
+    /// Raw field at byte offset `0x0c`; its full interpretation is unverified.
     pub param_0x0c: u16,
+    /// Raw field at byte offset `0x0e`; its full interpretation is unverified.
     pub flags_0x0e: [u8; 2],
+    /// Raw field at byte offset `0x10`; its full interpretation is unverified.
     pub timing_0x10: [u16; 2],
+    /// Stored visibility cull distance.
     pub cull_distance: f32,
+    /// Raw field at byte offset `0x18`; its full interpretation is unverified.
     pub flags_0x18: [u8; 2],
+    /// Number of active keyframes recorded in the header.
     pub keyframe_count: u32,
     /// Life time in milliseconds (`0` = forever, `0x20`); the timer names are
     /// inferred from the identical `%u` parser sequence and data pattern.
@@ -165,7 +239,9 @@ pub struct TailEffectRecord {
     pub cycle_ms: u32,
     /// Texture-frame cycle time in milliseconds (`0x28`), inferred like `lifetime_ms`.
     pub texture_cycle_ms: u32,
+    /// Time values for the decoded ribbon keyframes.
     pub key_times: Vec<f32>,
+    /// Packed ARGB colors for the decoded ribbon keyframes.
     pub key_colors_argb: Vec<u32>,
 }
 
@@ -191,13 +267,16 @@ pub struct ParticleKeyframe {
 /// One active sub-emitter track (`0..15`) inside a `6,820`-byte `PartEffect.bin` record.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ParticleTrack {
+    /// Index of this track in the source record.
     pub track_index: u8,
+    /// Decoded keyframes in source slot order.
     pub keyframes: Vec<ParticleKeyframe>,
 }
 
 /// Parsed `6,820`-byte `PartEffect.bin` record (`100` B header + `14 x 480` B keyframe curve blocks).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ParticleEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
     /// Mesh ID into `EffectMeshList.bin` (`< 0` = billboard particle, e.g. `-1`) `[CONFIRMED]`.
     pub mesh_id: i32,
@@ -261,12 +340,16 @@ pub struct ParticleEffectRecord {
     pub tracks: Vec<ParticleTrack>,
 }
 
+/// One nonempty skill effect table record.
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
     /// Raw type tags, indexed by the same slot as `effect_ids`.
     pub effect_types: [u8; 16],
+    /// Effect IDs in slot order, paired with `effect_types`.
     pub effect_ids: [u16; 16],
+    /// First four little-endian words of the source row, retained without interpretation.
     pub raw_u32_head: [u32; 4],
 }
 
@@ -708,17 +791,27 @@ pub fn parse_skill_effects(data: &[u8]) -> Result<Vec<SkillEffectRecord>, Effect
 /// A nonempty mob row. The original slot is the mob name index.
 #[derive(Debug, Clone, Serialize)]
 pub struct MobEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Four pairs of stored animation-effect words; playback semantics are unverified.
     pub animation_effects: [[u16; 2]; 4],
+    /// Four stored idle-time words; playback semantics are unverified.
     pub idle_times: [u16; 4],
     /// Positive values refer to SkillEffect rows. Preserve both signed slots.
     pub visual_effect_ids: [i16; 2],
+    /// Stored blade word; signedness and playback semantics are unverified.
     pub blade: u16,
+    /// Stored death-effect word; signedness and playback semantics are unverified.
     pub die_effect: u16,
+    /// Stored scale-mode byte; its interpretation is unverified.
     pub scale_type: i8,
+    /// Stored `Vscale` float; non-finite values are normalized to zero.
     pub v_scale: f32,
+    /// Stored `OffsetScale` float; non-finite values are normalized to zero.
     pub offset_scale: f32,
+    /// Stored `PFScale` float; non-finite values are normalized to zero.
     pub pf_scale: f32,
+    /// Stored `DamScale` float; non-finite values are normalized to zero.
     pub dam_scale: f32,
 }
 
@@ -758,22 +851,34 @@ pub fn parse_mob_effects(data: &[u8]) -> Result<Vec<MobEffectRecord>, EffectErro
 /// One declared slot in the parallel child arrays of a container.
 #[derive(Debug, Clone, Serialize)]
 pub struct ContainEffectChild {
+    /// Original child slot index within the container.
     pub slot: u8,
+    /// Raw child effect type tag.
     pub effect_type: u8,
+    /// Child effect identifier.
     pub effect_id: u32,
+    /// Raw flags stored for the child slot.
     pub flags: u8,
+    /// Stored child phase value.
     pub phase: f32,
+    /// Stored three-component offset for the child effect.
     pub offset_xyz: [f32; 3],
     /// Per-child `D3DCOLOR` (bytes `452..516`) `[CONFIRMED]`; zero falls back to the container's default color.
     pub color_argb: u32,
 }
 
+/// One nonempty container effect table record.
 #[derive(Debug, Clone, Serialize)]
 pub struct ContainEffectRecord {
+    /// Zero-based index of the record in its source table.
     pub id: usize,
+    /// Stored container lifetime in milliseconds.
     pub lifetime_ms: u32,
+    /// Stored container period in milliseconds.
     pub period_ms: u32,
+    /// Stored container cycle time in milliseconds.
     pub cycle_ms: u32,
+    /// Declared child slots in source order.
     pub children: Vec<ContainEffectChild>,
 }
 

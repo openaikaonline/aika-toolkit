@@ -44,44 +44,86 @@ pub const ZDAT_RECORD_BYTES: usize = 40;
 /// Expected magic number of `NaviMeshData.nvi`.
 pub const NVI_MAGIC: u32 = 7777;
 
+/// Errors encountered while parsing map data.
 #[derive(Debug, Error)]
 pub enum MapError {
+    /// Error message: `unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})`.
     #[error("unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})")]
     UnexpectedEof {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Number of bytes needed at the reported offset.
         need: usize,
+        /// Length of the input in bytes.
         len: usize,
     },
+    /// Error message: `invalid file size for {kind}: expected {expected} bytes, got {actual}`.
     #[error("invalid file size for {kind}: expected {expected} bytes, got {actual}")]
     InvalidSize {
+        /// Kind of map file being parsed.
         kind: &'static str,
+        /// Expected value.
         expected: usize,
+        /// Actual value encountered.
         actual: usize,
     },
+    /// Error message: `unsupported .akm zone-tag length {found} at offset 0x0 (expected {expected})`.
     #[error("unsupported .akm zone-tag length {found} at offset 0x0 (expected {expected})")]
-    UnsupportedAkmZoneTagLen { expected: u8, found: u8 },
+    UnsupportedAkmZoneTagLen {
+        /// Expected value.
+        expected: u8,
+        /// Value encountered in the input.
+        found: u8,
+    },
+    /// Error message: `invalid z*.dat size {actual}: must be 2 + N * 40 bytes`.
     #[error("invalid z*.dat size {actual}: must be 2 + N * 40 bytes")]
-    InvalidZDatSize { actual: usize },
+    InvalidZDatSize {
+        /// Actual value encountered.
+        actual: usize,
+    },
+    /// Error message: `non-finite float in {kind} at offset 0x{offset:X}`.
     #[error("non-finite float in {kind} at offset 0x{offset:X}")]
-    NonFiniteFloat { kind: &'static str, offset: usize },
+    NonFiniteFloat {
+        /// Kind of map file being parsed.
+        kind: &'static str,
+        /// Byte offset associated with the error.
+        offset: usize,
+    },
+    /// Error message: `invalid .nvi magic 0x{found:08X} at offset 0x0 (expected {expected})`.
     #[error("invalid .nvi magic 0x{found:08X} at offset 0x0 (expected {expected})")]
-    InvalidNviMagic { expected: u32, found: u32 },
+    InvalidNviMagic {
+        /// Expected value.
+        expected: u32,
+        /// Value encountered in the input.
+        found: u32,
+    },
+    /// Error message: `out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}`.
     #[error("out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}")]
     InvalidNviIndex {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Index that failed validation.
         index: u16,
+        /// Number of vertices available in the cell.
         vertex_count: usize,
     },
+    /// Error message: `trailing {remaining} unconsumed bytes at offset 0x{offset:X} in {kind}`.
     #[error("trailing {remaining} unconsumed bytes at offset 0x{offset:X} in {kind}")]
     TrailingBytes {
+        /// Kind of map file being parsed.
         kind: &'static str,
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Number of unconsumed bytes.
         remaining: usize,
     },
 }
 
+/// A byte cursor used while parsing a binary file.
 struct Cursor<'a> {
+    /// Source bytes read by the cursor.
     data: &'a [u8],
+    /// Current byte offset.
     pos: usize,
 }
 
@@ -142,10 +184,14 @@ impl<'a> Cursor<'a> {
 // .hgt — Heightmap (256x256 i16 sector or 4096x4096 i16 world)
 // ---------------------------------------------------------------------------
 
+/// Parsed terrain height file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HgtFile {
+    /// Height grid width in samples.
     pub width: usize,
+    /// Height grid height in samples.
     pub height: usize,
+    /// Version stored in the height file header.
     pub header_version: Option<u32>,
     /// Row-major (`row = Z`, `col = X`) signed 16-bit heights (`world_y = raw * 0.1`).
     pub heights: Vec<i16>,
@@ -290,9 +336,12 @@ pub mod att_flags {
     }
 }
 
+/// Parsed terrain attribute file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttFile {
+    /// Attribute grid width in cells.
     pub width: usize,
+    /// Attribute grid height in cells.
     pub height: usize,
     /// Row-major (`row = Z`, `col = X`) 16-bit attribute masks.
     pub cells: Vec<u16>,
@@ -321,9 +370,12 @@ pub fn parse_att(data: &[u8]) -> Result<AttFile, MapError> {
 // .clr — Vertex/Ground Color Lightmap (256x256 u16 RGB565)
 // ---------------------------------------------------------------------------
 
+/// Parsed terrain color file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClrFile {
+    /// Color grid width in samples.
     pub width: usize,
+    /// Color grid height in samples.
     pub height: usize,
     /// Row-major (`row = Z`, `col = X`) raw RGB565 values (`0x8430` ≈ neutral 50% grey for `MODULATE2X`).
     pub rgb565: Vec<u16>,
@@ -417,12 +469,16 @@ pub struct AkmEnvironmentFooter {
     pub tail_floats: [f32; 4],
 }
 
+/// Parsed AKM terrain sector.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AkmFile {
     /// Length prefix of `zone_tag` (`+0x00`); always `3` for the fixed header layout.
     pub zone_tag_len: u8,
+    /// Three-byte zone tag from the header.
     pub zone_tag: [u8; 3],
+    /// Sector X coordinate.
     pub sector_x: u8,
+    /// Sector Y coordinate.
     pub sector_y: u8,
     /// `128 x 128` tile cells (`row = Z/2`, `col = X/2`).
     pub tiles: Vec<AkmTileCell>,
@@ -569,6 +625,7 @@ pub fn parse_akm(data: &[u8]) -> Result<AkmFile, MapError> {
 // z*.dat — Sector Object Placements (2 B header + N * 40 B records)
 // ---------------------------------------------------------------------------
 
+/// One object placement decoded from a sector file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZDatObject {
     /// Mesh ID into `Objects/MeshList.bin`.
@@ -612,10 +669,14 @@ impl ZDatObject {
     }
 }
 
+/// Parsed sector object placements.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZDatFile {
+    /// Sector X coordinate.
     pub sector_x: u8,
+    /// Sector Y coordinate.
     pub sector_y: u8,
+    /// Object placements decoded from the sector.
     pub objects: Vec<ZDatObject>,
 }
 
@@ -623,6 +684,7 @@ pub struct ZDatFile {
 /// (`u32 count` + `count x [f32; 2]` `(scale_x, scale_z)` pairs).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SclFile {
+    /// Scale values decoded from the source file.
     pub scales: Vec<[f32; 2]>,
 }
 
@@ -697,11 +759,16 @@ pub fn parse_zdat(data: &[u8]) -> Result<ZDatFile, MapError> {
 // NaviMeshData.nvi — Global Navigation Mesh (magic 7777)
 // ---------------------------------------------------------------------------
 
+/// One navigation mesh cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NviCell {
+    /// Sector X coordinate.
     pub sector_x: u32,
+    /// Sector Y coordinate.
     pub sector_y: u32,
+    /// Cell X coordinate within the sector.
     pub sub_x: u32,
+    /// Cell Y coordinate within the sector.
     pub sub_y: u32,
     /// Sector-local D3D9 LH vertices `[x, y_up, z]`.
     pub vertices: Vec<[f32; 3]>,
@@ -709,10 +776,14 @@ pub struct NviCell {
     pub triangles: Vec<[u16; 3]>,
 }
 
+/// Parsed navigation mesh data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NviFile {
+    /// Magic number from the source header.
     pub magic: u32,
+    /// Number of sector groups declared by the source.
     pub sector_groups: u32,
+    /// Decoded navigation cells.
     pub cells: Vec<NviCell>,
 }
 

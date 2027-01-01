@@ -163,16 +163,27 @@ const ANCHOR3_2: [u8; 64] = [
     15, 15, 15, 15, 15, 15, 15, 3, 15, 15, 8,
 ];
 
+/// BC7 block mode parameters.
 struct ModeInfo {
-    ns: usize,  // number of subsets (1, 2, or 3)
-    pb: usize,  // partition bits (0, 4, or 6)
-    rb: usize,  // rotation bits (0 or 2)
+    /// Number of subsets.
+    ns: usize, // number of subsets (1, 2, or 3)
+    /// Number of partition bits.
+    pb: usize, // partition bits (0, 4, or 6)
+    /// Number of rotation bits.
+    rb: usize, // rotation bits (0 or 2)
+    /// Number of index-selection bits.
     isb: usize, // index selection bits (0 or 1)
-    cb: usize,  // color bits per channel
-    ab: usize,  // alpha bits per channel
+    /// Number of color bits per channel.
+    cb: usize, // color bits per channel
+    /// Number of alpha bits per channel.
+    ab: usize, // alpha bits per channel
+    /// Number of per-endpoint p-bits.
     epb: usize, // per-endpoint p-bits (0 or 1)
+    /// Number of shared p-bits per subset.
     spb: usize, // shared p-bits per subset (0 or 1)
-    ib: usize,  // primary index bits
+    /// Number of primary index bits.
+    ib: usize, // primary index bits
+    /// Number of secondary index bits.
     ib2: usize, // secondary index bits
 }
 
@@ -275,9 +286,13 @@ const MODES: [ModeInfo; 8] = [
     },
 ];
 
+/// Bit cursor used while decoding a BC7 block.
 struct BitReader {
+    /// Low 64 bits of the source block.
     lo: u64,
+    /// High 64 bits of the source block.
     hi: u64,
+    /// Current bit offset.
     pos: usize,
 }
 

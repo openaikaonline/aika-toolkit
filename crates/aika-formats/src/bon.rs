@@ -12,21 +12,38 @@ use thiserror::Error;
 /// Fixed record size of one `.bon` hierarchy entry (`i32 parent_id + i32 bone_id`).
 pub const BON_RECORD_SIZE: usize = 8;
 
+/// Errors encountered while parsing skeleton files.
 #[derive(Debug, Error)]
 pub enum BonError {
+    /// Error message: `empty .bon file at offset 0x0`.
     #[error("empty .bon file at offset 0x0")]
     EmptyFile,
+    /// Error message: `invalid .bon file length {len} (must be a multiple of 8 bytes)`.
     #[error("invalid .bon file length {len} (must be a multiple of 8 bytes)")]
-    SizeMismatch { len: usize },
+    SizeMismatch {
+        /// Length of the input in bytes.
+        len: usize,
+    },
+    /// Error message: `bone hierarchy cycle detected involving bone index {bone_index} at offset 0x{offset:X}`.
     #[error(
         "bone hierarchy cycle detected involving bone index {bone_index} at offset 0x{offset:X}"
     )]
-    CycleDetected { bone_index: usize, offset: usize },
+    CycleDetected {
+        /// Index of the affected bone.
+        bone_index: usize,
+        /// Byte offset associated with the error.
+        offset: usize,
+    },
+    /// Error message: `bone {bone_index} at offset 0x{offset:X} references out-of-range parent {parent_id} (bone count {bone_count})`.
     #[error("bone {bone_index} at offset 0x{offset:X} references out-of-range parent {parent_id} (bone count {bone_count})")]
     InvalidParent {
+        /// Index of the affected bone.
         bone_index: usize,
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Parent identifier found in the input.
         parent_id: i32,
+        /// Number of bones available.
         bone_count: usize,
     },
 }
@@ -34,7 +51,9 @@ pub enum BonError {
 /// One bone node entry in a `.bon` file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct BonEntry {
+    /// Parent identifier exactly as stored in the source record.
     pub raw_parent_id: i32,
+    /// Bone identifier stored in the source record.
     pub bone_id: i32,
     /// Resolved parent index in `0..bones.len()`, or `None` for root bones.
     pub parent_index: Option<usize>,
@@ -43,8 +62,11 @@ pub struct BonEntry {
 /// Parsed `.bon` skeleton hierarchy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BonFile {
+    /// Bone records in source order.
     pub bones: Vec<BonEntry>,
+    /// Indices of root bones in `bones`.
     pub root_indices: Vec<usize>,
+    /// Whether the file contains a self-parented root.
     pub has_self_parent_root: bool,
 }
 

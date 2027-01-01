@@ -142,9 +142,13 @@ pub fn magic_tag(head: &[u8]) -> String {
 /// Detailed format summary returned by [`probe_asset`].
 #[derive(Debug, Clone)]
 pub struct AssetProbe {
+    /// Detected asset kind.
     pub kind: String,
+    /// Confidence of the detection.
     pub confidence: Confidence,
+    /// Summary of the observed magic bytes.
     pub magic_summary: String,
+    /// Additional probe details.
     pub details: Vec<(String, String)>,
 }
 

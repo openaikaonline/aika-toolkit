@@ -23,38 +23,73 @@ pub const MS3_TEXTURE_SLOT_SIZE: usize = 50;
 /// Fixed byte length of each subset record (`16 B` indices/counts + `24 B` AABB).
 pub const MS3_SUBSET_RECORD_SIZE: usize = 40;
 
+/// Errors encountered while parsing static meshes.
 #[derive(Debug, Error)]
 pub enum Ms3Error {
+    /// Error message: `unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})`.
     #[error("unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})")]
     UnexpectedEof {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Number of bytes needed at the reported offset.
         need: usize,
+        /// Length of the input in bytes.
         len: usize,
     },
+    /// Error message: `invalid MS3 magic at offset 0x{offset:X}: expected {expected}, found {found}`.
     #[error("invalid MS3 magic at offset 0x{offset:X}: expected {expected}, found {found}")]
     InvalidMagic {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Expected value.
         expected: u32,
+        /// Value encountered in the input.
         found: u32,
     },
+    /// Error message: `unsupported MS3 vertex_flags 0x{flags:X} at offset 0x{offset:X}`.
     #[error("unsupported MS3 vertex_flags 0x{flags:X} at offset 0x{offset:X}")]
-    UnsupportedVertexFlags { offset: usize, flags: u32 },
+    UnsupportedVertexFlags {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Unsupported flags found in the input.
+        flags: u32,
+    },
+    /// Error message: `unsupported MS3 chunk_type {value} at offset 0x{offset:X} (expected 0)`.
     #[error("unsupported MS3 chunk_type {value} at offset 0x{offset:X} (expected 0)")]
-    UnsupportedChunkType { offset: usize, value: u16 },
+    UnsupportedChunkType {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Value found in the input.
+        value: u16,
+    },
+    /// Error message: `invalid position index {index} at offset 0x{offset:X} (position count {limit})`.
     #[error("invalid position index {index} at offset 0x{offset:X} (position count {limit})")]
     InvalidPositionIndex {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Index that failed validation.
         index: u32,
+        /// Exclusive upper bound for the index.
         limit: usize,
     },
+    /// Error message: `invalid vertex index {index} at offset 0x{offset:X} (vertex count {limit})`.
     #[error("invalid vertex index {index} at offset 0x{offset:X} (vertex count {limit})")]
     InvalidVertexIndex {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Index that failed validation.
         index: u16,
+        /// Exclusive upper bound for the index.
         limit: usize,
     },
+    /// Error message: `unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)`.
     #[error("unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)")]
-    TrailingBytes { offset: usize, remaining: usize },
+    TrailingBytes {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Number of unconsumed bytes.
+        remaining: usize,
+    },
 }
 
 /// Vertex layout variant determined by `(vertex_flags, has_lightmap)`.
@@ -107,74 +142,113 @@ impl Ms3VertexFormat {
 /// 28-byte `.MS3` file header (`7 x u32`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ms3Header {
+    /// Magic number identifying the MS3 format.
     pub magic: u32,
+    /// Stored render flag at offset `0x04`.
     pub render_flag_0x04: u32,
+    /// Stored render layer value at offset `0x08`.
     pub render_layer_0x08: i32,
+    /// Stored lightmap-presence value.
     pub has_lightmap: u32,
+    /// Number of declared texture groups.
     pub texture_group_count: u32,
+    /// Number of geometry chunks.
     pub mesh_count: u32,
+    /// Flags selecting the source vertex layout.
     pub vertex_flags: u32,
 }
 
 /// One texture slot group in the `.MS3` header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ms3TextureGroup {
+    /// Number of textures declared by this group.
     pub declared_count: u32,
+    /// Optional lightmap texture name.
     pub lightmap: Option<String>,
+    /// Texture names in this group.
     pub textures: Vec<String>,
 }
 
 /// Axis-aligned bounding box stored as `[max_x, min_x, max_y, min_y, max_z, min_z]`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Ms3BoundingBox {
+    /// Minimum X, Y and Z coordinates.
     pub min: [f32; 3],
+    /// Maximum X, Y and Z coordinates.
     pub max: [f32; 3],
 }
 
 /// One decoded vertex (positions/normals remain in raw D3D9 coordinates until IR conversion).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ms3Vertex {
+    /// Vertex position in D3D9 coordinates.
     pub position: [f32; 3],
+    /// Optional vertex normal in D3D9 coordinates.
     pub normal: Option<[f32; 3]>,
+    /// Optional vertex color in RGBA byte order.
     pub color_rgba: Option<[u8; 4]>,
+    /// Primary texture coordinates.
     pub uv: [f32; 2],
+    /// Optional lightmap texture coordinates.
     pub lightmap_uv: Option<[f32; 2]>,
 }
 
 /// 40-byte draw-call subset record.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Ms3Subset {
+    /// Texture slot index for this subset.
     pub texture_index: u16,
+    /// Number of faces in the subset.
     pub num_faces: u16,
+    /// Starting face index.
     pub start_face: u32,
+    /// Number of vertices in the subset.
     pub num_verts: u32,
+    /// Starting vertex index.
     pub start_vert: u32,
+    /// Bounding box stored for this subset.
     pub bbox: Ms3BoundingBox,
 }
 
 /// One geometry chunk inside an `.MS3` file.
 #[derive(Debug, Clone)]
 pub struct Ms3Chunk {
+    /// Stored chunk type.
     pub chunk_type: u16,
+    /// Number of source positions.
     pub position_count: u32,
+    /// Number of vertices.
     pub vertex_count: u32,
+    /// Number of triangles.
     pub triangle_count: u32,
+    /// Number of source normals.
     pub normal_count: u32,
+    /// Stored bounding center in source coordinates.
     pub bounding_center: [f32; 3],
+    /// Raw word at offset `0x1E`; its meaning is not established.
     pub reserved_0x1e: u32,
+    /// Decoded vertices.
     pub vertices: Vec<Ms3Vertex>,
+    /// Triangle vertex indices in source winding order.
     pub triangles: Vec<[u16; 3]>,
+    /// Draw-call subsets.
     pub subsets: Vec<Ms3Subset>,
+    /// Optional bounding box stored for an empty chunk.
     pub empty_bbox: Option<Ms3BoundingBox>,
 }
 
 /// Parsed `.MS3` static mesh file.
 #[derive(Debug, Clone)]
 pub struct Ms3File {
+    /// Parsed MS3 header.
     pub header: Ms3Header,
+    /// Vertex layout selected from the header flags.
     pub vertex_format: Ms3VertexFormat,
+    /// Parsed texture groups.
     pub texture_groups: Vec<Ms3TextureGroup>,
+    /// Parsed geometry chunks.
     pub chunks: Vec<Ms3Chunk>,
+    /// Whether the file is an empty mesh placeholder.
     pub is_empty_placeholder: bool,
 }
 
@@ -188,8 +262,11 @@ impl Ms3File {
     }
 }
 
+/// A byte cursor used while parsing a binary file.
 struct Cursor<'a> {
+    /// Source bytes read by the cursor.
     data: &'a [u8],
+    /// Current byte offset into the source.
     pos: usize,
 }
 

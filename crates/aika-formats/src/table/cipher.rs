@@ -41,12 +41,19 @@ pub const BIN_KEY_3: [u8; 75] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CipherKind {
+    /// No table transformation.
     None,
+    /// Table transformation identified by the first binary key variant.
     BinKey1,
+    /// Table transformation identified by the second binary key variant.
     BinKey2,
+    /// Table transformation identified by the third binary key variant.
     BinKey3,
+    /// Table transformation identified by the mod-5 variant.
     Mod5,
+    /// Table transformation identified by the MN variant.
     Mn,
+    /// Table transformation identified by the Curse variant.
     Curse,
 }
 
@@ -72,7 +79,9 @@ impl CipherKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChecksumKind {
+    /// No checksum.
     None,
+    /// 32-bit additive checksum.
     Sum32,
 }
 
@@ -183,31 +192,46 @@ pub fn compute_sum32(plain: &[u8], count: usize, record_size: usize, start_k: us
 /// Result of unwrapping and verifying an obfuscated/checksummed `.bin` table container.
 #[derive(Debug, Clone)]
 pub struct DecryptedContainer {
+    /// Unmodified source header bytes.
     pub header: Vec<u8>,
+    /// Decoded table body bytes.
     pub plain_body: Vec<u8>,
+    /// Number of complete records in the body.
     pub record_count: usize,
+    /// Record size in bytes.
     pub record_size: usize,
+    /// Checksum read from the source, when present.
     pub stored_checksum: Option<u32>,
+    /// Checksum computed from the decoded body, when applicable.
     pub computed_checksum: Option<u32>,
+    /// Whether re-encoding reproduced the source payload.
     pub roundtrip_ok: bool,
 }
 
 /// Whether a mismatching `sum32` trailer aborts parsing or is reported only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChecksumPolicy {
+    /// Reject a table when its checksum does not match.
     #[default]
     Required,
+    /// Allow a checksum mismatch and report it.
     Warn,
 }
 
 /// Everything needed to unwrap one table container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TableContainerSpec {
+    /// Length of the source header in bytes.
     pub header_len: usize,
+    /// Record size in bytes.
     pub record_size: usize,
+    /// Table transformation to use.
     pub cipher: CipherKind,
+    /// Checksum scheme to use.
     pub checksum: ChecksumKind,
+    /// Starting index used by the checksum.
     pub checksum_start_k: usize,
+    /// Policy for a checksum mismatch.
     pub policy: ChecksumPolicy,
 }
 

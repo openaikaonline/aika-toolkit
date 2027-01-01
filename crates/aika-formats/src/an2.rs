@@ -28,26 +28,57 @@ pub const AN2_CHUNK_SKEL_HEADER_SIZE: usize = 22_540;
 /// Default animation playback frame rate (`30.0` FPS, standard Direct3D / 3ds Max sampling).
 pub const AN2_DEFAULT_FPS: f32 = 30.0;
 
+/// Errors encountered while parsing animation files.
 #[derive(Debug, Error)]
 pub enum An2Error {
+    /// Error message: `unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})`.
     #[error("unexpected EOF at offset 0x{offset:X} (needed {need} bytes, file length {len})")]
     UnexpectedEof {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Number of bytes needed at the reported offset.
         need: usize,
+        /// Length of the input in bytes.
         len: usize,
     },
+    /// Error message: `unsupported .an2 version {found} at offset 0x{offset:X}`.
     #[error("unsupported .an2 version {found} at offset 0x{offset:X}")]
-    UnsupportedVersion { offset: usize, found: u32 },
+    UnsupportedVersion {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Value encountered in the input.
+        found: u32,
+    },
+    /// Error message: `non-finite float in .an2 keyframe at offset 0x{offset:X}`.
     #[error("non-finite float in .an2 keyframe at offset 0x{offset:X}")]
-    NonFiniteFloat { offset: usize },
+    NonFiniteFloat {
+        /// Byte offset associated with the error.
+        offset: usize,
+    },
+    /// Error message: `unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)`.
     #[error("unexpected trailing data at offset 0x{offset:X} ({remaining} unconsumed bytes)")]
-    TrailingBytes { offset: usize, remaining: usize },
+    TrailingBytes {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Number of unconsumed bytes.
+        remaining: usize,
+    },
+    /// Error message: `invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)`.
     #[error("invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)")]
-    InvalidChunkAlignment { offset: usize, trans_bytes: u32 },
+    InvalidChunkAlignment {
+        /// Byte offset associated with the error.
+        offset: usize,
+        /// Stored translation stream length in bytes.
+        trans_bytes: u32,
+    },
+    /// Error message: `invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})`.
     #[error("invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})")]
     InvalidChunkRotationLength {
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Value stored in the input.
         stored: u32,
+        /// Expected value.
         expected: u32,
     },
 }
@@ -56,6 +87,7 @@ pub enum An2Error {
 /// (`[CONFIRMED]`: up to 8 events = 40 bytes; 100% of frames fall in `0..=num_frames`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct An2HeaderEvent {
+    /// Source frame at which this event is recorded.
     pub frame: u32,
     /// 8-bit event trigger mask (`0x10` primary hit, `0x20`/`0x08` L/R hand trigger, etc.).
     pub flags: u8,
@@ -65,22 +97,31 @@ pub struct An2HeaderEvent {
 /// (`[CONFIRMED]`: 4 slots × `(u8 trail0_start, u8 trail1_start, u8 trail0_end, u8 trail1_end)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct An2TrailWindow {
+    /// Index of this window in the four source slots.
     pub slot: u8,
+    /// Start frame for the first trail.
     pub trail0_start: u8,
+    /// Start frame for the second trail.
     pub trail1_start: u8,
+    /// End frame for the first trail.
     pub trail0_end: u8,
+    /// End frame for the second trail.
     pub trail1_end: u8,
 }
 
 /// 76-byte `.an2` header (`[CONFIRMED]` byte-for-byte across both clients).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct An2Header {
+    /// Source AN2 format version.
     pub version: u32,
     /// Per-clip total node count (keyed bones plus helper nodes), not a rig-wide
     /// skeleton bone count; the client reads and discards this word.
     pub total_node_count: u32,
+    /// Number of frames in the clip.
     pub num_frames: u32,
+    /// Number of animated bones per frame.
     pub animated_bone_count: u32,
+    /// Number of packed events declared in the header.
     pub event_count: u32,
     /// Parsed `0..=8` packed 5-byte event records (`0x14..0x3C`).
     pub events: Vec<An2HeaderEvent>,
@@ -91,14 +132,18 @@ pub struct An2Header {
 /// One raw D3D9 local-to-parent bone keyframe sample.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct An2Key {
+    /// Scale along each local axis; version 2 supplies unit scale.
     pub scale: [f32; 3],
+    /// Translation relative to the parent bone.
     pub translation: [f32; 3],
+    /// Rotation relative to the parent bone as an XYZW quaternion.
     pub rotation_xyzw: [f32; 4],
 }
 
 /// Parsed `.an2` animation clip.
 #[derive(Debug, Clone)]
 pub struct An2File {
+    /// Parsed animation header.
     pub header: An2Header,
     /// Frame-major (`num_frames * animated_bone_count`) keyframe samples.
     pub keys: Vec<An2Key>,
@@ -324,25 +369,40 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
 /// Summary of one skeleton slot inside `Ani/An2Chunk.bin`.
 #[derive(Debug, Clone, Serialize)]
 pub struct An2ChunkSkeletonInfo {
+    /// Index of this skeleton slot in the chunk.
     pub slot_index: usize,
+    /// Number of bones declared for this slot.
     pub bone_count: u32,
+    /// Number of nonempty animation clips in this slot.
     pub clip_count: usize,
+    /// Sum of frame counts across the slot's clips.
     pub total_frames: u32,
+    /// Whether the slot has a scale stream.
     pub has_scale: bool,
+    /// Stored translation stream size in bytes.
     pub trans_bytes: u32,
+    /// Stored scale stream size in bytes.
     pub scale_bytes: u32,
 }
 
 /// Parsed structural summary of `Ani/An2Chunk.bin`.
 #[derive(Debug, Clone, Serialize)]
 pub struct An2ChunkSummary {
+    /// Number of skeleton slots parsed, including empty slots.
     pub total_slots: usize,
+    /// Number of nonempty skeleton slots.
     pub active_skeletons: usize,
+    /// Number of active slots without a scale stream.
     pub v2_skeletons: usize,
+    /// Number of active slots with a scale stream.
     pub v3_skeletons: usize,
+    /// Number of nonempty clips across all slots.
     pub total_clips: usize,
+    /// Sum of clip frame counts across all slots.
     pub total_frames: u64,
+    /// Number of source bytes consumed by the parser.
     pub bytes_consumed: usize,
+    /// Per-slot summaries for active skeletons.
     pub skeletons: Vec<An2ChunkSkeletonInfo>,
 }
 

@@ -46,14 +46,23 @@ fn rd_u32_opt(buf: &[u8], off: usize) -> u32 {
 /// Summary metadata shared by exported JSON tables.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TableMeta {
+    /// Name of the source table.
     pub table: String,
+    /// Number of record slots, including unused slots.
     pub total_slots: usize,
+    /// Number of records retained by the table parser.
     pub active_records: usize,
+    /// Size of each source record in bytes.
     pub record_size: usize,
+    /// Container header encoded as hexadecimal text.
     pub header_hex: String,
+    /// Stored checksum encoded as hexadecimal text, when present.
     pub checksum_hex: Option<String>,
+    /// Checksum comparison result; parsers without a checksum set this to `true`.
     pub checksum_ok: bool,
+    /// Round-trip result; parsers without a container round-trip set this to `true`.
     pub roundtrip_ok: bool,
+    /// Counts of strings decoded with each selected encoding.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub encoding_counts: BTreeMap<String, usize>,
 }
@@ -71,20 +80,26 @@ fn encode_hex(bytes: &[u8]) -> String {
 // 1. ItemList<N>.bin
 // ---------------------------------------------------------------------------
 
+/// Decoded fields of a nonempty item-list record.
 #[derive(Debug, Clone, Serialize)]
 pub struct ItemRecord {
+    /// Original slot index in the item table.
     pub id: usize,
+    /// Primary item name decoded using the selected profile.
     pub name: String,
+    /// Alternate item name decoded using the selected profile.
     pub name_alt: String,
+    /// Item description decoded using the selected profile.
     pub description: String,
     /// Raw `u16` at 0x100: `CanAgroup` (low byte) and `Unknow` (high byte) in the server struct.
     pub is_stackable: u16,
+    /// Item type value stored in the source record.
     pub item_type: u16,
     /// Purpose not identified in the inspected client paths; ten
     /// faction-ore items carry values in `919..=930`, all other items `0`.
     pub use_flag_0x104: u32,
     /// Material type index at 0x108, shown by the client as
-    /// "Tipo de Material: <material text table[index]>".
+    /// "Tipo de Material" followed by the indexed material text.
     pub subtype_0x108: i32,
     /// Low 16 bits of `effect_group_0x10c` (`UseEffect` in the server
     /// struct); the client reads the full 32-bit value at 0x10C.
@@ -92,9 +107,13 @@ pub struct ItemRecord {
     /// Full client use parameter at 0x10C: a use-effect index for regular
     /// items or a direct amount for coupon/currency items (e.g. gold value).
     pub effect_group_0x10c: u32,
+    /// Stored item-use delay.
     pub delay_use: u32,
+    /// Stored honor price.
     pub price_honor: u32,
+    /// Stored medal price.
     pub price_medal: u32,
+    /// Stored gold price field.
     pub price_gold: u32,
     /// Gold buy price confirmed in the client UI (server struct name: `SellPrince`).
     pub buy_price: u32,
@@ -116,39 +135,66 @@ pub struct ItemRecord {
     pub texture_id: u16,
     /// Remaining equipment texture ids at offsets 0x13A, 0x13C, 0x13E.
     pub texture_variants_extra: [u16; 3],
+    /// Identifier used to locate the item's icon.
     pub icon_id: u16,
+    /// Stored maximum stack size.
     pub max_stack: u16,
     /// `Conjunto`/appearance group at 0x144 (0..255), read by the client
     /// as an equipment color/tint byte. It is not the stat-set id
     /// indexed by `UI/SetItem.bin`.
     pub set_id: u16,
+    /// Whether the stored expiration flag is nonzero.
     pub expires: bool,
+    /// Stored minimum level.
     pub min_level: u16,
+    /// Stored duration value; its unit and interpretation are not established here.
     pub duration: u32,
+    /// Stored physical attack value.
     pub atk_fis: u16,
+    /// Stored physical defense value.
     pub def_fis: u16,
+    /// Stored magical attack value.
     pub mag_atk: u16,
+    /// Stored magical defense value.
     pub def_mag: u16,
+    /// Stored health value.
     pub hp: u16,
+    /// Stored mana value.
     pub mp: u16,
+    /// Stored rarity value.
     pub rarity: u8,
+    /// Stored trade restriction type.
     pub trade_type: u8,
+    /// Stored durability value.
     pub durability: u16,
+    /// Three stored effect identifiers.
     pub effects: [u16; 3],
+    /// Values corresponding to the three effect slots.
     pub effect_values: [u16; 3],
+    /// Whether the stored change flag is nonzero.
     pub change: bool,
+    /// Whether the stored reduction flag is nonzero.
     pub reduction: bool,
+    /// Whether the stored fortification flag is nonzero.
     pub fortification: bool,
+    /// Stored item rank.
     pub rank: u8,
+    /// Stored maximum level.
     pub max_level: u16,
+    /// Stored alternate price item type.
     pub type_price_item: u16,
+    /// Stored alternate price item value.
     pub type_price_item_value: u16,
+    /// Stored sealing eligibility value.
     pub can_sealed: u16,
 }
 
+/// Parsed item-list records and their source table metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct ItemListTable {
+    /// Container and decoding summary.
     pub meta: TableMeta,
+    /// Nonempty item records in source order.
     pub records: Vec<ItemRecord>,
 }
 
@@ -271,20 +317,30 @@ pub fn parse_item_list_with_policy(
 // 2. SkillData<N>.bin
 // ---------------------------------------------------------------------------
 
+/// Decoded fields of a nonempty skill-data record.
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillRecord {
+    /// Original slot index in the skill table.
     pub id: usize,
     /// `Index` in the server struct; the buff group shared by skill ranks.
     pub buff_group: u32,
+    /// Stored required character level.
     pub required_level: u32,
+    /// Stored maximum skill level.
     pub max_level: u32,
+    /// Stored skill level.
     pub level: u32,
     /// `Classification` in the server struct.
     pub skill_group_0x10: u32,
+    /// Primary skill name.
     pub name: String,
+    /// Alternate skill name.
     pub name_alt: String,
+    /// Stored skill point cost to learn the skill.
     pub learn_skill_point: i32,
+    /// Stored price to learn the skill.
     pub learn_price: i32,
+    /// Stored class identifier.
     pub class_id: i32,
     /// ItemList index shown in the skill tooltip (0 = none, 0xA0).
     pub item_id: u32,
@@ -293,34 +349,59 @@ pub struct SkillRecord {
     /// Client skill behavior selector: 4 = channeled/repeated attack packet,
     /// 5 = timed event skill (0xA8).
     pub skill_mode: u32,
+    /// Stored mana cost.
     pub mp_cost: i32,
+    /// Stored faction cost value.
     pub facion_cost: u32,
+    /// Stored pre-cooldown value.
     pub pre_cooldown: u32,
+    /// Stored cooldown duration in milliseconds.
     pub cooldown_ms: i32,
+    /// Stored cooldown type.
     pub cooldown_type: u32,
+    /// Stored target type.
     pub target_type: u32,
+    /// Stored uniqueness type.
     pub unique_type: u32,
+    /// Stored maximum number of targets.
     pub max_targets: u32,
+    /// Raw word at offset `0xCC`; its meaning is not established.
     pub unknown_0xcc: u32,
+    /// Stored range value.
     pub range: u32,
+    /// Stored damage range value.
     pub damage_range: u32,
+    /// Stored success-rate value.
     pub success_rate: u32,
+    /// Stored aggression-related value.
     pub aggressive: u32,
+    /// Stored buff/debuff selector.
     pub buff_debuff: u32,
+    /// Stored skill attribute value.
     pub attribute: i32,
     /// Effect id compared with the player's active effects by the client
     /// skill-usable gate (0xEC; 0xF4/0x2A require the effect, 0xEC restricts
     /// class states).
     pub condition_effect_id: u32,
+    /// Stored damage value.
     pub damage: u32,
+    /// Stored additional damage value.
     pub additional_damage: u32,
+    /// Four stored effect identifiers.
     pub effect_ids: [i32; 4],
+    /// Values associated with the four effect slots.
     pub effect_values: [i32; 4],
+    /// Stored duration value; its unit is not established here.
     pub duration: u32,
+    /// Three stored passive effect identifiers.
     pub passive_effect_ids: [u32; 3],
+    /// Values associated with the three passive effect slots.
     pub passive_effect_values: [i32; 3],
+    /// Stored cast time in milliseconds.
     pub cast_time_ms: i32,
+    /// Stored impact delay in milliseconds.
     pub impact_delay_ms: i32,
+    /// Stored projectile speed.
     pub projectile_speed: i32,
     /// Caster action/motion id played when the skill starts (0x14C).
     pub action_id: u32,
@@ -328,7 +409,9 @@ pub struct SkillRecord {
     pub action_mode: u32,
     /// Secondary caster action/motion id, e.g. 5 on every basic attack (0x154).
     pub action_id_2: u32,
+    /// Stored caster animation value.
     pub self_animation: u32,
+    /// Stored target animation value.
     pub target_animation: u32,
     /// Visual effect id played on skill start and stopped on cancellation (0x160).
     pub cast_effect_id: u32,
@@ -362,15 +445,19 @@ pub struct SkillRecord {
     pub camera_shake: u32,
     /// Camera shake duration in milliseconds (0x1A8; client defaults to 200).
     pub camera_shake_duration_ms: u32,
+    /// Decoded skill description.
     pub description: String,
     /// Only set (1) on the 16 Last Stand skills; checked by the client
     /// skill-usable gate (0x2CC).
     pub last_stand: u32,
 }
 
+/// Parsed skill-data records and their source table metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct SkillDataTable {
+    /// Container and decoding summary.
     pub meta: TableMeta,
+    /// Nonempty skill records in source order.
     pub records: Vec<SkillRecord>,
 }
 
@@ -527,15 +614,24 @@ pub fn parse_skill_data_with_policy(
 // 3. SL.bin
 // ---------------------------------------------------------------------------
 
+/// One nonempty server-list slot.
 #[derive(Debug, Clone, Serialize)]
 pub struct SlRecord {
+    /// Original slot index in the source table.
     pub slot: usize,
+    /// Group index derived from the slot index.
     pub group: usize,
+    /// Slot index within its group of 32.
     pub slot_in_group: usize,
+    /// Decoded textual address.
     pub ip: String,
+    /// Four stored binary address bytes.
     pub ip_bin: [u8; 4],
+    /// Decoded primary name.
     pub name: String,
+    /// Stored server status value.
     pub status: i32,
+    /// Stored nation identifier.
     pub nation_id: i32,
     /// Channel selector printed by the client's SLInfo as "Channel". Values are
     /// variant-specific: the 304-byte Brazilian table stores `1` on both PvE
@@ -543,9 +639,12 @@ pub struct SlRecord {
     pub channel_type: i32,
 }
 
+/// Parsed server-list records and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct SlTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<SlRecord>,
 }
 
@@ -613,11 +712,16 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
 
 pub const BONE_ANI_RECORD_SIZE: usize = 22_728;
 
+/// One nonempty skeleton animation-list record.
 #[derive(Debug, Clone, Serialize)]
 pub struct BoneAniRecord {
+    /// Original record index in the source table.
     pub index: usize,
+    /// Decoded skeleton name.
     pub skeleton_name: String,
+    /// Stored bone count.
     pub bone_count: i32,
+    /// Stored part count.
     pub part_count: i32,
     /// Runtime `.bon` buffer pointer slot (overwritten at load time) `[CONFIRMED-UNUSED]`.
     pub reserved_ptr_0x88: i32,
@@ -630,10 +734,14 @@ pub struct BoneAniRecord {
     pub speed_override_0x4ac: u32,
 }
 
+/// Parsed skeleton animation list and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct BoneAniListTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Number of source bytes after the fixed-capacity table.
     pub tail_bytes: usize,
+    /// Records retained by the parser in source order.
     pub records: Vec<BoneAniRecord>,
 }
 
@@ -696,23 +804,34 @@ pub fn parse_bone_ani_list(
 
 pub const ANI_TABLE_RECORD_SIZE: usize = 14;
 
+/// One nonempty animation table slot.
 #[derive(Debug, Clone, Serialize)]
 pub struct AniTableEntry {
+    /// Original skeleton slot index.
     pub skeleton_index: usize,
+    /// Original animation slot index within the skeleton.
     pub slot_index: usize,
+    /// Stored action identifier.
     pub action_id: u16,
+    /// Stored sound identifier.
     pub sound_id: i16,
     /// Client displacement/knockback scalar (real values 0, 20, 30), not a
     /// loop flag; the historical JSON name is `flag`.
     pub flag: u8,
+    /// Decoded animation filename.
     pub an2_name: String,
 }
 
+/// Parsed animation table and its dimensions.
 #[derive(Debug, Clone, Serialize)]
 pub struct AniTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Number of skeleton slots in the table.
     pub skeleton_capacity: usize,
+    /// Number of animation slots per skeleton, derived from the file size.
     pub slots_per_skeleton: usize,
+    /// Records retained by the parser in source order.
     pub records: Vec<AniTableEntry>,
 }
 
@@ -773,15 +892,21 @@ pub fn parse_ani_table(raw: &[u8], profile: &VersionProfile) -> Result<AniTable,
 
 pub const VALID_INDEX_SLOTS_PER_SKELETON: usize = 256;
 
+/// Nonzero valid-index entries for a skeleton.
 #[derive(Debug, Clone, Serialize)]
 pub struct ValidIndexSkeleton {
+    /// Original skeleton slot index.
     pub skeleton_index: usize,
+    /// Nonzero index values retained in source order.
     pub valid_indices: Vec<i32>,
 }
 
+/// Parsed valid-index table and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct ValidIndexTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<ValidIndexSkeleton>,
 }
 
@@ -837,16 +962,23 @@ pub fn parse_valid_index(
 
 pub const MESH_LIST_RECORD_SIZE: usize = 96;
 
+/// One nonempty mesh-list entry.
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshListEntry {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Stored object type.
     pub object_type: u32,
+    /// Decoded source asset path.
     pub path: String,
 }
 
+/// Parsed mesh list and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshListTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<MeshListEntry>,
 }
 
@@ -894,15 +1026,21 @@ pub fn parse_mesh_list(raw: &[u8], table_name: &str) -> Result<MeshListTable, Ta
 
 pub const MESH_TEXTURE_LIST_RECORD_SIZE: usize = 260;
 
+/// One nonempty mesh-texture list entry.
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshTextureEntry {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Decoded source asset path.
     pub path: String,
 }
 
+/// Parsed mesh-texture list and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshTextureListTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<MeshTextureEntry>,
 }
 
@@ -947,23 +1085,34 @@ pub fn parse_mesh_texture_list(raw: &[u8]) -> Result<MeshTextureListTable, Table
 
 pub const MOB_POS_RECORD_SIZE: usize = 416;
 
+/// A pair of stored two-dimensional coordinates.
 #[derive(Debug, Clone, Serialize)]
 pub struct Coord2D {
+    /// Stored X coordinate.
     pub x: u32,
+    /// Stored Y coordinate.
     pub y: u32,
 }
 
+/// One nonempty mob position record.
 #[derive(Debug, Clone, Serialize)]
 pub struct MobPosRecord {
+    /// Original slot index in the source table.
     pub slot: usize,
+    /// Stored mob identifier.
     pub mob_id: u32,
+    /// Decoded mob code.
     pub code: String,
+    /// Nonzero coordinate pairs retained in source order.
     pub positions: Vec<Coord2D>,
 }
 
+/// Parsed mob position records and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct MobPosTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<MobPosRecord>,
 }
 
@@ -1021,18 +1170,27 @@ pub fn parse_mob_pos(raw: &[u8]) -> Result<MobPosTable, TableError> {
 
 pub const NPC_POS_RECORD_SIZE: usize = 12;
 
+/// One nonempty NPC position record.
 #[derive(Debug, Clone, Serialize)]
 pub struct NpcPosRecord {
+    /// Original slot index in the source table.
     pub slot: usize,
+    /// Stored NPC identifier.
     pub npc_id: u32,
+    /// Stored X coordinate.
     pub x: u32,
+    /// Stored Y coordinate.
     pub y: u32,
 }
 
+/// Parsed NPC position records and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct NpcPosTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Record count declared by the source header.
     pub declared_count: u32,
+    /// Records retained by the parser in source order.
     pub records: Vec<NpcPosRecord>,
 }
 
@@ -1085,16 +1243,23 @@ pub fn parse_npc_pos(raw: &[u8]) -> Result<NpcPosTable, TableError> {
 // 12. Effect/An2Info.bin
 // ---------------------------------------------------------------------------
 
+/// One nonempty animation information record.
 #[derive(Debug, Clone, Serialize)]
 pub struct An2InfoRecord {
+    /// Original record index in the source table.
     pub index: usize,
+    /// Decoded animation path.
     pub an2_path: String,
+    /// First four stored trigger parameters.
     pub trigger_params_preview: [i32; 4],
 }
 
+/// Parsed animation information records and metadata.
 #[derive(Debug, Clone, Serialize)]
 pub struct An2InfoTable {
+    /// Source table and parsing metadata.
     pub meta: TableMeta,
+    /// Records retained by the parser in source order.
     pub records: Vec<An2InfoRecord>,
 }
 
@@ -1199,16 +1364,27 @@ pub fn parse_bgm_list(raw: &[u8]) -> Vec<String> {
 /// Decoded record from `UI\SetItem.bin` (216 B stride, 1024 slots, `BIN_KEY_1` + `Sum32` `start_k = 64`, `header_len = 0`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SetItemRecord {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Decoded primary name.
     pub name: String,
+    /// Decoded alternate name.
     pub name_alt: String,
+    /// Stored number of set pieces.
     pub piece_count: u16,
+    /// Stored set effect identifier.
     pub set_effect_id: u16,
+    /// Item identifiers in source slot order.
     pub item_ids: [u16; 12],
+    /// Required piece counts for the six bonus slots.
     pub bonus_req_pieces: [u16; 6],
+    /// Six raw words at `0xA8`; historical name, not a confirmed activation type.
     pub bonus_proc_type: [u16; 6],
+    /// Six stored bonus chance values; their exact interpretation is unverified.
     pub bonus_chance: [u16; 6],
+    /// Effect identifiers for the six bonus slots.
     pub bonus_effect_ids: [u16; 6],
+    /// Values corresponding to the six bonus slots.
     pub bonus_effect_values: [u16; 6],
 }
 
@@ -1257,10 +1433,15 @@ pub fn parse_set_item_records(decrypted: &[u8]) -> Vec<SetItemRecord> {
 /// Decoded record from `UI\PackItem.bin` (90 B stride, 5000 slots, raw).
 #[derive(Debug, Clone, Serialize)]
 pub struct PackItemRecord {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Item identifiers in source slot order.
     pub item_ids: [u16; 15],
+    /// Quantities in source slot order.
     pub quantities: [u16; 15],
+    /// Stored minimum enhancement values in source slot order.
     pub enchant_min: [u8; 15],
+    /// Stored maximum enhancement values in source slot order.
     pub enchant_max: [u8; 15],
 }
 
@@ -1294,12 +1475,19 @@ pub fn parse_pack_item_records(raw: &[u8]) -> Vec<PackItemRecord> {
 /// Decoded record from `UI\RandItem.bin` (180 B stride, 4000 slots, raw).
 #[derive(Debug, Clone, Serialize)]
 pub struct RandItemRecord {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Item identifiers in source slot order.
     pub item_ids: [u32; 15],
+    /// Quantities in source slot order.
     pub quantities: [u16; 15],
+    /// Stored selection weights in source slot order.
     pub weights: [u16; 15],
+    /// Stored minimum enhancement values in source slot order.
     pub enchant_min: [u8; 15],
+    /// Stored maximum enhancement values in source slot order.
     pub enchant_max: [u8; 15],
+    /// Stored announcement flags in source slot order.
     pub announce_flags: [u16; 15],
 }
 
@@ -1340,7 +1528,10 @@ pub fn parse_rand_item_records(raw: &[u8]) -> Vec<RandItemRecord> {
 /// 2-bit direction values, low to high `north`, `south`, `west`, `east`;
 /// each is non-zero when that direction is connected.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-pub struct ZoneConnectCell(pub u8);
+pub struct ZoneConnectCell(
+    /// Packed two-bit directional connection values from the source cell.
+    pub u8,
+);
 
 impl ZoneConnectCell {
     pub fn north(self) -> bool {
@@ -1364,9 +1555,13 @@ pub fn parse_zone_connect(raw: &[u8]) -> Vec<ZoneConnectCell> {
 /// Decoded record from `Env\MapAtt01.bin` (16x16 row-major, 16 B/cell).
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct MapAttCell {
+    /// Raw float at offset `0x00`; its meaning is not established.
     pub unk_f32_0x00: f32,
+    /// Raw float at offset `0x04`; its meaning is not established.
     pub unk_f32_0x04: f32,
+    /// Raw float at offset `0x08`; view or fog distance is a hypothesis.
     pub view_or_fog_dist: f32,
+    /// Raw word at offset `0x0C`; the client reads its low 16 bits as a map/zone selector.
     pub bgm_or_zone_id: u32,
 }
 
@@ -1387,15 +1582,25 @@ pub fn parse_map_att(raw: &[u8]) -> Vec<MapAttCell> {
 /// Decoded record from `Effect\SetitemEffect.bin` (84 B stride, 256 slots, raw).
 #[derive(Debug, Clone, Serialize)]
 pub struct SetitemEffectRecord {
+    /// Original record index in the source table.
     pub id: usize,
+    /// Four mesh effect identifiers; `layer0` is a historical name.
     pub layer0_effect_ids: [u16; 4],
+    /// Four particle effect identifiers.
     pub part_effect_ids: [u16; 4],
+    /// Four container effect identifiers; the historical field name is misleading.
     pub mesh_or_bill_effect_ids: [u16; 4],
+    /// Four packed ARGB colors for mesh effects.
     pub layer0_colors_argb: [u32; 4],
+    /// Four packed ARGB colors for particle effects.
     pub part_colors_argb: [u32; 4],
+    /// Four packed ARGB colors for container effects.
     pub mesh_colors_argb: [u32; 4],
+    /// Four stored mesh attachment/effect-type codes, not confirmed bone indices.
     pub layer0_attach_bones: [u8; 4],
+    /// Four stored particle attachment codes, not confirmed bone indices.
     pub part_attach_bones: [u8; 4],
+    /// Four stored container attachment codes, not confirmed bone indices.
     pub mesh_attach_bones: [u8; 4],
 }
 

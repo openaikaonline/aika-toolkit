@@ -12,32 +12,46 @@ use std::collections::HashSet;
 /// One mapping entry in an export `manifest.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifestEntry {
+    /// Name or relative path supplied by the source asset.
     pub original_name: String,
+    /// Unique name or relative path chosen for the export.
     pub exported_name: String,
+    /// Category of the exported item.
     pub kind: String,
 }
 
 /// A deterministic naming collision resolved by appending `_2`, `_3`, ...
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameCollision {
+    /// Source name that produced the collision.
     pub original_name: String,
+    /// Normalized name before the uniqueness suffix was added.
     pub base_name: String,
+    /// Unique name assigned after resolving the collision.
     pub resolved_name: String,
+    /// Category of the exported item.
     pub kind: String,
 }
 
 /// Per-output `manifest.json` payload mapping original names to exported names.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportManifest {
+    /// Mappings from source names to exported names.
     pub entries: Vec<ManifestEntry>,
+    /// Collisions encountered and resolved while registering names.
     pub collisions: Vec<NameCollision>,
 }
 
+/// Character class used by the name normalizer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CharKind {
+    /// ASCII uppercase letter.
     Upper,
+    /// ASCII lowercase letter.
     Lower,
+    /// ASCII digit.
     Digit,
+    /// Character treated as a separator.
     Sep,
 }
 
@@ -176,8 +190,11 @@ pub fn matches_snake_case(candidate: &str, query: &str) -> bool {
 /// (`_2`, `_3`, ...) and building a `manifest.json` record.
 #[derive(Debug, Default)]
 pub struct NameRegistry {
+    /// Names already claimed within this registry.
     used: HashSet<String>,
+    /// Mappings accumulated for the output manifest.
     entries: Vec<ManifestEntry>,
+    /// Collisions encountered during registration.
     collisions: Vec<NameCollision>,
 }
 

@@ -20,84 +20,134 @@ pub const ITEM_ICON_SIZE: u32 = 42;
 pub const ITEM_ICONS_PER_ROW: u32 = 24;
 pub const ITEM_ICONS_PER_ATLAS: u32 = ITEM_ICONS_PER_ROW * ITEM_ICONS_PER_ROW; // 576
 
+/// Errors encountered while parsing UI data.
 #[derive(Debug, Error)]
 pub enum UiError {
+    /// Error message: `invalid size for {table}: {actual} bytes is not a multiple of {record_size}`.
     #[error("invalid size for {table}: {actual} bytes is not a multiple of {record_size}")]
     InvalidMultiple {
+        /// Name of the affected table.
         table: &'static str,
+        /// Actual value encountered.
         actual: usize,
+        /// Required record size in bytes.
         record_size: usize,
     },
+    /// Error message: `unexpected EOF at offset 0x{offset:X} in {table} (len {len})`.
     #[error("unexpected EOF at offset 0x{offset:X} in {table} (len {len})")]
     UnexpectedEof {
+        /// Name of the affected table.
         table: &'static str,
+        /// Byte offset associated with the error.
         offset: usize,
+        /// Length of the input in bytes.
         len: usize,
     },
 }
 
+/// One entry in the UI texture list.
 #[derive(Debug, Clone, Serialize)]
 pub struct UiTextureEntry {
+    /// Identifier stored in or derived from the source table.
     pub id: usize,
+    /// Texture path from the UI texture list.
     pub path: String,
 }
 
+/// One frame in a UI texture set.
 #[derive(Debug, Clone, Serialize)]
 pub struct TextureSetFrame {
+    /// Index of the texture used by the frame.
     pub texture_index: i32,
+    /// Stored X coordinate.
     pub x: i32,
+    /// Stored Y coordinate.
     pub y: i32,
+    /// Stored width.
     pub width: i32,
+    /// Stored height.
     pub height: i32,
+    /// Stored horizontal frame offset.
     pub offset_x: i32,
+    /// Stored vertical frame offset.
     pub offset_y: i32,
 }
 
+/// A UI texture set and its frames.
 #[derive(Debug, Clone, Serialize)]
 pub struct TextureSet {
+    /// Identifier stored in or derived from the source table.
     pub id: i32,
+    /// Frames belonging to this texture set.
     pub frames: Vec<TextureSetFrame>,
 }
 
+/// One decoded UI string-table entry.
 #[derive(Debug, Clone, Serialize)]
 pub struct StrDefEntry {
+    /// Identifier stored in or derived from the source table.
     pub id: usize,
+    /// Decoded text.
     pub text: String,
 }
 
+/// One decoded colored text line.
 #[derive(Debug, Clone, Serialize)]
 pub struct ColoredTextLine {
+    /// Text color as a hexadecimal RGB string.
     pub color_hex: String,
+    /// Decoded text.
     pub text: String,
 }
 
+/// One world-map waypoint.
 #[derive(Debug, Clone, Serialize)]
 pub struct YPointNode {
+    /// Identifier stored in or derived from the source table.
     pub id: i32,
+    /// Stored X coordinate.
     pub x: i32,
+    /// Stored Y coordinate.
     pub y: i32,
 }
 
+/// One link between world-map waypoints.
 #[derive(Debug, Clone, Serialize)]
 pub struct YPointLink {
+    /// Identifier of the waypoint link.
     pub link_id: i32,
+    /// Identifier of the source waypoint.
     pub from_id: i32,
+    /// Identifier of the destination waypoint.
     pub to_id: i32,
 }
 
+/// A widget header extracted from a UI scene.
 #[derive(Debug, Clone, Serialize)]
 pub struct UiWidgetRecord {
+    /// Byte offset of the widget record in the source file.
     pub offset: usize,
+    /// Stored widget type.
     pub widget_type: i32,
+    /// Identifier stored in or derived from the source table.
     pub id: i32,
+    /// Identifier of the parent widget.
     pub parent_id: i32,
+    /// Identifier of the widget texture.
     pub texture_id: i32,
+    /// Stored X coordinate.
     pub x: i32,
+    /// Stored Y coordinate.
     pub y: i32,
+    /// Stored width.
     pub width: i32,
+    /// Stored height.
     pub height: i32,
+    /// Packed widget color.
     pub color: u32,
+    /// Optional string-table identifier associated with the widget.
     pub string_id: Option<i32>,
+    /// Optional text stored inline in the widget.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inline_text: Option<String>,
 }
