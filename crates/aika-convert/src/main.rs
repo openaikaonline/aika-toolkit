@@ -101,7 +101,8 @@ enum Commands {
     Table {
         /// Table name (`all`, `item_list`, `skill_data`, `sl`, `bone_ani_list`, `ani_table`,
         /// `valid_index`, `mesh_list`, `lod_list`, `mesh_texture_list`, `mob_pos`, `npc_pos`,
-        /// `an2_info`) or path to a `.bin` file.
+        /// `an2_info`, `pack_item`, `rand_item`, `map_att`, `zone_connect`, `setitem_effect`,
+        /// `set_item`) or path to a `.bin` file.
         target: String,
 
         /// Output JSON file or directory (default: `out/tables/`).
@@ -116,7 +117,7 @@ enum Commands {
         #[arg(long)]
         check_refs: bool,
 
-        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        /// Warn instead of failing when an ItemList, SkillData, or SetItem checksum does not match.
         #[arg(long)]
         warn_checksum: bool,
     },
@@ -160,7 +161,7 @@ enum Commands {
 
     /// Export a `.bon` skeleton hierarchy to JSON or `.glb` (armature nodes).
     Skeleton {
-        /// `.bon` file path or skeleton name (e.g. `CH01`, `MT01`).
+        /// `.bon` file path or skeleton name (e.g. `ch_01`, `mt_01`).
         target: String,
 
         /// Output `.glb` or `.json` path (default: `out/characters/<name>_skeleton.glb`).
@@ -170,7 +171,7 @@ enum Commands {
 
     /// Assemble a skinned character, mob, NPC, item, or `.msh` part into a single `.glb` with armature.
     Character {
-        /// Skeleton name (`CH01`, `MT01`, `PR01`), `ItemList` ID, or `.msh` path.
+        /// Skeleton name (`ch_01`, `mt_01`, `pr_01`), `ItemList` ID, or `.msh` path.
         target: String,
 
         /// Output `.glb` file or directory (default: `out/characters/`).
@@ -204,7 +205,7 @@ enum Commands {
 
     /// Export a skinned character/skeleton `.glb` with `.an2` animations and event sidecar.
     Animation {
-        /// Skeleton/character name (`CH01`, `MT01`, `PR01`, etc.).
+        /// Skeleton/character name (`ch_01`, `mt_01`, `pr_01`, etc.).
         target: String,
 
         /// Filter to specific clip stem(s) or category names (e.g. `idle`, `walk`, `attack`).
@@ -237,7 +238,7 @@ enum Commands {
 
     /// Render an animation filmstrip PNG and run rest-pose + motion-sanity checks across characters.
     AnimationFilmstrip {
-        /// List of character/skeleton names (`CH01`, `MT01`, ...).
+        /// List of character/skeleton names (`ch_01`, `mt_01`, ...).
         #[arg(required = true)]
         inputs: Vec<String>,
 
@@ -267,7 +268,7 @@ enum Commands {
 
     /// Render a visual verification contact sheet (`Bind Front|Side | Posed Front|Side`) for characters/mobs.
     CharacterContactSheet {
-        /// List of skeleton names (`CH01`, `MT01`, ...) or `.msh` paths.
+        /// List of skeleton names (`ch_01`, `mt_01`, ...) or `.msh` paths.
         #[arg(required = true)]
         inputs: Vec<String>,
 
@@ -415,7 +416,7 @@ enum Commands {
         #[arg(long, default_value = "dev")]
         content_version: String,
 
-        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        /// Warn instead of failing when an ItemList, SkillData, or SetItem checksum does not match.
         #[arg(long)]
         warn_checksum: bool,
     },
@@ -438,7 +439,7 @@ enum Commands {
         #[arg(long)]
         resume: bool,
 
-        /// Warn instead of failing when ItemList/SkillData checksums do not match.
+        /// Warn instead of failing when an ItemList, SkillData, or SetItem checksum does not match.
         #[arg(long)]
         warn_checksum: bool,
 
