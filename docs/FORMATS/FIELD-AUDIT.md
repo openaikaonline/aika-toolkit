@@ -18,12 +18,12 @@ Method: read the current Rust structs/parsers, the current-client decompile (`AI
 
 | Area | Structs | Fields | C | FIX | W | U | N/A |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Tabelas binárias (`table/parsers.rs`, `table/cipher.rs`) | 32 | 237 | 207 | 2 | 18 | 10 | 0 |
-| Efeitos visuais (`effects.rs`) | 14 | 132 | 97 | 12 | 8 | 15 | 0 |
-| Animação e esqueleto (`an2.rs`, `bon.rs`) | 9 | 41 | 40 | 1 | 0 | 0 | 0 |
-| Malhas (`ms3.rs`, `msh.rs`) | 12 | 65 | 50 | 5 | 0 | 6 | 4 |
-| Mapas (`map.rs`) | 12 | 60 | 45 | 0 | 4 | 9 | 2 |
-| Texturas, UI e BC7 (`jit.rs`, `ui.rs`, `bc7.rs`) | 12 | 56 | 44 | 2 | 0 | 10 | 0 |
+| Binary tables (`table/parsers.rs`, `table/cipher.rs`) | 32 | 237 | 207 | 2 | 18 | 10 | 0 |
+| Visual effects (`effects.rs`) | 14 | 132 | 97 | 12 | 8 | 15 | 0 |
+| Animation and skeleton (`an2.rs`, `bon.rs`) | 9 | 41 | 40 | 1 | 0 | 0 | 0 |
+| Meshes (`ms3.rs`, `msh.rs`) | 12 | 65 | 50 | 5 | 0 | 6 | 4 |
+| Maps (`map.rs`) | 12 | 60 | 45 | 0 | 4 | 9 | 2 |
+| Textures, UI, and BC7 (`jit.rs`, `ui.rs`, `bc7.rs`) | 12 | 56 | 44 | 2 | 0 | 10 | 0 |
 | **Format total** | **91** | **591** | **483** | **22** | **30** | **50** | **6** |
 | Derived structs (classified, not per-field Aika verdicts) | 88 | 519 | — | — | — | — | — |
 
@@ -134,7 +134,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 
 ## Per-area field inventory
 
-### Tabelas binárias (`table/parsers.rs`, `table/cipher.rs`)
+### Binary tables (`table/parsers.rs`, `table/cipher.rs`)
 
 #### `TableMeta` — crates/aika-formats/src/table/parsers.rs
 
@@ -533,7 +533,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `checksum_start_k` | `usize` | C |
 | `policy` | `ChecksumPolicy` | C |
 
-### Efeitos visuais (`effects.rs`)
+### Visual effects (`effects.rs`)
 
 #### `EffectPathEntry` — crates/aika-formats/src/effects.rs
 
@@ -737,7 +737,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `cycle_ms` | `u32` | U |
 | `children` | `Vec<ContainEffectChild>` | C |
 
-### Animação e esqueleto (`an2.rs`, `bon.rs`)
+### Animation and skeleton (`an2.rs`, `bon.rs`)
 
 #### `An2HeaderEvent` — crates/aika-formats/src/an2.rs
 
@@ -825,7 +825,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `root_indices` | `Vec<usize>` | C |
 | `has_self_parent_root` | `bool` | C |
 
-### Malhas (`ms3.rs`, `msh.rs`)
+### Meshes (`ms3.rs`, `msh.rs`)
 
 #### `Ms3Header` — crates/aika-formats/src/ms3.rs
 
@@ -952,7 +952,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `data` | `&'a [u8]` | N/A |
 | `pos` | `usize` | N/A |
 
-### Mapas (`map.rs`)
+### Maps (`map.rs`)
 
 #### `Cursor` — crates/aika-formats/src/map.rs
 
@@ -1074,7 +1074,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `sector_groups` | `u32` | C |
 | `cells` | `Vec<NviCell>` | C |
 
-### Texturas, UI e BC7 (`jit.rs`, `ui.rs`, `bc7.rs`)
+### Textures, UI, and BC7 (`jit.rs`, `ui.rs`, `bc7.rs`)
 
 #### `JitHeader` — crates/aika-formats/src/jit.rs
 
