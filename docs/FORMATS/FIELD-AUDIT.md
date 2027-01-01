@@ -1,5 +1,5 @@
 # Field Audit — every struct and every Aika-sourced field
-Audit date: 2027-01-01. Scope: all structs in the `aika-toolkit` workspace.
+Audit date: 2027-01-01. This is a historical snapshot, not a current proof of complete field coverage. The later `MobEffectRecord` and subsequent documentation changes are not included in its counts or per-field verdicts.
 The workspace has **179 structs**: **91 format structs** that decode Aika client bytes (591 fields, including six private `Cursor` helper fields) and **88 derived structs** in the IR, profile and converters (519 fields, mostly tool configuration/output). This document lists all of them. Every format field gets a verdict; the derived structs are classified as mirrors of Aika data or as tool/config/output types.
 ## Verdicts
 - **C** — confirmed: offset, width/type and stated meaning agree with the client parser/runtime, a shipped source template, the server reference definitions, or a real-data invariant.

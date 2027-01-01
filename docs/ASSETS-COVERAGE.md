@@ -1,4 +1,4 @@
-# Asset Tree Layouts & 100% Coverage
+# Asset Tree Layouts & Coverage Inventory
 
 The toolkit reads both client layouts without copying or rewriting the client:
 
@@ -35,7 +35,7 @@ identified from `Assets/Animations/AniTable.bin`, `BoneAniList.bin`,
 aika-convert map list --client-dir <AikaClient>
 aika-convert texture <AikaClient>/Assets/Textures/<file>.jit -o out/textures
 
-# 100% coverage report (hashes every file, no conversion)
+# inventory report (hashes every file, no conversion)
 aika-convert assets --client-dir <AikaClient> -o out/assets
 
 # report + byte-exact preservation of files that no decoder handles yet
@@ -53,6 +53,14 @@ aika-convert texture <AikaClient>/Assets/UI/<file>.jit_old -o out/textures
 by `--copy-raw` under `<out>/raw/` and metadata (`vssver.scc`, `desktop.ini`) is
 skipped unless `--copy-metadata` is passed. The report is deterministic and
 always accounts for every file: `total_files = convert + inventory + copy + skip`.
+
+This is **inventory coverage**, not proof that every file can be decoded,
+exported, or recovered from `--copy-raw`. Classification is based on path,
+filename and extension; `unclassified = 0` includes the generic raw fallback.
+Only `copy` entries are copied by `--copy-raw`, so a file classified as
+`convert` is not preserved there even when the named command skips it or only
+uses it as input. See [Extraction coverage audit](EXTRACTION-COVERAGE.md) for
+reproduced examples and current command limitations.
 
 For both `Effect/MobEffect.bin` and `Assets/Effects/MobEffect.bin`, the report
 lists handler `effect`, command `effects` and action `convert`. The `--copy-raw`
