@@ -235,15 +235,15 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x0C4` | `u32` | `unique_type` | `[OUT-OF-SCOPE]` | Unique type |
 | `0x0C8` | `u32` | `max_targets` | `[OUT-OF-SCOPE]` | Maximum targets |
 | `0x0CC` | `u32` | `cast_range`, `unknown_0xcc` | `[CONFIRMED]` | Stored casting distance (CSV `Range`). The client can adjust this for weapon reach or target type. |
-| `0x0D0` | `u32` | `area_radius`, `range` | `[CONFIRMED]` | CSV `damageRange`. Extent of the affected area, distinct from the casting distance at 0xCC. |
-| `0x0D4` | `u32` | `raw_success_rate`, `damage_range` | `[CONFIRMED]` | CSV `Success Rate`. Keep the raw value, including 255. |
-| `0x0D8` | `u32` | `aggressive_flag`, `success_rate` | `[CONFIRMED]` | CSV `aggressive`. Observed values are 0 and 1. |
-| `0x0DC` | `u32` | `aggressive` | `[CONFIRMED]` | Historical key for the CSV `attribute` column. Use `aggressive_flag` for the preceding word. |
+| `0x0D0` | `u32` | `area_radius`, `range` | `[CONFIRMED]` | CSV `damageRange`. Extent of the affected area, distinct from the casting distance at 0xCC. The client also uses `+0xD0 + 1` as the lower distance bound for target type 14. |
+| `0x0D4` | `u32` | `raw_success_rate`, `damage_range` | `[CONFIRMED]` | CSV `Success Rate`. Keep the raw value, including 255. No direct read in the inspected client decompilation. |
+| `0x0D8` | `u32` | `aggressive_flag`, `success_rate` | `[CONFIRMED]` | CSV `aggressive`. Observed values are 0 and 1; the client reads it as a boolean flag. |
+| `0x0DC` | `u32` | `aggressive` | `[CONFIRMED]` | Historical key for the CSV `attribute` column. Use `aggressive_flag` for the preceding word. No direct read in the inspected client decompilation. |
 | `0x0E0` | `u32` | `buff_debuff` | `[OUT-OF-SCOPE]` | Buff/debuff kind (`BuffDebuff`) |
-| `0x0E4` | `i32` | `attribute` | `[CONFIRMED]` | Historical key for the signed CSV `Aggro Value` column. |
+| `0x0E4` | `i32` | `attribute` | `[CONFIRMED]` | Historical key for the signed CSV `Aggro Value` column. No direct read in the inspected client decompilation. |
 | `0x0E8` | `u32` | `reserved_0xe8` | `[CONFIRMED-UNUSED]` | First dword of `Unk_2`; never read by the client |
-| `0x0EC..0x0F4` | `[u32; 3]` | `instant_effect_ids` | `[CONFIRMED]` | Instant effect types in slot order (`I1Type`, `I2Type`, `I3Type`). The client also checks the first type in its skill eligibility logic. |
-| `0x0F8..0x100` | `[u32; 3]` | `instant_effect_values` | `[CONFIRMED]` | Raw values in the same slot order (`I1Value`, `I2Value`, `I3Value`). |
+| `0x0EC..0x0F4` | `[u32; 3]` | `instant_effect_ids` | `[CONFIRMED]` | Instant effect types in slot order (`I1Type`, `I2Type`, `I3Type`). The client reads only the first type (0xEC) in its skill-eligibility gate; 0xF0 and 0xF4 are loaded and hashed with the table but never read by the client. |
+| `0x0F8..0x100` | `[u32; 3]` | `instant_effect_values` | `[CONFIRMED]` | Raw values in the same slot order (`I1Value`, `I2Value`, `I3Value`). The client does not read 0x100; `damage` and `additional_damage` are the first two values. |
 | `0x104..0x110` | `[i32; 4]` | `effect_ids` | `[CONFIRMED]` | Skill effect IDs (`EF`) |
 | `0x114..0x120` | `[i32; 4]` | `effect_values` | `[CONFIRMED]` | Skill effect values (`EFV`) |
 | `0x124` | `u32` | `duration` | `[CONFIRMED]` | Duration |
@@ -293,6 +293,13 @@ separate group. The export retains eight older keys for compatibility.
 | `damage_range` | `raw_success_rate` |
 | `success_rate` | `aggressive_flag` |
 | `special_effect_id` | `cursor_texture_id` |
+
+The instant-effect names come from the shipped CSV. In the inspected client
+decompilation only `+0xEC` is read in the skill-eligibility gate; `+0xF0`, `+0xF4`
+and `+0x100` are loaded and hashed with the table but have no client read. The same
+decompilation has no direct read of `+0xD4`, `+0xDC` or `+0xE4`. In contrast, `+0xD8`
+is the boolean flag the client checks, and `+0xD0` also provides the lower distance
+bound (`+0xD0 + 1`) for target type 14.
 
 [CONFIRMED] Three tables with 720-byte records yielded 21,393 named rows. The second and
 third type slots were nonzero in 5,231 and 1,597 rows respectively. Sixteen
