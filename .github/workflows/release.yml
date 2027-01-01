@@ -59,7 +59,7 @@ jobs:
           mkdir -p "dist/${PKG}"
           cp "target/dist/aika-convert${{ matrix.ext }}" "dist/${PKG}/"
           cp "target/dist/aika-inspect${{ matrix.ext }}" "dist/${PKG}/"
-          cp README.md LICENSE-MIT LICENSE-APACHE aika.example.toml "dist/${PKG}/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "dist/${PKG}/"
           if [ "${{ matrix.archive }}" = "zip" ]; then
             (cd dist && 7z a "${PKG}.zip" "${PKG}")
             rm -rf "dist/${PKG}"

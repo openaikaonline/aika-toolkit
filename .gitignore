@@ -2,9 +2,6 @@
 target/
 /fuzz/Cargo.lock
 
-# Local machine configuration (never commit local paths)
-aika.toml
-
 # Converted outputs, release staging, and temporary dumps (never commit assets)
 /out/
 /dist/
