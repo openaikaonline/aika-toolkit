@@ -27,6 +27,10 @@ Turn textures, models, animations, maps, and data into open formats you can expl
     <td align="center"><img src="docs/images/decoded-mesh.png" alt="A stone tower exported from a static mesh and rendered in Blender"><br><strong>Static meshes</strong> · MS3 → glTF</td>
     <td align="center"><img src="docs/images/decoded-character.png" alt="A skinned creature exported and rendered in Blender"><br><strong>Skinned models</strong> · MSH + BON → glTF</td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/images/decoded-wraith.png" alt="A hooded, robed creature with chains exported and rendered in Blender"><br><strong>Hooded wraith</strong> · MSH + BON → glTF</td>
+    <td align="center"><img src="docs/images/decoded-winged-demon.png" alt="A winged demon exported and rendered in Blender"><br><strong>Winged demon</strong> · MSH + BON → glTF</td>
+  </tr>
 </table>
 
 The previews above were rendered in Blender from toolkit exports. They show game artwork, which belongs to its respective owners. Source client files are not included; supply your own client installation. This is an unofficial project and is not affiliated with the game's publisher or developers.
