@@ -97,7 +97,7 @@ Breakdown of `AniTable.bin` clip name resolution across both reference profiles:
 | Active `AniTable.bin` records | 139,260 | 137,660 |
 | `"0"` placeholder records | 11,050 | 11,050 |
 | Unique non-`"0"` clip names | 25,643 | 25,557 |
-| Resolved to loose `Ani/*.an2` (and packed in `An2Chunk.bin`) | **3,144** | **3,104** |
+| Resolved to loose `Ani/*.an2` | **3,144** | **3,104** |
 | Unresolved synthetic matrix slots (not on disk and not in `An2Chunk.bin`) | **22,499** | **22,453** |
 
 `An2Chunk.bin` (`3,240` clips in Client A, `3,228` in Client B) matches the non-zero `Ani/ValidIndex.bin` entries (`3,240` / `3,228`) and is a cache keyed by `ValidIndex`, not a complete mirror of loose `Ani/*.an2` files. In Client A all 3,240 packed clips match a loose file on header fields (frames, events, trail windows), but 7 loose clips are not packed: `MT310535`, `MT450336`, `MT790133`, `MT790135`, `PW010105`, `PW010144`, `PW010301`. In Client B, 9 loose clips in active slots are not packed (`MT310535`, `MT450336`, `MT750107`, `MT750133`, `MT790133`, `MT790135`, `PW010105`, `PW010144`, `PW010301`), 22 loose clips are in inactive skeleton slots (`MT88` 18, `MT61` 3, `TR17` 1), and 7 packed clips differ from their loose counterpart in event data (`MT14` ×3, `MT21`, `MT24`, `MT40`, `MT69`). Keyframe payload bytes were not compared. The `22,499` unresolved names in `AniTable.bin` are auto-generated `<SKEL><STANCE><ACTION>` matrix defaults (e.g. weapon stances `02..08` for non-combat props like `BX01`) with no authored animation data.
@@ -113,4 +113,4 @@ In 3ds Max Biped exports, `bone 1` (`Bip01`, direct child of `bone 0`) carries r
 - Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y ∈ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y ≈ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
 - Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20–0.62 m` in Z).
 
-Passing `--lock-root` to `aika-convert animation` or `aika-convert character --animations` locks root-bone (`bone 0` / `bone 1`) `X/Y/Z` translation to frame 0 across all frames so clips play in-place without drifting while preserving frame-0 standing height.
+Passing `--lock-root` to `aika-convert animation` or `aika-convert character --animations` locks `X/Y/Z` translation to frame 0 across all frames for every parentless root and every direct child of `bone 0`. This includes secondary roots such as `bone 79` in `MT86.bon`, not only `bone 0`/`bone 1`, so clips play in-place without drifting while preserving frame-0 standing height.

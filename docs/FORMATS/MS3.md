@@ -18,7 +18,7 @@ The parser was checked against `2,879` `.MS3` files in `header12_suffix6_sl304` 
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
 | `0x14` | `u32` | `mesh_count` | `[HYPOTHESIS]` | Editor hint for the number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). The inspected client loader parses a single geometry chunk and never reads this field; the toolkit uses it to parse multiple chunks. |
-| `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, or `0x10000` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
+| `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, `0x10000`, or `0x10001` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
 
 ---
 
@@ -111,4 +111,4 @@ Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate
 
 ## 5. Cross-Version Differences `[CONFIRMED]`
 
-The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 6 vertex layouts, 40-byte subsets) is **identical** between `header12_suffix6_sl304` and `header12_suffix11_sl72`. Only the set of shipped files and occasional texture assets differ between client versions.
+The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 7 vertex layouts (six observed plus one client-supported), 40-byte subsets) is **identical** between `header12_suffix6_sl304` and `header12_suffix11_sl72`. Only the set of shipped files and occasional texture assets differ between client versions.
