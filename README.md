@@ -8,7 +8,22 @@
 
 A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) for inspecting and converting Aika Online client assets into open formats (`PNG`, `glTF 2.0` `.glb`, `JSON`) ready for Blender and modern engines.
 
-> **No game assets included:** This repository contains **zero** game files, binaries, textures, meshes, or copyrighted data. You must point the tools at your own local client installation. Intended strictly for educational, preservation, and interoperability use; anti-cheat, protection bypasses, and cracks are out of scope.
+> **Game files are not included.** The screenshots below show converted game content; game artwork and trademarks belong to their respective owners. To run the tools, point them at your own local client installation. Intended for educational, preservation, and interoperability use; anti-cheat, protection bypasses, and cracks are out of scope.
+
+## From client files to Blender
+
+These images were rendered in Blender from actual toolkit `.glb` exports: a map sector, a static mesh, and a skinned creature. Screenshots are illustrative; the source game files are not distributed here.
+
+![A decoded map sector rendered in Blender](docs/images/decoded-map.png)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/decoded-mesh.png" alt="A decoded stone tower rendered in Blender"><br><strong>Static mesh</strong> · MS3 → glTF</td>
+    <td align="center"><img src="docs/images/decoded-character.png" alt="A decoded skinned creature rendered in Blender"><br><strong>Skinned creature</strong> · MSH + BON → glTF</td>
+  </tr>
+</table>
+
+To reproduce a preview from your own converted file, see [Opening in Blender](docs/GETTING-STARTED.md#4-opening-in-blender) and [the headless render helper](tools/blender/render_readme.py).
 
 ## Features
 
@@ -22,7 +37,7 @@ A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) f
 | **World Maps** | `.hgt`, `.akm`, `.att`, `.clr`, `z*.dat`, `z*.scl`, `NaviMeshData.nvi` | `glTF 2.0` (`.glb`) + `PNG` + `JSON` | `100%` of sectors, baked splats (`--tile-px`), procedural `GR*` grass |
 | **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
 | **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
-| **Client layouts & coverage** | Original top-level folders or the Alternative `Assets/` tree | coverage JSON + raw copies | `100%` classified (`28,536 / 28,536` files in the reference client; opaque files byte-preserved) |
+| **Client layouts & coverage** | Original top-level folders or the Alternative `Assets/` tree | inventory JSON + raw copies | Files classified by type; `--copy-all` preserves traversed regular files |
 
 ## Install
 
@@ -77,7 +92,7 @@ aika-convert map z010808 --tile-px 16
 aika-convert all --kind textures --kind tables --kind meshes --jobs 8 --resume
 aika-convert convert --out out/pack --resume
 
-# 4. Verify 100% asset coverage (current Assets/ layout) and preserve raw files
+# 4. Inventory the asset tree and preserve raw-handled files
 aika-convert assets --copy-raw
 ```
 
