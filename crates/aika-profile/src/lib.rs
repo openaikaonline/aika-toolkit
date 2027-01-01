@@ -43,8 +43,10 @@ pub fn is_skipped_dir_name(name: &str) -> bool {
     SKIPPED_DIRS.iter().any(|&ex| ex == lower)
 }
 
+/// Errors encountered while loading configuration or profiles.
 #[derive(Debug, Error)]
 pub enum ProfileError {
+    /// No client directory could be resolved from the available configuration.
     #[error(
         "no client directory configured. Provide one via:\n  \
          1. --client-dir <PATH>\n  \
@@ -54,31 +56,61 @@ pub enum ProfileError {
     )]
     MissingClientDir,
 
+    /// The requested client name is absent from the configuration.
     #[error("configured client `{name}` not found in {path}")]
-    UnknownConfiguredClient { name: String, path: PathBuf },
+    UnknownConfiguredClient {
+        /// Requested configured client name.
+        name: String,
+        /// Path associated with the operation.
+        path: PathBuf,
+    },
 
+    /// Error message: `client directory does not exist: {0}`.
     #[error("client directory does not exist: {0}")]
-    ClientDirNotFound(PathBuf),
+    ClientDirNotFound(
+        /// Client directory path that does not exist.
+        PathBuf,
+    ),
 
+    /// The requested profile identifier was not found.
     #[error("unknown profile `{0}`")]
-    UnknownProfile(String),
+    UnknownProfile(
+        /// Profile identifier that was not found.
+        String,
+    ),
 
+    /// A profile refers to a parent that was not loaded.
     #[error("profile `{child}` extends unknown parent profile `{parent}`")]
-    MissingParentProfile { child: String, parent: String },
+    MissingParentProfile {
+        /// Identifier of the profile declaring the parent.
+        child: String,
+        /// Identifier of the missing parent profile.
+        parent: String,
+    },
 
+    /// Profile inheritance contains a cycle.
     #[error("circular `extends` inheritance detected at profile `{0}`")]
-    CircularInheritance(String),
+    CircularInheritance(
+        /// Profile identifier at which the cycle was detected.
+        String,
+    ),
 
+    /// Error message: `failed to read {path}: {source}`.
     #[error("failed to read {path}: {source}")]
     Io {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: std::io::Error,
     },
 
+    /// Error message: `failed to parse TOML in {path}: {source}`.
     #[error("failed to parse TOML in {path}: {source}")]
     Toml {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: Box<toml::de::Error>,
     },
@@ -90,7 +122,10 @@ pub enum Confidence {
     /// Verified directly against real client binary assets.
     Confirmed,
     /// Hypothesis derived from specification analysis awaiting full verification.
-    Hypothesis(&'static str),
+    Hypothesis(
+        /// Label identifying the source of the hypothesis.
+        &'static str,
+    ),
     /// Not yet determined.
     Unknown,
 }
@@ -136,6 +171,7 @@ const BUILTIN_PROFILES: &[(&str, &str)] = &[
 /// Registry of resolved [`VersionProfile`] definitions (built-in + optional runtime extras).
 #[derive(Debug, Clone, Default)]
 pub struct ProfileRegistry {
+    /// Loaded profiles after inheritance resolution.
     pub profiles: Vec<VersionProfile>,
 }
 

@@ -21,46 +21,80 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Structural audit result for one effect table.
 #[derive(Debug, Clone, Serialize)]
 pub struct EffectTableAudit {
+    /// Source table filename.
     pub file: String,
+    /// Source table size in bytes.
     pub bytes: usize,
+    /// Number of fixed-size slots in the table.
     pub total_slots: usize,
+    /// Number of nonempty records found by the table parser.
     pub active_records: usize,
+    /// Whether the table passed its structural audit.
     pub ok: bool,
+    /// Details of the audit or the encountered parse error.
     pub note: String,
 }
 
+/// Structural and reference audit of a client effect directory.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ClientEffectAuditReport {
+    /// Number of effect tables read for auditing.
     pub tables_total: usize,
+    /// Number of tables that passed their structural audit.
     pub tables_ok: usize,
+    /// Number of tables that failed their structural audit.
     pub tables_failed: usize,
+    /// Per-table structural audit results.
     pub tables: Vec<EffectTableAudit>,
+    /// Number of active mesh-effect records.
     pub mesh_effects_active: usize,
+    /// Number of mesh effects whose mesh reference resolved.
     pub mesh_effects_mesh_resolved: usize,
+    /// Number of mesh effects whose texture reference resolved.
     pub mesh_effects_tex_resolved: usize,
+    /// Number of active billboard-effect records.
     pub bill_effects_active: usize,
+    /// Number of billboard effects whose texture reference resolved.
     pub bill_effects_tex_resolved: usize,
+    /// Number of active particle-effect records.
     pub part_effects_active: usize,
+    /// Number of particle effects whose texture reference resolved.
     pub part_effects_tex_resolved: usize,
+    /// Number of particle effects with decoded curves.
     pub part_effects_with_curves: usize,
+    /// Number of active skill-effect records.
     pub skill_effects_active: usize,
+    /// Number of positive child effect references in skill-effect slots.
     pub skill_effect_links_total: usize,
+    /// Number of skill-effect references that resolved during the audit.
     pub skill_effect_links_resolved: usize,
+    /// Number of positive visual references in mob-effect slots, including repeats.
     pub mob_effect_links_total: usize,
+    /// Number of mob-effect references targeting nonempty skill-effect records.
     pub mob_effect_links_resolved: usize,
+    /// Number of child references counted in container-effect records.
     pub contain_effect_links_total: usize,
+    /// Number of container child references resolved during the audit.
     pub contain_effect_links_resolved: usize,
+    /// Number of container children with an unrecognized effect type.
     pub contain_effect_links_unknown_type: usize,
+    /// Number of JT30 BC7 textures successfully decoded.
     pub jt30_bc7_decoded: usize,
+    /// Number of textures with the corrupt `JT3\0` header.
     pub jt3_null_corrupt: usize,
 }
 
+/// One effect keyframe in a JSON export.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportedEffectKeyframe {
+    /// Source curve time value.
     pub time: f32,
+    /// Color in normalized red, green, blue, alpha order.
     pub color_rgba: [f32; 4],
+    /// Remaining decoded floating-point curve values.
     pub channels: Vec<f32>,
 }
 
@@ -72,19 +106,32 @@ fn argb_u32_to_rgba_f32(argb: u32) -> [f32; 4] {
     [r, g, b, a]
 }
 
+/// Serialized metadata and curves for an exported effect.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportedEffectJson {
+    /// Effect category represented by this export.
     pub kind: String,
+    /// Original effect-table row index.
     pub id: usize,
+    /// Referenced mesh identifier, when the effect uses a mesh.
     pub mesh_id: Option<u32>,
+    /// Resolved mesh path, if available.
     pub mesh_path: Option<String>,
+    /// Referenced texture identifier, if present.
     pub texture_id: Option<u32>,
+    /// Resolved texture path, if available.
     pub texture_path: Option<String>,
+    /// Blend mode stored in the source effect.
     pub blend_mode: u32,
+    /// Visibility cull distance stored in the source effect.
     pub cull_distance: f32,
+    /// Keyframe count stored in the source effect.
     pub keyframe_count: u32,
+    /// Lifetime, cycle time and texture cycle time, in milliseconds.
     pub timing_ms: [u32; 3],
+    /// Decoded keyframes included in the export.
     pub keyframes: Vec<ExportedEffectKeyframe>,
+    /// Explanation of approximations made by the exporter.
     pub approximation_note: String,
 }
 

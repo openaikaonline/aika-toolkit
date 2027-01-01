@@ -100,91 +100,140 @@ use thiserror::Error;
 /// Supported open output formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
+    /// PNG image output.
     Png,
+    /// glTF output.
     Gltf,
+    /// JSON output.
     Json,
 }
 
+/// Errors encountered during asset conversion.
 #[derive(Debug, Error)]
 pub enum ConvertError {
+    /// Error message: `I/O error at {path}: {source}`.
     #[error("I/O error at {path}: {source}")]
     Io {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: std::io::Error,
     },
 
+    /// Error message: `failed to decode .jit texture {path}: {source}`.
     #[error("failed to decode .jit texture {path}: {source}")]
     Jit {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: JitError,
     },
 
+    /// Error message: `failed to decode texture {path}: {message}`.
     #[error("failed to decode texture {path}: {message}")]
-    StandaloneTexture { path: PathBuf, message: String },
+    StandaloneTexture {
+        /// Path associated with the operation.
+        path: PathBuf,
+        /// Decoder's error description.
+        message: String,
+    },
 
+    /// Error message: `failed to encode PNG at {path}: {source}`.
     #[error("failed to encode PNG at {path}: {source}")]
     PngEncode {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: png::EncodingError,
     },
 
+    /// Error message: `failed to parse binary table {path}: {source}`.
     #[error("failed to parse binary table {path}: {source}")]
     Table {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: TableError,
     },
 
+    /// Error message: `failed to parse .MS3 mesh {path}: {source}`.
     #[error("failed to parse .MS3 mesh {path}: {source}")]
     Ms3 {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: Ms3Error,
     },
 
+    /// Error message: `failed to write .glb for {path}: {source}`.
     #[error("failed to write .glb for {path}: {source}")]
     Glb {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: GlbError,
     },
 
+    /// Error message: `failed to parse .bon skeleton {path}: {source}`.
     #[error("failed to parse .bon skeleton {path}: {source}")]
     Bon {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: BonError,
     },
 
+    /// Error message: `failed to parse .msh skinned mesh {path}: {source}`.
     #[error("failed to parse .msh skinned mesh {path}: {source}")]
     Msh {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: MshError,
     },
 
+    /// Error message: `failed to parse .an2 animation {path}: {source}`.
     #[error("failed to parse .an2 animation {path}: {source}")]
     An2 {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: An2Error,
     },
 
+    /// Error message: `failed to parse map asset {path}: {source}`.
     #[error("failed to parse map asset {path}: {source}")]
     Map {
+        /// Path associated with the operation.
         path: PathBuf,
+        /// Underlying error.
         #[source]
         source: MapError,
     },
 
+    /// Error message: `{0}`.
     #[error("{0}")]
-    InvalidArgument(String),
+    InvalidArgument(
+        /// Description of the invalid argument.
+        String,
+    ),
 
+    /// Configuration or profile resolution failed.
     #[error(transparent)]
-    Profile(#[from] aika_profile::ProfileError),
+    Profile(
+        /// Underlying profile error.
+        #[from]
+        aika_profile::ProfileError,
+    ),
 }
 
 /// Resolves the default `out/` directory inside a workspace so converted files are
@@ -350,27 +399,42 @@ pub fn convert_jit_to_png(input: &Path, output: &Path) -> Result<JitHeader, Conv
     Ok(header)
 }
 
+/// Conversion counts for one texture variant.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct VariantStats {
+    /// Number of textures examined for this variant.
     pub total: usize,
+    /// Number of textures converted successfully.
     pub ok: usize,
+    /// Number of textures that failed conversion.
     pub failed: usize,
 }
 
+/// One texture that failed conversion.
 #[derive(Debug, Clone, Serialize)]
 pub struct FailedTexture {
+    /// Source path relative to the input root.
     pub rel_path: String,
+    /// Observed texture magic, when available.
     pub magic: String,
+    /// Reason conversion failed.
     pub reason: String,
 }
 
+/// Summary of a batch texture conversion.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct BatchTextureReport {
+    /// Root directory scanned for textures.
     pub input_root: String,
+    /// Number of textures examined.
     pub total: usize,
+    /// Number of textures converted successfully.
     pub ok: usize,
+    /// Number of textures that failed conversion.
     pub failed: usize,
+    /// Conversion counts grouped by texture variant.
     pub by_variant: BTreeMap<String, VariantStats>,
+    /// Per-texture conversion failures.
     pub failures: Vec<FailedTexture>,
 }
 

@@ -24,6 +24,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// Command-line arguments accepted by this executable.
 #[derive(Parser, Debug)]
 #[command(
     name = "aika-convert",
@@ -47,10 +48,12 @@ struct Cli {
     #[arg(long, global = true)]
     config: Option<PathBuf>,
 
+    /// Selected command.
     #[command(subcommand)]
     command: Commands,
 }
 
+/// Commands accepted by this executable.
 #[derive(Subcommand, Debug)]
 enum Commands {
     /// Convert a `.jit`, `.jit_old`, `.dds` or `.tga` texture file or directory to PNG.

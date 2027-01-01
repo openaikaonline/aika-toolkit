@@ -12,12 +12,18 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Classification and content metadata for one source file.
 #[derive(Debug, Clone, Serialize)]
 pub struct AssetCoverageEntry {
+    /// Source path relative to the resolved asset root.
     pub path: String,
+    /// Canonical asset folder used for classification.
     pub folder: String,
+    /// Source filename extension without the leading dot.
     pub extension: String,
+    /// Source file size in bytes.
     pub size: u64,
+    /// Lowercase hexadecimal SHA-256 digest of the source bytes.
     pub sha256: String,
     /// `texture`, `mesh`, `skinned_mesh`, `skeleton`, `animation`, `table`,
     /// `map`, `effect`, `ui`, `audio`, `shader`, `raw`, `source`, `metadata`.
@@ -30,14 +36,22 @@ pub struct AssetCoverageEntry {
     pub action: String,
 }
 
+/// Asset inventory grouped by handler and action.
 #[derive(Debug, Clone, Serialize)]
 pub struct AssetCoverageReport {
+    /// Root directory traversed for this report.
     pub asset_root: String,
+    /// Number of files traversed.
     pub total_files: usize,
+    /// Sum of the traversed file sizes in bytes.
     pub total_bytes: u64,
+    /// Number of files assigned to each handler.
     pub by_handler: BTreeMap<String, usize>,
+    /// Number of files assigned to each action.
     pub by_action: BTreeMap<String, usize>,
+    /// Number of files left unclassified; currently always zero because raw is the fallback.
     pub unclassified: usize,
+    /// Per-file coverage and content metadata.
     pub entries: Vec<AssetCoverageEntry>,
 }
 

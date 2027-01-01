@@ -9,6 +9,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// Command-line arguments accepted by this executable.
 #[derive(Parser, Debug)]
 #[command(
     name = "aika-inspect",
@@ -32,10 +33,12 @@ struct Cli {
     #[arg(long, global = true)]
     config: Option<PathBuf>,
 
+    /// Selected command.
     #[command(subcommand)]
     command: Commands,
 }
 
+/// Commands accepted by this executable.
 #[derive(Subcommand, Debug)]
 enum Commands {
     /// List asset files or print a grouped folder/extension summary.
@@ -102,12 +105,18 @@ fn parse_u64_num(s: &str) -> Result<u64, String> {
     }
 }
 
+/// Aggregated statistics for an inspected asset group.
 #[derive(Default)]
 struct GroupStats {
+    /// Number of files in the group.
     count: usize,
+    /// Total file size in bytes.
     total_bytes: u64,
+    /// Sum of measured entropy values.
     entropy_sum: f64,
+    /// Number of entropy measurements.
     entropy_samples: usize,
+    /// Counts of observed magic values.
     magics: BTreeMap<String, usize>,
 }
 

@@ -21,35 +21,56 @@ pub const PACK_GENERATOR: &str = "aika-convert";
 /// consumed by `aika-asset-pack` on the client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackAsset {
+    /// Stable namespaced identifier assigned to this output file.
     pub id: String,
+    /// Asset category inferred from the output path.
     pub kind: String,
+    /// File path relative to the pack root.
     pub path: String,
+    /// Lowercase hexadecimal SHA-256 digest of the file contents.
     pub sha256: String,
+    /// File size in bytes.
     pub size: u64,
 }
 
+/// One failure encountered while building the runtime pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackFailure {
+    /// Input item that failed during conversion.
     pub item: String,
+    /// Error reported for the input item.
     pub error: String,
 }
 
+/// Runtime pack metadata, assets and failures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackManifest {
+    /// Version of the pack manifest format.
     pub format_version: u32,
+    /// Content version supplied for this pack.
     pub content_version: String,
+    /// Identifier of the tool that generated the pack.
     pub generator: String,
+    /// Identifier of the client profile used for conversion.
     pub source_profile: String,
+    /// Deterministic digest calculated from the pack asset entries.
     pub content_hash: String,
+    /// Files included in the pack.
     pub assets: Vec<PackAsset>,
+    /// Conversion failures recorded while building the pack.
     pub failures: Vec<PackFailure>,
 }
 
+/// Summary of a completed runtime pack export.
 #[derive(Debug, Clone)]
 pub struct PackReport {
+    /// Path of the written pack manifest.
     pub manifest_path: PathBuf,
+    /// Number of assets recorded in the manifest.
     pub assets: usize,
+    /// Number of recorded conversion failures.
     pub failures: usize,
+    /// Deterministic digest calculated from the pack asset entries.
     pub content_hash: String,
 }
 

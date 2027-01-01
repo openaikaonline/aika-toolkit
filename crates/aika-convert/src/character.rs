@@ -302,8 +302,11 @@ fn detect_alpha_mode(rgba: &[u8]) -> AlphaModeIr {
 
 /// Input part for character assembly.
 pub struct SkinnedPartInput {
+    /// Name assigned to the part.
     pub name: String,
+    /// Decoded skinned mesh for the part.
     pub msh: MshFile,
+    /// Optional path to the part texture.
     pub texture_path: Option<PathBuf>,
 }
 
@@ -1261,19 +1264,33 @@ pub fn resolve_item_msh_stem(
 /// Summary of 100% structural + bind-pose audit across all `.bon` and `.msh` files in a client.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ClientSkinAuditReport {
+    /// Number of skeleton files examined.
     pub bon_total: usize,
+    /// Number of skeleton files parsed successfully.
     pub bon_ok: usize,
+    /// Number of skeletons with a self-parented root.
     pub bon_self_parent_root: usize,
+    /// Number of skeletons with multiple roots.
     pub bon_multi_root: usize,
+    /// Number of skeleton files that failed parsing.
     pub bon_failed: usize,
+    /// Number of skinned mesh files examined.
     pub msh_total: usize,
+    /// Number of skinned mesh files parsed successfully.
     pub msh_ok: usize,
+    /// Number of skinned mesh files that failed parsing.
     pub msh_failed: usize,
+    /// Counts of parsed meshes by vertex format.
     pub msh_by_fvf: BTreeMap<String, usize>,
+    /// Number of mesh files with normalized weights.
     pub msh_weights_normalized_files: usize,
+    /// Number of vertices whose weights were normalized.
     pub msh_weights_normalized_verts: usize,
+    /// Largest measured bind-pose error.
     pub bind_pose_max_err: f32,
+    /// Number of bind-pose checks that failed.
     pub bind_pose_failures: usize,
+    /// Descriptions of audit failures.
     pub failures: Vec<String>,
 }
 

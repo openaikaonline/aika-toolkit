@@ -22,27 +22,44 @@ const COMP_FLOAT: u32 = 5126;
 const TARGET_ARRAY_BUFFER: u32 = 34962;
 const TARGET_ELEMENT_ARRAY_BUFFER: u32 = 34963;
 
+/// Errors encountered while writing GLB output.
 #[derive(Debug, Error)]
 pub enum GlbError {
+    /// Error message: `mesh '{0}' contains no renderable primitives`.
     #[error("mesh '{0}' contains no renderable primitives")]
-    EmptyMesh(String),
+    EmptyMesh(
+        /// Name of the mesh with no renderable primitives.
+        String,
+    ),
+    /// Error message: `PNG encoding failed for embedded texture '{name}': {source}`.
     #[error("PNG encoding failed for embedded texture '{name}': {source}")]
     PngEncode {
+        /// Name of the texture being encoded.
         name: String,
+        /// Underlying error.
         #[source]
         source: png::EncodingError,
     },
+    /// Error message: `JSON serialization failed: {0}`.
     #[error("JSON serialization failed: {0}")]
-    Json(#[from] serde_json::Error),
+    Json(
+        /// Underlying JSON serialization error.
+        #[from]
+        serde_json::Error,
+    ),
 }
 
 /// Result of analyzing a decoded RGBA8 texture's alpha histogram.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AlphaClassification {
+    /// Selected alpha mode.
     #[serde(skip)]
     pub mode: AlphaModeIr,
+    /// Name of the selected alpha mode.
     pub mode_name: &'static str,
+    /// Reason for the classification.
     pub reason: String,
+    /// Whether the output may omit the alpha channel.
     pub drop_alpha_channel: bool,
 }
 

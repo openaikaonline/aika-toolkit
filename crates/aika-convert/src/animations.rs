@@ -568,14 +568,23 @@ pub fn measure_filtered_edge_elongation(
 /// Motion sanity summary for one animated clip.
 #[derive(Debug, Clone, Serialize)]
 pub struct ClipMotionSanity {
+    /// Name of the evaluated character.
     pub character: String,
+    /// Name of the evaluated animation clip.
     pub clip_name: String,
+    /// Number of animation frames.
     pub frames: usize,
+    /// Mean vertex deviation between the bind pose and frame zero.
     pub rest_pose_mean_dev: f32,
+    /// Maximum vertex deviation between the bind pose and frame zero.
     pub rest_pose_max_dev: f32,
+    /// Maximum measured edge stretch ratio over sampled frames.
     pub max_stretch_ratio: f32,
+    /// Maximum filtered edge elongation over sampled frames.
     pub max_stretch_filtered: f32,
+    /// Maximum root-channel displacement from the first frame.
     pub max_root_displacement: f32,
+    /// Maximum vertex displacement between sampled frames.
     pub max_frame_jump: f32,
 }
 
@@ -674,19 +683,33 @@ pub fn evaluate_clip_motion_sanity(
 /// Full-client structural audit of `.an2`, `An2Chunk.bin`, and `AniTable.bin`.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ClientAn2AuditReport {
+    /// Number of loose animation files examined.
     pub loose_total: usize,
+    /// Number of loose animation files parsed successfully.
     pub loose_ok: usize,
+    /// Number of loose animation files that failed parsing.
     pub loose_failed: usize,
+    /// Counts of parsed loose animations by version.
     pub loose_by_version: BTreeMap<u32, usize>,
+    /// Number of parsed loose animations with events.
     pub loose_with_events: usize,
+    /// Number of normalized quaternions in loose animations.
     pub loose_normalized_quats: usize,
+    /// Parsed chunk summary, when available.
     pub chunk_summary: Option<An2ChunkSummary>,
+    /// Chunk parsing error, when encountered.
     pub chunk_error: Option<String>,
+    /// Number of animation table records examined.
     pub anitable_total_records: usize,
+    /// Number of zero placeholder slots in the animation table.
     pub anitable_zero_placeholders: usize,
+    /// Number of distinct nonzero animation references.
     pub anitable_unique_non_zero: usize,
+    /// Number of unique animation references resolved to loose files.
     pub anitable_resolved_loose: usize,
+    /// Number of distinct animation names that did not resolve to loose files.
     pub anitable_unresolved_matrix_slots: usize,
+    /// Descriptions of audit failures.
     pub failures: Vec<String>,
 }
 
@@ -768,29 +791,46 @@ pub fn audit_client_an2(client_dir: &Path, profile: &VersionProfile) -> ClientAn
 /// JSON sidecar format for animation events and weapon-trail windows.
 #[derive(Debug, Clone, Serialize)]
 pub struct ClipEventsSidecar {
+    /// Exported clip name.
     pub clip_name: String,
+    /// Source animation filename without its extension.
     pub source_stem: String,
+    /// Source animation format version.
     pub source_version: u32,
+    /// Playback rate in frames per second.
     pub fps: f32,
+    /// Number of animation frames.
     pub num_frames: usize,
+    /// Animation event markers.
     pub events: Vec<SidecarEvent>,
+    /// Weapon-trail windows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trail_windows: Vec<SidecarTrailWindow>,
 }
 
+/// Animation event exported in the sidecar.
 #[derive(Debug, Clone, Serialize)]
 pub struct SidecarEvent {
+    /// Source event frame.
     pub frame: u32,
+    /// Event time in seconds.
     pub time_sec: f32,
+    /// Stored event flags.
     pub flags: u8,
 }
 
+/// Weapon-trail window exported in the sidecar.
 #[derive(Debug, Clone, Serialize)]
 pub struct SidecarTrailWindow {
+    /// Source trail-window slot index.
     pub slot: u8,
+    /// Start frame of the first trail.
     pub trail0_start: u8,
+    /// Start frame of the second trail.
     pub trail1_start: u8,
+    /// End frame of the first trail.
     pub trail0_end: u8,
+    /// End frame of the second trail.
     pub trail1_end: u8,
 }
 

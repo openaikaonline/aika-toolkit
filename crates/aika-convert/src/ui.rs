@@ -18,27 +18,44 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
+/// Summary of exported UI assets and decoded strings.
 #[derive(Debug, Clone, Serialize)]
 pub struct UiExportReport {
+    /// Number of icon atlas images exported.
     pub atlases_exported: usize,
+    /// Number of item records inspected.
     pub items_total: usize,
+    /// Number of item records with a nonzero icon identifier.
     pub items_with_icon_id: usize,
+    /// Number of item icons resolved to an available atlas.
     pub items_icon_resolved: usize,
+    /// Number of individual icon images written.
     pub icon_crops_written: usize,
+    /// Number of string-table entries exported.
     pub strdef_entries: usize,
+    /// Number of entries in the UI texture list.
     pub ui_textures_listed: usize,
+    /// Number of UI DAT files exported.
     pub dat_files_exported: usize,
+    /// Source scene filenames paired with their extracted widget counts.
     pub scene_layouts_exported: Vec<(String, usize)>,
+    /// Counts of decoded strings by selected encoding.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub encoding_counts: BTreeMap<String, usize>,
 }
 
+/// Summary of extracted audio and inventoried shader files.
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioExportReport {
+    /// Number of sound files extracted as MP3.
     pub sound_mp3: usize,
+    /// Number of sound files extracted as WAV.
     pub sound_wav: usize,
+    /// Number of sound files skipped because their format was not recognized.
     pub sound_other_skipped: usize,
+    /// Number of background music MP3 files exported.
     pub bgm_mp3: usize,
+    /// Number of files inventoried in the shader directory.
     pub shader_bins_inventoried: usize,
 }
 

@@ -15,8 +15,11 @@ pub const CONFIG_FILE_NAME: &str = "aika.toml";
 /// Single `[[client]]` entry in `aika.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ConfiguredClient {
+    /// Name used to select this configured client.
     pub name: String,
+    /// Path to the client directory.
     pub path: PathBuf,
+    /// Optional profile override for this client.
     #[serde(default)]
     pub profile: Option<String>,
 }
@@ -24,11 +27,15 @@ pub struct ConfiguredClient {
 /// Local user configuration loaded from `aika.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ClientConfig {
+    /// Name of the default configured client, if set.
     pub default_client: Option<String>,
+    /// Optional output directory for generated files.
     #[serde(default)]
     pub output_dir: Option<PathBuf>,
+    /// Optional directory containing additional profiles.
     #[serde(default)]
     pub extra_profiles_dir: Option<PathBuf>,
+    /// Configured client entries.
     #[serde(default)]
     pub client: Vec<ConfiguredClient>,
 }
@@ -81,9 +88,13 @@ impl ClientConfig {
 /// Resolved client path plus optional profile override / extra profiles dir from `aika.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedClient {
+    /// Path to the client directory.
     pub path: PathBuf,
+    /// Optional profile override associated with the resolved client.
     pub profile_hint: Option<String>,
+    /// Optional directory containing additional profiles.
     pub extra_profiles_dir: Option<PathBuf>,
+    /// Optional output directory for generated files.
     pub output_dir: Option<PathBuf>,
 }
 

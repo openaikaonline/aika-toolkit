@@ -33,22 +33,34 @@ pub const DEFAULT_MAX_GLB_BYTES: usize = 64 * 1024 * 1024;
 /// Companion file inventory for one `z01XXYY` map sector.
 #[derive(Debug, Clone, Serialize)]
 pub struct SectorInventory {
+    /// Sector name.
     pub name: String,
+    /// Sector X coordinate.
     pub sector_x: u8,
+    /// Sector Y coordinate.
     pub sector_y: u8,
+    /// Whether the heightmap file is present.
     pub has_hgt: bool,
+    /// Whether the AKM terrain file is present.
     pub has_akm: bool,
+    /// Whether the attribute file is present.
     pub has_att: bool,
+    /// Whether the color file is present.
     pub has_clr: bool,
+    /// Whether the object placement file is present.
     pub has_dat: bool,
+    /// Whether navigation data is available for the sector.
     pub has_nvi: bool,
+    /// Number of objects discovered for the sector.
     pub object_count: usize,
 }
 
 /// Options controlling sector `.glb` export.
 #[derive(Debug, Clone)]
 pub struct SectorExportOptions {
+    /// Whether to include placed objects in the sector scene.
     pub include_objects: bool,
+    /// Whether to include navigation mesh output.
     pub include_navmesh: bool,
     /// Synthesize crossed-quad grass billboards for `Objects\GR*.MS3` entries from `Texture/GR*.jit`.
     pub include_grass: bool,
@@ -76,73 +88,122 @@ impl Default for SectorExportOptions {
 /// Summary of one exported sector.
 #[derive(Debug, Clone, Serialize)]
 pub struct SectorExportReport {
+    /// Sector name.
     pub sector: String,
+    /// Sector X coordinate.
     pub sector_x: u8,
+    /// Sector Y coordinate.
     pub sector_y: u8,
+    /// Terrain level of detail used for export.
     pub lod_used: u8,
+    /// Pixels per tile used for the baked atlas.
     pub tile_px_used: usize,
+    /// Number of terrain vertices.
     pub terrain_verts: usize,
+    /// Number of terrain triangles.
     pub terrain_tris: usize,
+    /// Mean Y component of the terrain normals.
     pub terrain_avg_normal_y: f32,
+    /// Number of tile textures resolved.
     pub tile_textures_resolved: usize,
+    /// Names of tile textures that could not be resolved.
     pub tile_textures_missing: Vec<String>,
+    /// Number of source object instances.
     pub objects_total: usize,
+    /// Number of object instances placed in the scene.
     pub objects_placed: usize,
+    /// Number of grass instances placed in the scene.
     pub grass_instances_placed: usize,
+    /// Number of distinct object meshes included.
     pub unique_object_meshes: usize,
+    /// Mesh identifiers for objects that could not be resolved.
     pub objects_orphan_ids: Vec<u32>,
+    /// Median object height offset from terrain, when available.
     pub object_height_offset_median: Option<f32>,
+    /// Tenth percentile of object height offsets, when available.
     pub object_height_offset_p10: Option<f32>,
+    /// Ninetieth percentile of object height offsets, when available.
     pub object_height_offset_p90: Option<f32>,
+    /// Number of navigation mesh vertices.
     pub navmesh_verts: usize,
+    /// Number of navigation mesh triangles.
     pub navmesh_tris: usize,
+    /// Size of the exported GLB in bytes.
     pub glb_bytes: usize,
+    /// Whether the GLB size guard was triggered.
     pub size_guard_triggered: bool,
 }
 
 /// Serialized JSON record for one placed object.
 #[derive(Debug, Clone, Serialize)]
 pub struct PlacedObjectJson {
+    /// Source mesh identifier.
     pub mesh_id: u32,
+    /// Resolved mesh name, if available.
     pub mesh_name: Option<String>,
+    /// Whether the mesh reference was resolved.
     pub resolved: bool,
+    /// Object translation in exported coordinates.
     pub translation: [f32; 3],
+    /// Object rotation as an XYZW quaternion.
     pub rotation_xyzw: [f32; 4],
+    /// Object scale along each axis.
     pub scale: [f32; 3],
+    /// Object height offset from terrain in meters.
     pub height_offset_m: f32,
 }
 
 /// Serialized JSON summary for `.att`.
 #[derive(Debug, Clone, Serialize)]
 pub struct AttSummaryJson {
+    /// Sector name.
     pub sector: String,
+    /// Number of cells across the attribute grid.
     pub width: usize,
+    /// Number of cells down the attribute grid.
     pub height: usize,
+    /// Number of walkable cells.
     pub walkable_cells: usize,
+    /// Number of blocked cells.
     pub blocked_cells: usize,
+    /// Counts of each stored attribute value.
     pub value_histogram: BTreeMap<String, usize>,
+    /// Counts of cells with each attribute bit set.
     pub bit_counts: BTreeMap<u8, usize>,
+    /// Known names for attribute bits.
     pub bit_names: BTreeMap<u8, String>,
 }
 
 /// Serialized JSON export for sector NavMesh.
 #[derive(Debug, Clone, Serialize)]
 pub struct NavMeshJson {
+    /// Sector name.
     pub sector: String,
+    /// Sector X coordinate.
     pub sector_x: u32,
+    /// Sector Y coordinate.
     pub sector_y: u32,
+    /// Navigation mesh vertices in exported coordinates.
     pub vertices: Vec<[f32; 3]>,
+    /// Triangle vertex indices.
     pub triangles: Vec<[u32; 3]>,
 }
 
 /// All in-memory outputs produced for a single sector export.
 pub struct SectorExportBundle {
+    /// Summary of the exported sector.
     pub report: SectorExportReport,
+    /// Serialized sector GLB.
     pub glb_bytes: Vec<u8>,
+    /// Placed-object records for JSON export.
     pub objects_json: Vec<PlacedObjectJson>,
+    /// Optional attribute-grid summary.
     pub att_summary: Option<AttSummaryJson>,
+    /// Optional attribute image as width, height and RGBA pixels.
     pub att_png_rgba: Option<(u32, u32, Vec<u8>)>,
+    /// Optional navigation mesh data for JSON export.
     pub navmesh_json: Option<NavMeshJson>,
+    /// Optional serialized navigation mesh GLB.
     pub navmesh_glb: Option<Vec<u8>>,
 }
 
@@ -1758,45 +1819,85 @@ pub fn build_world_map_sheet(
 /// Full-client map structural + continuity + objects-on-terrain + navmesh/att audit report.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ClientMapAuditReport {
+    /// Number of HGT files examined.
     pub hgt_total: usize,
+    /// Number of HGT files parsed successfully.
     pub hgt_ok: usize,
+    /// Number of HGT files that failed parsing.
     pub hgt_failed: usize,
+    /// Number of ATT files examined.
     pub att_total: usize,
+    /// Number of ATT files parsed successfully.
     pub att_ok: usize,
+    /// Number of empty ATT files skipped.
     pub att_skipped_empty: usize,
+    /// Number of ATT files that failed parsing.
     pub att_failed: usize,
+    /// Number of CLR files examined.
     pub clr_total: usize,
+    /// Number of CLR files parsed successfully.
     pub clr_ok: usize,
+    /// Number of CLR files that failed parsing.
     pub clr_failed: usize,
+    /// Number of AKM files examined.
     pub akm_total: usize,
+    /// Number of AKM files parsed successfully.
     pub akm_ok: usize,
+    /// Number of AKM files that failed parsing.
     pub akm_failed: usize,
+    /// Number of object placement files examined.
     pub zdat_total: usize,
+    /// Number of object placement files parsed successfully.
     pub zdat_ok: usize,
+    /// Number of object placement files that failed parsing.
     pub zdat_failed: usize,
+    /// Whether the navigation file parsed successfully.
     pub nvi_ok: bool,
+    /// Number of navigation cells.
     pub nvi_cells: usize,
+    /// Number of navigation vertices.
     pub nvi_verts: usize,
+    /// Number of navigation triangles.
     pub nvi_tris: usize,
+    /// Number of east-west terrain seam pairs examined.
     pub akm_ew_pairs: usize,
+    /// Median east-west terrain seam difference in meters.
     pub akm_ew_seam_median_m: f32,
+    /// Number of east-west seam measurements equal to zero.
     pub akm_ew_seam_exact_zero: usize,
+    /// Number of north-south terrain seam pairs examined.
     pub akm_ns_pairs: usize,
+    /// Median north-south terrain seam difference in meters.
     pub akm_ns_seam_median_m: f32,
+    /// Number of north-south seam measurements equal to zero.
     pub akm_ns_seam_exact_zero: usize,
+    /// Number of source object placements.
     pub total_placed_objects: usize,
+    /// Number of placements with resolved mesh references.
     pub resolved_placed_objects: usize,
+    /// Number of placements with unresolved mesh references.
     pub orphan_placed_objects: usize,
+    /// Number of distinct unresolved mesh identifiers.
     pub orphan_mesh_ids_unique: usize,
+    /// Tenth percentile of object height offsets in meters.
     pub object_height_offset_p10_m: f32,
+    /// Median object height offset in meters.
     pub object_height_offset_median_m: f32,
+    /// Ninetieth percentile of object height offsets in meters.
     pub object_height_offset_p90_m: f32,
+    /// Number of distinct AKM tile identifiers.
     pub akm_unique_tile_ids: usize,
+    /// Number of distinct tile identifiers resolved to textures.
     pub akm_resolved_tile_ids: usize,
+    /// Number of distinct tile identifiers without resolved textures.
     pub akm_orphan_tile_ids: usize,
+    /// Number of covered attribute-grid cells in rasterized navigation data.
     pub nvi_cells_rasterized: usize,
+    /// Percentage of covered attribute-grid cells accepted by `att_flags::is_walkable`.
     pub nvi_on_att_walkable_or_safe_pct: f32,
+    /// Percentage of covered attribute-grid cells with `FISHING_ALLOWED` set.
     pub nvi_on_att_deep_water_pct: f32,
+    /// Number of sectors missing companion files.
     pub sectors_missing_companions: usize,
 }
 

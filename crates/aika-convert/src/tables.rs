@@ -16,17 +16,29 @@ use std::path::{Path, PathBuf};
 /// Supported static binary tables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TableKind {
+    /// Item list table.
     ItemList,
+    /// Bone animation list.
     BoneAniList,
+    /// Animation table.
     AniTable,
+    /// Valid animation indices.
     ValidIndex,
+    /// Object mesh list.
     MeshList,
+    /// Level-of-detail mesh list.
     LodList,
+    /// Mesh texture list.
     MeshTextureList,
+    /// Skill data table.
     SkillData,
+    /// Server list table.
     Sl,
+    /// Mob position table.
     MobPos,
+    /// NPC position table.
     NpcPos,
+    /// Animation information table.
     An2Info,
 }
 
@@ -267,10 +279,15 @@ fn serialize_json<T: Serialize>(value: &T) -> Vec<u8> {
 /// Summary of a single cross-reference check.
 #[derive(Debug, Clone, Serialize)]
 pub struct RefCheckSummary {
+    /// Name of the reference check.
     pub check: String,
+    /// Number of references checked.
     pub total_refs: usize,
+    /// Number of resolved references.
     pub resolved: usize,
+    /// Number of unresolved references.
     pub unresolved: usize,
+    /// Sample of unresolved references.
     pub sample_orphans: Vec<String>,
 }
 

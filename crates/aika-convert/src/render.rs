@@ -8,6 +8,7 @@ use crate::{write_png_rgba, ConvertError};
 use aika_ir::{AlphaModeIr, StaticMeshIr};
 use std::path::Path;
 
+/// Projection direction used for preview rendering.
 #[derive(Debug, Clone, Copy)]
 enum ViewAxis {
     /// Camera on `+Z` looking toward `-Z` (`u = +X`, `v = +Y`, depth = `+Z`).

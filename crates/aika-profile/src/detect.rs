@@ -10,20 +10,30 @@ use std::path::{Path, PathBuf};
 /// Evaluation result of a single `[[detect.signature]]` rule.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SignatureMatch {
+    /// Human-readable summary of the detection rule.
     pub summary: String,
+    /// Score awarded when the rule matches.
     pub weight: u32,
+    /// Whether the rule matched the client.
     pub matched: bool,
+    /// Details of the rule evaluation.
     pub detail: String,
 }
 
 /// Total score and per-signature breakdown for a single candidate profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProfileScore {
+    /// Identifier of the scored profile.
     pub profile_id: String,
+    /// Human-readable profile name.
     pub display_name: String,
+    /// Confidence status of this profile or specification.
     pub status: ProfileStatus,
+    /// Total score awarded to this profile.
     pub score: u32,
+    /// Minimum score needed for this profile to qualify.
     pub min_score: u32,
+    /// Per-rule evaluation results.
     pub matches: Vec<SignatureMatch>,
 }
 
@@ -31,9 +41,17 @@ pub struct ProfileScore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DetectionOutcome {
     /// A single unique profile reached `min_score` with strictly highest score.
-    Matched(Box<VersionProfile>),
+    Matched(
+        /// The uniquely selected profile.
+        Box<VersionProfile>,
+    ),
     /// Two or more top profiles tied at `score >= min_score`; user must specify `--profile <id>`.
-    Ambiguous { tied_ids: Vec<String>, score: u32 },
+    Ambiguous {
+        /// Identifiers of profiles sharing the highest qualifying score.
+        tied_ids: Vec<String>,
+        /// Highest score shared by the tied profiles.
+        score: u32,
+    },
     /// No profile reached its `min_score`; user must specify `--profile <id>`.
     Unknown,
 }
@@ -41,7 +59,9 @@ pub enum DetectionOutcome {
 /// Complete detection report including all scored candidates for debugging.
 #[derive(Debug, Clone)]
 pub struct DetectionReport {
+    /// Final profile detection outcome.
     pub outcome: DetectionOutcome,
+    /// Scores and rule results for all candidates.
     pub candidates: Vec<ProfileScore>,
 }
 
@@ -355,19 +375,32 @@ pub fn simple_regex_match(pattern: &str, text: &str) -> bool {
     }
 }
 
+/// Atom supported by the lightweight pattern matcher.
 #[derive(Debug, Clone, Copy)]
 enum Atom {
+    /// Matches any single character.
     Any,
+    /// Matches a digit.
     Digit,
+    /// Matches a word character.
     Word,
-    Literal(char),
+    /// Matches the contained literal character.
+    Literal(
+        /// Character to match literally.
+        char,
+    ),
 }
 
+/// Repetition qualifier for a pattern atom.
 #[derive(Debug, Clone, Copy)]
 enum Quant {
+    /// Match exactly one occurrence.
     One,
+    /// Match zero or more occurrences.
     ZeroOrMore,
+    /// Match one or more occurrences.
     OneOrMore,
+    /// Match zero or one occurrence.
     ZeroOrOne,
 }
 

@@ -23,16 +23,25 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
+/// Category of assets processed by the full-client batch converter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BatchKind {
+    /// Texture images.
     Textures,
+    /// Structured client tables.
     Tables,
+    /// Static meshes.
     Meshes,
+    /// Assembled skinned characters.
     Characters,
+    /// Skeletal animations.
     Animations,
+    /// Map sectors.
     Maps,
+    /// Visual effects.
     Effects,
+    /// User-interface assets.
     Ui,
 }
 
@@ -65,22 +74,35 @@ impl BatchKind {
     }
 }
 
+/// One item that failed batch conversion.
 #[derive(Debug, Clone, Serialize)]
 pub struct BatchFailure {
+    /// Source item that could not be converted.
     pub item: String,
+    /// Error reported for the item.
     pub error: String,
 }
 
+/// Outcome and measurements for one batch category.
 #[derive(Debug, Clone, Serialize)]
 pub struct BatchKindReport {
+    /// Batch category represented by this report.
     pub kind: String,
+    /// Number of items considered.
     pub total: usize,
+    /// Number of items converted successfully.
     pub converted: usize,
+    /// Number of items skipped.
     pub skipped: usize,
+    /// Number of items that failed conversion.
     pub failed: usize,
+    /// Total size in bytes of files present in the category output directory.
     pub output_bytes: u64,
+    /// Elapsed processing time in seconds.
     pub elapsed_secs: f64,
+    /// Exported-name collisions resolved during the batch.
     pub collisions: Vec<NameCollision>,
+    /// Per-item conversion failures.
     pub failures: Vec<BatchFailure>,
 }
 

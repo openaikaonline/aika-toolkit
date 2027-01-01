@@ -24,6 +24,7 @@ pub const PLACEHOLDER_GREY: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
 /// Case-insensitive texture stem resolver backed by `Texture/MeshTextureList.bin` and client `.jit` files.
 #[derive(Debug, Default)]
 pub struct TextureResolver {
+    /// Texture paths indexed by normalized filename stem.
     by_stem: HashMap<String, PathBuf>,
 }
 
@@ -222,8 +223,11 @@ pub fn resolve_mesh_target(
 /// Per-material alpha classification recorded in JSON export reports.
 #[derive(Debug, Clone, Serialize)]
 pub struct MaterialAlphaInfo {
+    /// Material name.
     pub material: String,
+    /// Selected alpha mode.
     pub alpha_mode: String,
+    /// Reason for the classification.
     pub reason: String,
 }
 
@@ -488,33 +492,57 @@ pub fn ms3_to_static_ir(
     (ir, resolved_count, unresolved)
 }
 
+/// Result of processing one static mesh.
 #[derive(Debug, Clone, Serialize)]
 pub struct MeshExportRecord {
+    /// Source mesh path relative to the input root.
     pub rel_path: String,
+    /// Outcome of processing the mesh.
     pub status: String,
+    /// Detected vertex format, when available.
     pub vertex_format: Option<String>,
+    /// Number of decoded mesh chunks.
     pub chunks: usize,
+    /// Number of exported primitives.
     pub primitives: usize,
+    /// Number of exported vertices.
     pub vertices: usize,
+    /// Number of exported triangles.
     pub triangles: usize,
+    /// Number of texture references resolved.
     pub textures_resolved: usize,
+    /// Texture references that could not be resolved.
     pub unresolved_textures: Vec<String>,
+    /// Alpha classifications for exported materials.
     pub material_alpha: Vec<MaterialAlphaInfo>,
+    /// Size of the generated GLB in bytes.
     pub glb_bytes: usize,
+    /// Error description, if processing failed.
     pub error: Option<String>,
 }
 
+/// Summary of a batch of static mesh exports.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct MeshBatchReport {
+    /// Number of source meshes examined.
     pub total: usize,
+    /// Number of meshes converted successfully.
     pub ok: usize,
+    /// Number of empty mesh placeholders.
     pub empty_placeholders: usize,
+    /// Number of meshes that failed processing.
     pub failed: usize,
+    /// Mesh counts grouped by vertex format.
     pub by_vertex_format: BTreeMap<String, usize>,
+    /// Total number of resolved texture references.
     pub total_textures_resolved: usize,
+    /// Total number of unresolved texture references.
     pub total_textures_unresolved: usize,
+    /// Counts grouped by unresolved texture name.
     pub unresolved_texture_counts: BTreeMap<String, usize>,
+    /// Records for meshes that failed processing.
     pub failures: Vec<MeshExportRecord>,
+    /// Per-mesh processing results.
     pub records: Vec<MeshExportRecord>,
 }
 
