@@ -39,9 +39,7 @@ pub use aika_ir::{
     BoneChannelIr, BoneIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr, SkinnedCharacterIr,
     SkinnedPrimitiveIr, StaticMeshIr, TextureIr,
 };
-pub use aika_profile::{
-    ClientConfig, DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile,
-};
+pub use aika_profile::{DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile};
 pub use animations::{
     an2_to_clip_ir, an2_to_clip_ir_with_fps, audit_client_an2, build_events_sidecar,
     d3d9_quat_to_gltf, evaluate_animation_frame, evaluate_clip_motion_sanity,
@@ -227,7 +225,7 @@ pub enum ConvertError {
         String,
     ),
 
-    /// Configuration or profile resolution failed.
+    /// Profile resolution or client-directory selection failed.
     #[error(transparent)]
     Profile(
         /// Underlying profile error.

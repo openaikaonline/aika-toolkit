@@ -2,9 +2,11 @@
 //!
 //! - Standard `cargo test` verifies the internal SHA-256 helper against NIST test vectors
 //!   without requiring any game assets.
-//! - `cargo test --features real-assets` validates `tests/golden/jit.sha256` against the
-//!   user's configured client directory (`AIKA_CLIENT_DIR` or `aika.toml`), skipping
-//!   gracefully when no client directory is configured.
+//! - `cargo test-real --client-dir <PATH>` validates `tests/golden/jit.sha256` against the
+//!   supplied client directory, skipping when no directory was supplied.
+
+#[cfg(feature = "real-assets")]
+mod support;
 
 /// Pure-Rust FIPS 180-4 SHA-256 implementation for asset-free golden hash verification.
 fn sha256_hex(data: &[u8]) -> String {
@@ -101,28 +103,19 @@ fn sha256_matches_nist_vectors() {
 #[test]
 fn verify_golden_jit_hashes_against_configured_client() {
     use aika_convert::{decode_jit_file, DetectionOutcome, ProfileRegistry};
-    use aika_profile::resolve_client;
     use std::fs;
     use std::path::PathBuf;
 
-    let resolved = match resolve_client(None, None, None) {
-        Ok(r) if r.path.is_dir() => r,
-        Ok(r) => {
-            eprintln!(
-                "skipping golden .jit test: configured client dir does not exist ({})",
-                r.path.display()
-            );
-            return;
-        }
-        Err(_) => {
-            eprintln!("skipping golden .jit test: set AIKA_CLIENT_DIR or create aika.toml to run");
+    let client_dir = match support::client_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("skipping golden .jit test: run `cargo test-real --client-dir <PATH>`");
             return;
         }
     };
 
-    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-        .expect("load profiles");
-    let profile = match reg.detect(&resolved.path).expect("detect profile").outcome {
+    let reg = ProfileRegistry::load_builtins().expect("load profiles");
+    let profile = match reg.detect(&client_dir).expect("detect profile").outcome {
         DetectionOutcome::Matched(p) => *p,
         other => panic!("expected unique profile match for golden .jit test, got {other:?}"),
     };
@@ -154,7 +147,7 @@ fn verify_golden_jit_hashes_against_configured_client() {
         if prof_id != profile.id {
             continue;
         }
-        let full_path = resolved.path.join(rel_path);
+        let full_path = client_dir.join(rel_path);
         assert!(
             full_path.is_file(),
             "golden .jit asset missing for profile {}: {}",

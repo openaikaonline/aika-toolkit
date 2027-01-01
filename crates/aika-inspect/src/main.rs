@@ -17,21 +17,13 @@ use std::process::ExitCode;
     about = "Read-only inspector for Aika Online asset files and client profiles"
 )]
 struct Cli {
-    /// Path to your game client directory (overrides --client, AIKA_CLIENT_DIR, and aika.toml).
+    /// Path to the game client directory (required by commands that access client assets).
     #[arg(long, global = true)]
     client_dir: Option<PathBuf>,
-
-    /// Named client entry from `aika.toml` (`[[client]] name`).
-    #[arg(long, global = true)]
-    client: Option<String>,
 
     /// Override automatic profile detection with a specific profile ID.
     #[arg(long, global = true)]
     profile: Option<String>,
-
-    /// Path to a custom `aika.toml` configuration file.
-    #[arg(long, global = true)]
-    config: Option<PathBuf>,
 
     /// Selected command.
     #[command(subcommand)]
@@ -43,7 +35,7 @@ struct Cli {
 enum Commands {
     /// List asset files or print a grouped folder/extension summary.
     List {
-        /// Directory to inspect (defaults to configured client dir).
+        /// Directory to inspect (defaults to --client-dir).
         dir: Option<PathBuf>,
 
         /// Filter by file extension (e.g. `jit`, `msh`, `bin`).
@@ -61,7 +53,7 @@ enum Commands {
 
     /// Inspect a single asset file header/entropy or detect a client directory profile.
     Info {
-        /// File or client directory to inspect (defaults to configured client dir).
+        /// File or client directory to inspect (defaults to --client-dir).
         path: Option<PathBuf>,
     },
 
@@ -266,12 +258,8 @@ fn collect_files(
     Ok(())
 }
 
-fn cmd_profile_detect(
-    client_root: &Path,
-    override_id: Option<&str>,
-    extra_dir: Option<&Path>,
-) -> Result<(), String> {
-    let registry = ProfileRegistry::load_with_extra_dir(extra_dir).map_err(|e| e.to_string())?;
+fn cmd_profile_detect(client_root: &Path, override_id: Option<&str>) -> Result<(), String> {
+    let registry = ProfileRegistry::load_builtins().map_err(|e| e.to_string())?;
 
     if let Some(id) = override_id {
         let p = registry
@@ -329,16 +317,12 @@ fn cmd_profile_detect(
     Ok(())
 }
 
-fn cmd_info(
-    path: PathBuf,
-    override_id: Option<&str>,
-    extra_dir: Option<&Path>,
-) -> Result<(), String> {
+fn cmd_info(path: PathBuf, override_id: Option<&str>) -> Result<(), String> {
     let meta =
         fs::metadata(&path).map_err(|e| format!("unable to access {}: {e}", path.display()))?;
 
     if meta.is_dir() {
-        return cmd_profile_detect(&path, override_id, extra_dir);
+        return cmd_profile_detect(&path, override_id);
     }
 
     let file_size = meta.len();
@@ -462,14 +446,9 @@ fn read_head(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-fn resolve_relative_to_client(
-    path: PathBuf,
-    client_dir: Option<&Path>,
-    client_name: Option<&str>,
-    config: Option<&Path>,
-) -> PathBuf {
+fn resolve_relative_to_client(path: PathBuf, client_dir: Option<&Path>) -> PathBuf {
     if !path.exists() {
-        if let Ok(resolved) = resolve_client(client_dir, client_name, config) {
+        if let Ok(resolved) = resolve_client(client_dir) {
             let candidate = resolved.path.join(&path);
             if candidate.exists() {
                 return candidate;
@@ -489,50 +468,24 @@ fn main() -> ExitCode {
             summary,
         } => {
             let target = match dir {
-                Some(p) => Ok(resolve_relative_to_client(
-                    p,
-                    cli.client_dir.as_deref(),
-                    cli.client.as_deref(),
-                    cli.config.as_deref(),
-                )),
-                None => resolve_client(
-                    cli.client_dir.as_deref(),
-                    cli.client.as_deref(),
-                    cli.config.as_deref(),
-                )
-                .map(|r| r.path)
-                .map_err(|e| e.to_string()),
+                Some(p) => Ok(resolve_relative_to_client(p, cli.client_dir.as_deref())),
+                None => resolve_client(cli.client_dir.as_deref())
+                    .map(|r| r.path)
+                    .map_err(|e| e.to_string()),
             };
             target.and_then(|root| cmd_list(root, ext, depth, summary))
         }
         Commands::Info { path } => match path {
             Some(p) => {
-                let p = resolve_relative_to_client(
-                    p,
-                    cli.client_dir.as_deref(),
-                    cli.client.as_deref(),
-                    cli.config.as_deref(),
-                );
-                cmd_info(p, cli.profile.as_deref(), None)
+                let p = resolve_relative_to_client(p, cli.client_dir.as_deref());
+                cmd_info(p, cli.profile.as_deref())
             }
-            None => resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .map_err(|e| e.to_string())
-            .and_then(|r| {
-                let prof = cli.profile.as_deref().or(r.profile_hint.as_deref());
-                cmd_info(r.path, prof, r.extra_profiles_dir.as_deref())
-            }),
+            None => resolve_client(cli.client_dir.as_deref())
+                .map_err(|e| e.to_string())
+                .and_then(|r| cmd_info(r.path, cli.profile.as_deref())),
         },
         Commands::Hex { file, offset, len } => {
-            let file = resolve_relative_to_client(
-                file,
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            );
+            let file = resolve_relative_to_client(file, cli.client_dir.as_deref());
             cmd_hex(file, &offset, &len)
         }
         Commands::Profile {
@@ -556,16 +509,9 @@ fn main() -> ExitCode {
                         Ok(())
                     })
             } else {
-                resolve_client(
-                    cli.client_dir.as_deref(),
-                    cli.client.as_deref(),
-                    cli.config.as_deref(),
-                )
-                .map_err(|e| e.to_string())
-                .and_then(|r| {
-                    let prof = cli.profile.as_deref().or(r.profile_hint.as_deref());
-                    cmd_profile_detect(&r.path, prof, r.extra_profiles_dir.as_deref())
-                })
+                resolve_client(cli.client_dir.as_deref())
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| cmd_profile_detect(&r.path, cli.profile.as_deref()))
             }
         }
     };
@@ -603,20 +549,42 @@ mod tests {
     #[cfg(feature = "real-assets")]
     #[test]
     fn detects_profile_for_configured_client() {
-        let resolved = match resolve_client(None, None, None) {
-            Ok(r) if r.path.is_dir() => r,
+        let client_dir = match std::env::var_os("AIKA_TEST_CLIENT_DIR") {
+            Some(dir) if !dir.is_empty() && Path::new(&dir).is_dir() => PathBuf::from(dir),
             _ => {
-                eprintln!("skipping real-assets profile test: no client directory configured");
+                eprintln!(
+                    "skipping real-assets profile test: run `cargo test-real --client-dir <PATH>`"
+                );
                 return;
             }
         };
-        let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-            .expect("load profiles");
-        let rep = reg.detect(&resolved.path).expect("detect profile");
+        let reg = ProfileRegistry::load_builtins().expect("load profiles");
+        let rep = reg.detect(&client_dir).expect("detect profile");
         assert!(
             matches!(rep.outcome, DetectionOutcome::Matched(_)),
             "expected unique matched profile, got {:?}",
             rep.outcome
         );
+    }
+
+    #[test]
+    fn client_dir_is_accepted_before_and_after_the_subcommand() {
+        let before =
+            Cli::try_parse_from(["aika-inspect", "--client-dir", "/client", "list"]).unwrap();
+        let after =
+            Cli::try_parse_from(["aika-inspect", "list", "--client-dir", "/client"]).unwrap();
+        assert_eq!(before.client_dir.as_deref(), Some(Path::new("/client")));
+        assert_eq!(after.client_dir.as_deref(), Some(Path::new("/client")));
+    }
+
+    #[test]
+    fn removed_client_configuration_flags_are_rejected() {
+        assert!(Cli::try_parse_from(["aika-inspect", "--client", "main", "profile"]).is_err());
+        assert!(Cli::try_parse_from(["aika-inspect", "--config", "aika.toml", "profile"]).is_err());
+    }
+
+    #[test]
+    fn resolve_client_rejects_a_missing_client_dir() {
+        assert!(resolve_client(None).is_err());
     }
 }

@@ -1,18 +1,15 @@
-//! Data-driven client version profiles, weighted signature detection, and client configuration.
+//! Data-driven client version profiles, weighted signature detection, and client-directory selection.
 //!
 //! Built-in profiles are embedded from `profiles/*.toml` via `include_str!`.
-//! Additional profiles can be loaded at runtime from `extra_profiles_dir` in `aika.toml`.
+//! Additional profiles can be loaded at runtime with [`ProfileRegistry::load_with_extra_dir`].
 //! Profile detection relies exclusively on binary signatures (never on folder or server names).
 
 pub mod asset_layout;
-pub mod config;
+pub mod client;
 pub mod detect;
 pub mod schema;
 
-pub use config::{
-    resolve_client, resolve_client_dir, ClientConfig, ConfiguredClient, ResolvedClient,
-    CONFIG_FILE_NAME, ENV_CLIENT_DIR,
-};
+pub use client::{resolve_client, ResolvedClient};
 pub use detect::{DetectionOutcome, DetectionReport, ProfileScore, SignatureMatch};
 pub use schema::{
     AniTableSpec, BoneAniListTableSpec, DetectSpec, FeaturesSpec, FormatsSpec, ItemListTableSpec,
@@ -43,27 +40,12 @@ pub fn is_skipped_dir_name(name: &str) -> bool {
     SKIPPED_DIRS.iter().any(|&ex| ex == lower)
 }
 
-/// Errors encountered while loading configuration or profiles.
+/// Errors encountered while loading profiles or resolving the client directory.
 #[derive(Debug, Error)]
 pub enum ProfileError {
-    /// No client directory could be resolved from the available configuration.
-    #[error(
-        "no client directory configured. Provide one via:\n  \
-         1. --client-dir <PATH>\n  \
-         2. --client <NAME> (defined in `{CONFIG_FILE_NAME}`)\n  \
-         3. {ENV_CLIENT_DIR}=<PATH> environment variable\n  \
-         4. `{CONFIG_FILE_NAME}` (copy `aika.example.toml` to `{CONFIG_FILE_NAME}` and set `[[client]]`)"
-    )]
+    /// No client directory was supplied on the command line.
+    #[error("no client directory provided; pass --client-dir <PATH>")]
     MissingClientDir,
-
-    /// The requested client name is absent from the configuration.
-    #[error("configured client `{name}` not found in {path}")]
-    UnknownConfiguredClient {
-        /// Requested configured client name.
-        name: String,
-        /// Path associated with the operation.
-        path: PathBuf,
-    },
 
     /// Error message: `client directory does not exist: {0}`.
     #[error("client directory does not exist: {0}")]
@@ -559,27 +541,13 @@ mod tests {
     }
 
     #[test]
-    fn config_precedence_supports_named_clients() {
-        let dir = unique_temp_dir("cfg_named");
-        let cfg_path = dir.join("aika.toml");
-        fs::write(
-            &cfg_path,
-            "default_client = \"main\"\n\
-             output_dir = \"out\"\n\
-             [[client]]\nname = \"main\"\npath = \"/tmp/one\"\nprofile = \"auto\"\n\
-             [[client]]\nname = \"alt\"\npath = \"/tmp/two\"\nprofile = \"header12_suffix11_sl72\"\n",
-        )
-        .expect("write config");
+    fn resolve_client_requires_an_explicit_directory() {
+        assert!(matches!(
+            resolve_client(None),
+            Err(ProfileError::MissingClientDir)
+        ));
 
-        let r1 = resolve_client(None, Some("alt"), Some(&cfg_path)).expect("alt client");
-        assert_eq!(r1.path, PathBuf::from("/tmp/two"));
-        assert_eq!(r1.profile_hint.as_deref(), Some("header12_suffix11_sl72"));
-        assert_eq!(r1.output_dir, Some(PathBuf::from("out")));
-
-        let r2 = resolve_client(Some(Path::new("/explicit")), Some("alt"), Some(&cfg_path))
-            .expect("explicit wins");
-        assert_eq!(r2.path, PathBuf::from("/explicit"));
-
-        let _ = fs::remove_dir_all(&dir);
+        let resolved = resolve_client(Some(Path::new("/explicit"))).expect("explicit directory");
+        assert_eq!(resolved.path, PathBuf::from("/explicit"));
     }
 }

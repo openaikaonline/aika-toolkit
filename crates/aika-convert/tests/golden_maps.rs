@@ -2,8 +2,11 @@
 //!
 //! - Standard `cargo test` verifies synthetic terrain + instanced scene `.glb` generation,
 //!   upward terrain normals, `.att` rendering, and deterministic output.
-//! - `cargo test --features real-assets` validates `tests/golden/maps.sha256` against the
-//!   configured client (`AIKA_CLIENT_DIR` or `aika.toml`) filtered by detected profile ID.
+//! - `cargo test-real --client-dir <PATH>` validates `tests/golden/maps.sha256` against the
+//!   supplied client filtered by detected profile ID.
+
+#[cfg(feature = "real-assets")]
+mod support;
 
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -168,29 +171,20 @@ fn verify_golden_map_hashes_against_configured_client() {
         assemble_sector_scene, parse_sector_id, DetectionOutcome, ProfileRegistry,
         SectorExportOptions,
     };
-    use aika_profile::resolve_client;
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::PathBuf;
 
-    let resolved = match resolve_client(None, None, None) {
-        Ok(r) if r.path.is_dir() => r,
-        Ok(r) => {
-            eprintln!(
-                "skipping golden map test: configured client dir does not exist ({})",
-                r.path.display()
-            );
-            return;
-        }
-        Err(_) => {
-            eprintln!("skipping golden map test: set AIKA_CLIENT_DIR or create aika.toml to run");
+    let client_dir = match support::client_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("skipping golden map test: run `cargo test-real --client-dir <PATH>`");
             return;
         }
     };
 
-    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-        .expect("registry");
-    let profile = match reg.detect(&resolved.path).expect("detect").outcome {
+    let reg = ProfileRegistry::load_builtins().expect("registry");
+    let profile = match reg.detect(&client_dir).expect("detect").outcome {
         DetectionOutcome::Matched(prof) => *prof,
         other => panic!("expected matched profile, got {other:?}"),
     };
@@ -226,13 +220,13 @@ fn verify_golden_map_hashes_against_configured_client() {
         return;
     }
 
-    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
+    let update = support::update_goldens();
     let opts = SectorExportOptions::default();
     let mut verified = 0usize;
     let mut new_hashes: BTreeMap<(String, String), String> = BTreeMap::new();
     for (sec, checks) in &by_sector {
         let (sx, sy) = parse_sector_id(sec).expect("valid sector id");
-        let bundle = assemble_sector_scene(&resolved.path, &profile, sx, sy, &opts)
+        let bundle = assemble_sector_scene(&client_dir, &profile, sx, sy, &opts)
             .unwrap_or_else(|e| panic!("assemble {sec} failed: {e}"));
         for (kind, expected_hash) in checks {
             let actual = match kind.as_str() {

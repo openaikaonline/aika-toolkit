@@ -2,8 +2,11 @@
 //!
 //! - Standard `cargo test` runs synthetic `.MS3` -> `.glb` determinism and coordinate-system
 //!   outward-normal verification without game assets.
-//! - `cargo test --features real-assets` validates `tests/golden/ms3.sha256` against the
-//!   configured client (`AIKA_CLIENT_DIR` or `aika.toml`) filtered by detected profile ID.
+//! - `cargo test-real --client-dir <PATH>` validates `tests/golden/ms3.sha256` against the
+//!   supplied client filtered by detected profile ID.
+
+#[cfg(feature = "real-assets")]
+mod support;
 
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -172,28 +175,19 @@ fn verify_golden_ms3_hashes_against_configured_client() {
     use aika_convert::{
         convert_ms3_bytes_to_glb, DetectionOutcome, ProfileRegistry, TextureResolver,
     };
-    use aika_profile::resolve_client;
     use std::fs;
     use std::path::PathBuf;
 
-    let resolved = match resolve_client(None, None, None) {
-        Ok(r) if r.path.is_dir() => r,
-        Ok(r) => {
-            eprintln!(
-                "skipping golden .MS3 test: configured client dir does not exist ({})",
-                r.path.display()
-            );
-            return;
-        }
-        Err(_) => {
-            eprintln!("skipping golden .MS3 test: set AIKA_CLIENT_DIR or create aika.toml to run");
+    let client_dir = match support::client_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("skipping golden .MS3 test: run `cargo test-real --client-dir <PATH>`");
             return;
         }
     };
 
-    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-        .expect("load profiles");
-    let profile = match reg.detect(&resolved.path).expect("detect profile").outcome {
+    let reg = ProfileRegistry::load_builtins().expect("load profiles");
+    let profile = match reg.detect(&client_dir).expect("detect profile").outcome {
         DetectionOutcome::Matched(p) => *p,
         other => panic!("expected unique profile match for golden .MS3 test, got {other:?}"),
     };
@@ -209,8 +203,8 @@ fn verify_golden_ms3_hashes_against_configured_client() {
         .join("ms3.sha256");
     let contents = fs::read_to_string(&golden_file).expect("read tests/golden/ms3.sha256");
 
-    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
-    let tex_resolver = TextureResolver::from_client_dir(&resolved.path);
+    let update = support::update_goldens();
+    let tex_resolver = TextureResolver::from_client_dir(&client_dir);
     let mut checked = 0usize;
     let mut updated_lines: Vec<String> = Vec::new();
     for line in contents.lines() {
@@ -231,7 +225,7 @@ fn verify_golden_ms3_hashes_against_configured_client() {
             updated_lines.push(line.to_string());
             continue;
         }
-        let full_path = resolved.path.join(rel_path);
+        let full_path = client_dir.join(rel_path);
         assert!(
             full_path.is_file(),
             "golden .MS3 asset missing for profile {}: {}",

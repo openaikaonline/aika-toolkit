@@ -32,21 +32,13 @@ use std::process::ExitCode;
     about = "Convert Aika Online game assets into open formats (PNG, glTF 2.0, JSON)"
 )]
 struct Cli {
-    /// Path to your game client directory (overrides --client, AIKA_CLIENT_DIR, and aika.toml).
+    /// Path to the game client directory (required by commands that access client assets).
     #[arg(long, global = true)]
     client_dir: Option<PathBuf>,
-
-    /// Named client entry from `aika.toml` (`[[client]] name`).
-    #[arg(long, global = true)]
-    client: Option<String>,
 
     /// Override auto-detected profile with a specific profile ID.
     #[arg(long, global = true)]
     profile: Option<String>,
-
-    /// Path to a custom `aika.toml` configuration file.
-    #[arg(long, global = true)]
-    config: Option<PathBuf>,
 
     /// Selected command.
     #[command(subcommand)]
@@ -58,7 +50,7 @@ struct Cli {
 enum Commands {
     /// Convert a `.jit`, `.jit_old`, `.dds` or `.tga` texture file or directory to PNG.
     Texture {
-        /// Single texture file or directory to convert (defaults to configured client dir).
+        /// Single texture file or directory to convert (defaults to --client-dir).
         input: Option<PathBuf>,
 
         /// Output PNG file or directory (default: `out/textures/`).
@@ -124,7 +116,7 @@ enum Commands {
 
     /// Convert one or more static `.MS3` meshes into glTF 2.0 (`.glb`) with embedded PNG textures.
     Mesh {
-        /// `.MS3` file, folder, `MeshList.bin` ID, or mesh name (defaults to configured client dir).
+        /// `.MS3` file, folder, `MeshList.bin` ID, or mesh name (defaults to --client-dir).
         target: Option<String>,
 
         /// Output `.glb` file or directory (default: `<output_dir>/meshes/`).
@@ -259,7 +251,7 @@ enum Commands {
         report_json: Option<PathBuf>,
     },
 
-    /// Audit 100% of `.bon` and `.msh` files in the configured client (structural + bind-pose identity).
+    /// Audit 100% of `.bon` and `.msh` files in the client directory (structural + bind-pose identity).
     SkinAudit {
         /// Write full JSON audit report to this path.
         #[arg(long)]
@@ -330,7 +322,7 @@ enum Commands {
         sector_px: usize,
     },
 
-    /// Audit 100% of terrain, placement, and navmesh files in the configured client.
+    /// Audit 100% of terrain, placement, and navmesh files in the client directory.
     MapAudit {
         /// Write full JSON audit report to this path.
         #[arg(long)]
@@ -449,10 +441,8 @@ enum Commands {
     },
 }
 
-fn base_output_dir(resolved: Option<&ResolvedClient>) -> PathBuf {
-    resolved
-        .and_then(|r| r.output_dir.clone())
-        .unwrap_or_else(|| PathBuf::from("out"))
+fn base_output_dir() -> PathBuf {
+    PathBuf::from("out")
 }
 
 fn resolve_relative_input(path: PathBuf, resolved: Option<&ResolvedClient>) -> PathBuf {
@@ -465,13 +455,6 @@ fn resolve_relative_input(path: PathBuf, resolved: Option<&ResolvedClient>) -> P
         }
     }
     path
-}
-
-fn effective_profile_override<'a>(
-    cli_profile: Option<&'a str>,
-    resolved: &'a ResolvedClient,
-) -> Option<&'a str> {
-    cli_profile.or(resolved.profile_hint.as_deref())
 }
 
 fn default_textures_out(base: &Path) -> PathBuf {
@@ -489,9 +472,8 @@ fn default_meshes_out(base: &Path) -> PathBuf {
 fn resolve_profile(
     client_root: &Path,
     override_id: Option<&str>,
-    extra_dir: Option<&Path>,
 ) -> Result<VersionProfile, ConvertError> {
-    let reg = ProfileRegistry::load_with_extra_dir(extra_dir)?;
+    let reg = ProfileRegistry::load_builtins()?;
     if let Some(id) = override_id {
         return reg.get(id).cloned().ok_or_else(|| {
             ConvertError::InvalidArgument(format!(
@@ -524,23 +506,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             dry_run,
             report_json,
         } => {
-            let resolved_client = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .ok();
-            let base_out = base_output_dir(resolved_client.as_ref());
+            let resolved_client = resolve_client(cli.client_dir.as_deref()).ok();
+            let base_out = base_output_dir();
             let input_path = match input {
                 Some(p) => resolve_relative_input(p, resolved_client.as_ref()),
-                None => {
-                    resolve_client(
-                        cli.client_dir.as_deref(),
-                        cli.client.as_deref(),
-                        cli.config.as_deref(),
-                    )?
-                    .path
-                }
+                None => resolve_client(cli.client_dir.as_deref())?.path,
             };
 
             if input_path.is_file() {
@@ -627,17 +597,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             cols,
             tile_size,
         } => {
-            let resolved_client = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .ok();
-            let out = out.unwrap_or_else(|| {
-                base_output_dir(resolved_client.as_ref())
-                    .join("textures")
-                    .join("contact_sheet.png")
-            });
+            let resolved_client = resolve_client(cli.client_dir.as_deref()).ok();
+            let out =
+                out.unwrap_or_else(|| base_output_dir().join("textures").join("contact_sheet.png"));
             let labeled: Vec<(String, PathBuf)> = inputs
                 .into_iter()
                 .map(|p| {
@@ -666,18 +628,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             check_refs,
             warn_checksum,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let base_out = base_output_dir(Some(&resolved));
-            let prof_override = effective_profile_override(cli.profile.as_deref(), &resolved);
-            let profile = resolve_profile(
-                &resolved.path,
-                prof_override,
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let base_out = base_output_dir();
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let policy = if warn_checksum {
                 ChecksumPolicy::Warn
             } else {
@@ -805,19 +758,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             dry_run,
             report_json,
         } => {
-            let resolved_client = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .ok();
+            let resolved_client = resolve_client(cli.client_dir.as_deref()).ok();
 
             let (client_root, profile) = if let Some(ref rc) = resolved_client {
-                let prof = resolve_profile(
-                    &rc.path,
-                    effective_profile_override(cli.profile.as_deref(), rc),
-                    rc.extra_profiles_dir.as_deref(),
-                )?;
+                let prof = resolve_profile(&rc.path, cli.profile.as_deref())?;
                 (Some(rc.path.clone()), prof)
             } else {
                 let reg = ProfileRegistry::load_builtins()?;
@@ -840,7 +784,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 None => {
                     let root = client_root.as_deref().ok_or_else(|| {
                         ConvertError::InvalidArgument(
-                            "no mesh target given and no client configured (use --client-dir, AIKA_CLIENT_DIR, or aika.toml)".into(),
+                            "no mesh target given and no client directory supplied (use --client-dir <PATH>)".into(),
                         )
                     })?;
                     let mut all = Vec::new();
@@ -865,7 +809,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .map(TextureResolver::from_client_dir)
                 .unwrap_or_else(TextureResolver::empty);
 
-            let base_out = base_output_dir(resolved_client.as_ref());
+            let base_out = base_output_dir();
             let out_dir = out.unwrap_or_else(|| default_meshes_out(&base_out));
             let report = convert_ms3_batch(
                 &files,
@@ -937,18 +881,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             cols,
             view_size,
         } => {
-            let resolved_client = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .ok();
+            let resolved_client = resolve_client(cli.client_dir.as_deref()).ok();
             let (client_root, profile) = if let Some(ref rc) = resolved_client {
-                let prof = resolve_profile(
-                    &rc.path,
-                    effective_profile_override(cli.profile.as_deref(), rc),
-                    rc.extra_profiles_dir.as_deref(),
-                )?;
+                let prof = resolve_profile(&rc.path, cli.profile.as_deref())?;
                 (Some(rc.path.clone()), prof)
             } else {
                 let reg = ProfileRegistry::load_builtins()?;
@@ -996,7 +931,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 ));
             }
             let out = out.unwrap_or_else(|| {
-                base_output_dir(resolved_client.as_ref())
+                base_output_dir()
                     .join("meshes")
                     .join("contact_sheet_m2.png")
             });
@@ -1009,12 +944,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::Skeleton { target, out } => {
-            let resolved_client = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )
-            .ok();
+            let resolved_client = resolve_client(cli.client_dir.as_deref()).ok();
             let client_root = resolved_client.as_ref().map(|r| r.path.as_path());
             let bon_path = resolve_bon_path(&target, client_root)?;
             let raw = fs::read(&bon_path).map_err(|source| ConvertError::Io {
@@ -1031,7 +961,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 .unwrap_or_else(|| "skeleton".into());
             let snake_stem = to_snake_case(&stem);
             let out_path = out.unwrap_or_else(|| {
-                base_output_dir(resolved_client.as_ref())
+                base_output_dir()
                     .join("characters")
                     .join(format!("{snake_stem}_skeleton.glb"))
             });
@@ -1067,16 +997,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             lock_root,
             fps,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
             let (name, bon, parts) =
                 load_character_from_target(&target, &resolved.path, &profile, &resolver)?;
@@ -1107,7 +1029,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
                 Some(dir) => dir.join(format!("{snake_name}.glb")),
-                None => base_output_dir(Some(&resolved))
+                None => base_output_dir()
                     .join("characters")
                     .join(format!("{snake_name}.glb")),
             };
@@ -1169,16 +1091,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::SkinAudit { report_json } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let rep = audit_client_bon_and_msh(&resolved.path, &profile);
             println!("Skin audit (profile {} [{}]):", profile.id, profile.status);
             println!(
@@ -1221,16 +1135,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             cols,
             view_size,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
             let mut pairs = Vec::new();
             for item in &inputs {
@@ -1257,7 +1163,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 pairs.push((rest, posed));
             }
             let out = out.unwrap_or_else(|| {
-                base_output_dir(Some(&resolved))
+                base_output_dir()
                     .join("characters")
                     .join("contact_sheet_m3.png")
             });
@@ -1277,16 +1183,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             fps,
             out,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
             let (name, bon, parts) =
                 load_character_from_target(&target, &resolved.path, &profile, &resolver)?;
@@ -1314,7 +1212,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let out_path = match out {
                 Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) => p,
                 Some(dir) => dir.join(format!("{snake_name}.glb")),
-                None => base_output_dir(Some(&resolved))
+                None => base_output_dir()
                     .join("animations")
                     .join(format!("{snake_name}.glb")),
             };
@@ -1347,16 +1245,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::An2Audit { report_json } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let rep = audit_client_an2(&resolved.path, &profile);
             println!("AN2 audit (profile {} [{}]):", profile.id, profile.status);
             println!(
@@ -1410,16 +1300,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             frame_size,
             report_json,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let resolver = TextureResolver::from_client_dir(&resolved.path);
             let mut rows = Vec::new();
             let mut sanity_list = Vec::new();
@@ -1476,7 +1358,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             }
 
             let out = out.unwrap_or_else(|| {
-                base_output_dir(Some(&resolved))
+                base_output_dir()
                     .join("animations")
                     .join("filmstrip_m4.png")
             });
@@ -1503,16 +1385,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             tile_px,
             max_mb,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
 
             if target.eq_ignore_ascii_case("list") {
                 let sectors = discover_sectors(&resolved.path)?;
@@ -1568,7 +1442,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 }
                 Some(dir) => (dir.join(format!("{sec_name}.glb")), dir),
                 None => {
-                    let dir = base_output_dir(Some(&resolved)).join("maps");
+                    let dir = base_output_dir().join("maps");
                     (dir.join(format!("{sec_name}.glb")), dir)
                 }
             };
@@ -1618,16 +1492,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::MapSheet { out, sector_px } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let out = out.unwrap_or_else(|| {
-                base_output_dir(Some(&resolved))
-                    .join("maps")
-                    .join("world_map_sheet.png")
-            });
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let out =
+                out.unwrap_or_else(|| base_output_dir().join("maps").join("world_map_sheet.png"));
             let (w, h, count) = build_world_map_sheet(&resolved.path, &out, sector_px)?;
             println!(
                 "Wrote world map overview ({w}x{h}, {count} sectors) -> {}",
@@ -1636,16 +1503,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::MapAudit { report_json } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let rep = audit_client_maps(&resolved.path, &profile);
             println!("Map audit (profile {} [{}]):", profile.id, profile.status);
             println!(
@@ -1732,16 +1591,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             audit_only,
             report_json,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let audit = audit_client_effects(&resolved.path);
             println!(
                 "Effects audit (profile {} [{}]): {}/{} tables OK ({} fail)",
@@ -1785,7 +1636,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             if let Some(rp) = report_json {
                 write_json(&rp, &audit)?;
             }
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("effects"));
+            let out = out.unwrap_or_else(|| base_output_dir().join("effects"));
             if !audit_only {
                 let exported = export_effect_samples(&resolved.path, &profile, &out, limit)?;
                 println!(
@@ -1797,17 +1648,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::Ui { out, max_icons } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("ui"));
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
+            let out = out.unwrap_or_else(|| base_output_dir().join("ui"));
             let rep = export_ui_assets(&resolved.path, &profile, &out, max_icons)?;
             println!(
                 "UI export (profile {}): {} atlases, icons resolved {}/{} (total items={}, crops={}), strdef={}, UITextureList={}, .dat={}, layouts={:?}",
@@ -1826,12 +1669,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             Ok(())
         }
         Commands::Audio { out, dry_run } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("audio"));
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let out = out.unwrap_or_else(|| base_output_dir().join("audio"));
             let rep = extract_audio_and_inventory(&resolved.path, &out, !dry_run)?;
             println!(
                 "Audio/Shader inventory: Sound MP3={}, WAV={}, other_skipped={} | BGM MP3={} | Shader .bin={}",
@@ -1852,12 +1691,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             copy_all,
             copy_metadata,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("assets"));
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let out = out.unwrap_or_else(|| base_output_dir().join("assets"));
             let rep = aika_convert::assets::export_asset_coverage_with_copy_all(
                 &resolved.path,
                 &out,
@@ -1884,22 +1719,14 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             content_version,
             warn_checksum,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let workers = jobs.unwrap_or_else(|| {
                 std::thread::available_parallelism()
                     .map(|n| n.get())
                     .unwrap_or(4)
             });
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("pack"));
+            let out = out.unwrap_or_else(|| base_output_dir().join("pack"));
             let policy = if warn_checksum {
                 ChecksumPolicy::Warn
             } else {
@@ -1931,17 +1758,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             warn_checksum,
             report_json,
         } => {
-            let resolved = resolve_client(
-                cli.client_dir.as_deref(),
-                cli.client.as_deref(),
-                cli.config.as_deref(),
-            )?;
-            let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("batch"));
-            let profile = resolve_profile(
-                &resolved.path,
-                effective_profile_override(cli.profile.as_deref(), &resolved),
-                resolved.extra_profiles_dir.as_deref(),
-            )?;
+            let resolved = resolve_client(cli.client_dir.as_deref())?;
+            let out = out.unwrap_or_else(|| base_output_dir().join("batch"));
+            let profile = resolve_profile(&resolved.path, cli.profile.as_deref())?;
             let workers = jobs.unwrap_or_else(|| {
                 std::thread::available_parallelism()
                     .map(|n| n.get())
@@ -2051,14 +1870,33 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("UI")).unwrap();
         fs::write(base.join("UI").join("Logo.jit"), b"stub").unwrap();
-        let rc = ResolvedClient {
-            path: base.clone(),
-            profile_hint: None,
-            extra_profiles_dir: None,
-            output_dir: None,
-        };
+        let rc = ResolvedClient { path: base.clone() };
         let resolved = resolve_relative_input(PathBuf::from("UI/Logo.jit"), Some(&rc));
         assert_eq!(resolved, base.join("UI/Logo.jit"));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn client_dir_is_accepted_before_and_after_the_subcommand() {
+        let before =
+            Cli::try_parse_from(["aika-convert", "--client-dir", "/client", "map", "list"])
+                .unwrap();
+        let after = Cli::try_parse_from(["aika-convert", "map", "list", "--client-dir", "/client"])
+            .unwrap();
+        assert_eq!(before.client_dir.as_deref(), Some(Path::new("/client")));
+        assert_eq!(after.client_dir.as_deref(), Some(Path::new("/client")));
+    }
+
+    #[test]
+    fn removed_client_configuration_flags_are_rejected() {
+        assert!(Cli::try_parse_from(["aika-convert", "--client", "main", "map", "list"]).is_err());
+        assert!(
+            Cli::try_parse_from(["aika-convert", "--config", "aika.toml", "map", "list"]).is_err()
+        );
+    }
+
+    #[test]
+    fn resolve_client_rejects_a_missing_client_dir() {
+        assert!(resolve_client(None).is_err());
     }
 }

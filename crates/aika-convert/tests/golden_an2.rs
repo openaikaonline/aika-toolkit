@@ -2,8 +2,11 @@
 //!
 //! - Standard `cargo test` verifies synthetic `.an2` v2/v3 -> glTF 2.0 `.glb` export,
 //!   LH->RH quaternion conversion, hemisphere continuity, and monotonic timestamps.
-//! - `cargo test --features real-assets` validates `tests/golden/an2.sha256` against the
-//!   configured client (`AIKA_CLIENT_DIR` or `aika.toml`) filtered by detected profile ID.
+//! - `cargo test-real --client-dir <PATH>` validates `tests/golden/an2.sha256` against the
+//!   supplied client filtered by detected profile ID.
+
+#[cfg(feature = "real-assets")]
+mod support;
 
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -169,28 +172,19 @@ fn verify_golden_an2_hashes_against_configured_client() {
         assemble_skinned_character, load_animations_for_character, load_character_from_target,
         write_skinned_character_glb, DetectionOutcome, ProfileRegistry, TextureResolver,
     };
-    use aika_profile::resolve_client;
     use std::fs;
     use std::path::PathBuf;
 
-    let resolved = match resolve_client(None, None, None) {
-        Ok(r) if r.path.is_dir() => r,
-        Ok(r) => {
-            eprintln!(
-                "skipping golden .an2 test: configured client dir does not exist ({})",
-                r.path.display()
-            );
-            return;
-        }
-        Err(_) => {
-            eprintln!("skipping golden .an2 test: set AIKA_CLIENT_DIR or create aika.toml to run");
+    let client_dir = match support::client_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("skipping golden .an2 test: run `cargo test-real --client-dir <PATH>`");
             return;
         }
     };
 
-    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-        .expect("load profiles");
-    let profile = match reg.detect(&resolved.path).expect("detect profile").outcome {
+    let reg = ProfileRegistry::load_builtins().expect("load profiles");
+    let profile = match reg.detect(&client_dir).expect("detect profile").outcome {
         DetectionOutcome::Matched(p) => *p,
         other => panic!("expected unique profile match for golden .an2 test, got {other:?}"),
     };
@@ -206,8 +200,8 @@ fn verify_golden_an2_hashes_against_configured_client() {
         .join("an2.sha256");
     let contents = fs::read_to_string(&golden_file).expect("read tests/golden/an2.sha256");
 
-    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
-    let tex_resolver = TextureResolver::from_client_dir(&resolved.path);
+    let update = support::update_goldens();
+    let tex_resolver = TextureResolver::from_client_dir(&client_dir);
     let mut checked = 0usize;
     let mut updated_lines: Vec<String> = Vec::new();
     for line in contents.lines() {
@@ -229,12 +223,12 @@ fn verify_golden_an2_hashes_against_configured_client() {
             continue;
         }
         let (name, bon, parts) =
-            load_character_from_target(target, &resolved.path, &profile, &tex_resolver)
+            load_character_from_target(target, &client_dir, &profile, &tex_resolver)
                 .unwrap_or_else(|e| panic!("failed to load {target}: {e}"));
         let mut ch = assemble_skinned_character(&name, bon.as_ref(), &parts);
         let prefix = if name.len() >= 4 { &name[..4] } else { &name };
         ch.animations = load_animations_for_character(
-            &resolved.path,
+            &client_dir,
             prefix,
             &profile,
             ch.bones.len(),

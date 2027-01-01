@@ -1,6 +1,9 @@
 //! Golden SHA-256 and synthetic unit tests for BC7 JT30, visual effects, and UI exports.
 
 #[cfg(feature = "real-assets")]
+mod support;
+
+#[cfg(feature = "real-assets")]
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
@@ -299,28 +302,24 @@ fn verify_golden_effects_ui_hashes_against_configured_client() {
         audit_client_effects, export_effect_samples, export_ui_assets, DetectionOutcome,
         ProfileRegistry,
     };
-    use aika_profile::resolve_client;
     use std::fs;
     use std::path::PathBuf;
 
-    let resolved = match resolve_client(None, None, None) {
-        Ok(r) if r.path.is_dir() => r,
-        _ => {
-            eprintln!(
-                "skipping golden effects/UI test: configure AIKA_CLIENT_DIR or aika.toml to run"
-            );
+    let client_dir = match support::client_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("skipping golden effects/UI test: run `cargo test-real --client-dir <PATH>`");
             return;
         }
     };
 
-    let reg = ProfileRegistry::load_with_extra_dir(resolved.extra_profiles_dir.as_deref())
-        .expect("registry");
-    let profile = match reg.detect(&resolved.path).expect("detect").outcome {
+    let reg = ProfileRegistry::load_builtins().expect("registry");
+    let profile = match reg.detect(&client_dir).expect("detect").outcome {
         DetectionOutcome::Matched(prof) => *prof,
         other => panic!("expected matched profile, got {other:?}"),
     };
 
-    let eff_audit = audit_client_effects(&resolved.path);
+    let eff_audit = audit_client_effects(&client_dir);
     assert_eq!(eff_audit.tables_failed, 0);
     assert_eq!(eff_audit.jt30_bc7_decoded, 2);
     assert_eq!(eff_audit.jt3_null_corrupt, 1);
@@ -359,10 +358,10 @@ fn verify_golden_effects_ui_hashes_against_configured_client() {
     let ui_out = tmp_base.join("ui");
     let eff_out = tmp_base.join("effects");
     let _ = fs::remove_dir_all(&tmp_base);
-    export_ui_assets(&resolved.path, &profile, &ui_out, 5).expect("ui export");
-    export_effect_samples(&resolved.path, &profile, &eff_out, 30).expect("eff export");
+    export_ui_assets(&client_dir, &profile, &ui_out, 5).expect("ui export");
+    export_effect_samples(&client_dir, &profile, &eff_out, 30).expect("eff export");
 
-    let update = std::env::var("AIKA_UPDATE_GOLDENS").is_ok();
+    let update = support::update_goldens();
     let mut new_hashes = std::collections::BTreeMap::new();
     for (kind, fname, expected) in &entries {
         let p = if kind == "ui" {
