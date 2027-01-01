@@ -9,7 +9,7 @@ use aika_formats::effects::{
     parse_effect_mesh_list, parse_effect_texture_list, parse_mesh_effects, parse_mob_effects,
     parse_part_effects, parse_skill_effects, parse_tail_effects, BillEffectRecord, EffectError,
     MeshEffectRecord, CONTAIN_EFFECT_RECORD, DECAL_EFFECT_RECORD, MOB_EFFECT_RECORD,
-    TAIL_EFFECT_RECORD,
+    SKIN_EFFECT_RECORD, SKIN_EFFECT_ROWS, TAIL_EFFECT_RECORD,
 };
 use aika_formats::jit::decode_jit;
 use aika_formats::ms3::parse_ms3_with_profile;
@@ -69,8 +69,10 @@ pub struct ClientEffectAuditReport {
     pub skill_effects_active: usize,
     /// Number of positive child effect references in skill-effect slots.
     pub skill_effect_links_total: usize,
-    /// Number of skill-effect references that resolved during the audit.
+    /// Number of skill-effect references targeting a nonempty row of the tagged table.
     pub skill_effect_links_resolved: usize,
+    /// Number of positive skill-effect references with an unrecognized type.
+    pub skill_effect_links_unknown_type: usize,
     /// Number of positive visual references in mob-effect slots, including repeats.
     pub mob_effect_links_total: usize,
     /// Number of mob-effect references targeting nonempty skill-effect records.
@@ -364,6 +366,8 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
     }
 
     let mut skill_ids = HashSet::new();
+    // Decals, tails and containers are indexed later in the audit.
+    let mut skill_links = Vec::new();
     if let Ok(raw) = fs::read(eff.join("SkillEffect.bin")) {
         rep.tables_total += 1;
         match parse_skill_effects(&raw) {
@@ -372,16 +376,9 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.skill_effects_active = v.len();
                 for r in &v {
                     skill_ids.insert(r.id);
-                    for &eid in &r.effect_ids {
-                        if eid > 0 {
-                            rep.skill_effect_links_total += 1;
-                            // Preserve the existing untyped SkillEffect lookup.
-                            if b"MBP"
-                                .iter()
-                                .any(|&tag| valid_effect_ids.contains(&(tag, eid as usize)))
-                            {
-                                rep.skill_effect_links_resolved += 1;
-                            }
+                    for (tag, id) in r.effect_types.into_iter().zip(r.effect_ids) {
+                        if id > 0 {
+                            skill_links.push((tag, usize::from(id)));
                         }
                     }
                 }
@@ -448,7 +445,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
         ("TailEffect.bin", TAIL_EFFECT_RECORD),
         ("ObjEffect.bin", 48),
         ("SetitemEffect.bin", 84),
-        ("SkinEffect.bin", 200),
+        ("SkinEffect.bin", SKIN_EFFECT_RECORD),
         ("Swing.bin", 24),
         ("WeaponEff.bin", 84),
         ("WeaponEff2.bin", 84),
@@ -461,10 +458,16 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                     let tag = match fname {
                         "DecalEffect.bin" => Some(b'D'),
                         "TailEffect.bin" => Some(b'T'),
+                        "SkinEffect.bin" => Some(b'S'),
                         _ => None,
                     };
                     if let Some(tag) = tag {
-                        for (id, rec) in raw.chunks_exact(stride).enumerate() {
+                        let row_limit = if tag == b'S' {
+                            SKIN_EFFECT_ROWS
+                        } else {
+                            usize::MAX
+                        };
+                        for (id, rec) in raw.chunks_exact(stride).take(row_limit).enumerate() {
                             if rec.iter().any(|&b| b != 0) {
                                 valid_effect_ids.insert((tag, id));
                             }
@@ -512,12 +515,13 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 table.total_slots = raw.len() / CONTAIN_EFFECT_RECORD;
                 table.active_records = records.len();
                 table.note = format!("{CONTAIN_EFFECT_RECORD} B/rec");
+                valid_effect_ids.extend(records.iter().map(|r| (b'C', r.id)));
                 for child in records.iter().flat_map(|r| &r.children) {
                     if child.effect_id == 0 {
                         continue;
                     }
                     rep.contain_effect_links_total += 1;
-                    if !b"MBPDT".contains(&child.effect_type) {
+                    if !b"MBPDTS".contains(&child.effect_type) {
                         rep.contain_effect_links_unknown_type += 1;
                     } else if valid_effect_ids
                         .contains(&(child.effect_type, child.effect_id as usize))
@@ -532,6 +536,15 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
             }
         }
         rep.tables.push(table);
+    }
+
+    rep.skill_effect_links_total = skill_links.len();
+    for (tag, id) in skill_links {
+        if !b"MBPDTCS".contains(&tag) {
+            rep.skill_effect_links_unknown_type += 1;
+        } else if valid_effect_ids.contains(&(tag, id)) {
+            rep.skill_effect_links_resolved += 1;
+        }
     }
 
     // Check JT30 (BC7) and JT3\0 (corrupt) files under Effect/

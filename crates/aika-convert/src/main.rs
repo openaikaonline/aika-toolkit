@@ -1763,10 +1763,11 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 audit.part_effects_active
             );
             println!(
-                "  SkillEffect: {} active (links resolved={}/{}) | JT30 BC7 decoded={}, JT3\\0 corrupt={}",
+                "  SkillEffect: {} active (links resolved={}/{}, unknown type={}) | JT30 BC7 decoded={}, JT3\\0 corrupt={}",
                 audit.skill_effects_active,
                 audit.skill_effect_links_resolved,
                 audit.skill_effect_links_total,
+                audit.skill_effect_links_unknown_type,
                 audit.jt30_bc7_decoded,
                 audit.jt3_null_corrupt
             );
