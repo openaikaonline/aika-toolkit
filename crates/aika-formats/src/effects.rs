@@ -349,6 +349,10 @@ pub struct SkillEffectRecord {
     pub effect_types: [u8; 16],
     /// Effect IDs in slot order, paired with `effect_types`.
     pub effect_ids: [u16; 16],
+    /// Raw attachment bytes at 0x36, indexed by effect slot.
+    pub primary_attachments: [u8; 16],
+    /// Raw attachment bytes at 0x46, indexed by effect slot.
+    pub secondary_attachments: [u8; 16],
     /// First four little-endian words of the source row, retained without interpretation.
     pub raw_u32_head: [u32; 4],
 }
@@ -777,6 +781,8 @@ pub fn parse_skill_effects(data: &[u8]) -> Result<Vec<SkillEffectRecord>, Effect
             id,
             effect_types,
             effect_ids,
+            primary_attachments: std::array::from_fn(|i| rec[0x36 + i]),
+            secondary_attachments: std::array::from_fn(|i| rec[0x46 + i]),
             raw_u32_head: [
                 read_u32_le(rec, 0x00),
                 read_u32_le(rec, 0x04),

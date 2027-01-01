@@ -115,7 +115,37 @@ of `0x58..0x60` as floats was wrong: real records store integer milliseconds the
 
 For each slot `i` from 0 to 15, pair the byte at `0x06 + i` with the little-endian `u16` at `0x16 + 2 * i`. The last ID occupies `0x34..0x36` (end exclusive). Across three independent samples of 2,560 records each, every nonzero tag had a nonzero ID in the same slot and vice versa. Each sample included three records with all 16 slots populated.
 
-In `skill_effects.json`, `effect_types` contains 16 numeric bytes and `effect_ids` now contains 16 values. Both arrays preserve slot order, including zeros and unknown tags. Readers of the previous eight-element array should regenerate their exports. The old read at `0x10` included six bytes of tags and only the first five IDs. The `id` and `raw_u32_head` fields are unchanged.
+[CONFIRMED] Each slot also has two attachment bytes. The JSON arrays share the same
+slot index, including zeros, unknown tags and repeated IDs. The export preserves both
+attachment bytes even when one or both contain the common value `0x18`.
+
+| Field in `skill_effects.json` | Offset of slot `i` | Type |
+|---|---|---|
+| `effect_types` | `0x06 + i` | `u8` |
+| `effect_ids` | `0x16 + 2 * i` | `u16` LE |
+| `primary_attachments` | `0x36 + i` | `u8` |
+| `secondary_attachments` | `0x46 + i` | `u8` |
+
+Across the three samples, 573 positive slots had `0x18` in the first array and a
+different byte in the second. In 585 groups of slots sharing a row, tag and ID,
+the attachment pairs differed. The exporter keeps the original `id` and `raw_u32_head`.
+
+Regenerate older exports with eight IDs. The old read at `0x10` included six bytes
+of tags and only the first five IDs.
+
+The audit counts every positive ID in `skill_effect_links_total`, including repeats.
+Only a nonempty row at that index in the tagged table contributes to
+`skill_effect_links_resolved`. The targets are `M` (mesh), `B` (billboard), `P` (particle),
+`D` (decal), `T` (tail) and `C` (container). Missing or malformed tables leave links
+unresolved. A link to a container checks only the container row. Its children have
+their own audit.
+
+[CONFIRMED] Of 11,940 positive slots, 11,893 matched a target row, eight lacked a
+matching row and 39 used the tag `S`. The audit includes unrecognized tags in
+`skill_effect_links_unknown_type` and the total, leaving them unresolved.
+
+[UNKNOWN] The target of `S` and the runtime interpretation of the attachment
+bytes remain open. The exporter assigns no bone names or fallback rules.
 
 ## 2.3. `MobEffect.bin` records
 
