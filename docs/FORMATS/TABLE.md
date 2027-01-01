@@ -78,7 +78,7 @@ Every table exported via `aika-convert table <name|file>` emits deterministic pr
 }
 ```
 
-String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buffers.
+String fields are decoded from null-terminated byte buffers using the profile's `string_encoding` (Windows-1252 in the Brazilian profiles; CP949 with a CP1252 fallback in the Taiwanese profiles), and the chosen encoding is counted in the JSON envelope.
 
 ---
 
@@ -97,25 +97,25 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x080` | `char[128]` | `description` | `[CONFIRMED]` | Tooltip description |
 | `0x100` | `u16` | `is_stackable` | `[CONFIRMED]` | `CanAgroup` (low byte) + `Unknow` (high byte) |
 | `0x102` | `u16` | `item_type` | `[CONFIRMED]` | Item category / equipment slot |
-| `0x104` | `u32` | `use_flag_0x104` | `[CONFIRMED]` | Item usage / category flag read directly from the item CSV/table loader |
-| `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Signed item sub-type integer |
-| `0x10C` | `u16` | `use_effect` | `[CONFIRMED]` | `UseEffect` (low 16 bits of `effect_group_0x10c`) |
-| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Item effect/use group index checked by client item handlers |
+| `0x104` | `u32` | `use_flag_0x104` | `[UNKNOWN]` | Purpose not identified in the inspected client paths; ten faction-ore items carry values in `919..=930` and all other items store `0` |
+| `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Material type index shown by the client tooltip as "Tipo de Material: <name>" (1 Mineral, 2 Couro, 3 Tecido, 4 Joia, 5 Essência, 6 Objeto Natural, 7 Outro; 0 = none). The JSON name `subtype_0x108` is historical and not a client sub-type |
+| `0x10C` | `u16` | `use_effect` | `[CONFIRMED]` | Low 16 bits of the 32-bit use parameter (`UseEffect` in the server struct); incomplete for the 24 BR items whose high 16 bits are non-zero |
+| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Full 32-bit client use parameter: a use-effect index for regular items, or a direct amount for coupon/currency items (e.g. 100000 on the 100,000-gold coupon). The JSON name is historical; prefer a single `use_value` field when renaming |
 | `0x114` | `u32` | `delay_use` | `[OUT-OF-SCOPE]` | Use delay |
 | `0x118` | `u32` | `price_honor` | `[OUT-OF-SCOPE]` | Honor price |
 | `0x11C` | `u32` | `price_medal` | `[OUT-OF-SCOPE]` | Medal price |
 | `0x120` | `u32` | `price_gold` | `[OUT-OF-SCOPE]` | Server-structured gold price |
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price (server struct name: `SellPrince`) |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price (server struct name: `Null_0`) |
-| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Allowed class bitmask |
-| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Character equipment `.msh` group ID (not `Objects/MeshList.bin`; see §5) |
-| `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | Primary equipment mesh model variant (first of 4 variant slots `0x130..0x136`) |
-| `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Secondary mesh variant slots (`[2]` at `0x136` holds static `.MS3` shield/weapon prop IDs) |
-| `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | Primary visual texture variant index (first of 4 texture slots `0x138..0x13E`) |
-| `0x13A..0x13E` | `[u16; 3]` | `texture_variants_extra` | `[CONFIRMED]` | Secondary visual texture variant slots matching `mesh_variants_extra` |
+| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is the unparsed u32 at `0x14C`. The JSON name is historical |
+| `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Client `SkinIndex` (1-based; the client stores `value - 1` as the actor skin index and reports "Wrong SkinIndex" when negative). It is not a mesh id and not `Objects/MeshList.bin`; the JSON name is historical |
+| `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | First of four equipment mesh ids at `0x130..0x136`; the client selects them per equipment/body part |
+| `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Remaining equipment mesh ids (`0x132`, `0x134`, `0x136`) |
+| `0x138` | `u16` | `texture_id` | `[CONFIRMED]` | First of four equipment texture ids at `0x138..0x13E`, paired with the mesh slots |
+| `0x13A..0x13E` | `[u16; 3]` | `texture_variants_extra` | `[CONFIRMED]` | Remaining equipment texture ids (`0x13A`, `0x13C`, `0x13E`) |
 | `0x140` | `u16` | `icon_id` | `[CONFIRMED]` | Icon atlas index (`UI/ItemIcons*.jit`) |
 | `0x142` | `u16` | `max_stack` | `[CONFIRMED]` | Maximum stack count |
-| `0x144` | `u16` | `set_id` | `[CONFIRMED]` | Set ID (`Conjunto`) |
+| `0x144` | `u16` | `set_id` | `[CONFIRMED]` | `Conjunto`/appearance group (0..255); the client reads the low byte as an equipment color/tint in the actor model and as a gate for the special-effect tooltip. It is not the stat-set id indexed by `UI/SetItem.bin` |
 | `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
 | `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
@@ -154,8 +154,8 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x080` | `i32` | `bone_count` | `[CONFIRMED]` | Number of bones in the skeleton |
 | `0x084` | `i32` | `part_count` | `[CONFIRMED]` | Number of attachable mesh part categories (checked with `bone_count` during `.msh` loading) |
 | `0x088` | `i32` | `reserved_ptr_0x88` | `[CONFIRMED-UNUSED]` | Runtime `.bon` buffer pointer slot (overwritten with heap pointer at load time) |
-| `0x08C` | `[i32; 8]` | `part_counts_preview` | `[CONFIRMED]` | First 8 per-part sub-counts inside the skeleton descriptor (`22,728` B record) |
-| `0x4AC` | `u32` | `speed_override_0x4ac` | `[CONFIRMED]` | Optional per-skeleton playback speed override (`ms_per_subframe`; non-zero on `8` skeletons in both clients) |
+| `0x08C` | `[i32; 8]` | `part_counts_preview` | `[CONFIRMED]` | First 8 u32 words of the per-skeleton header; word 0 is the `.an2` clip count and following words are per-animation header data, not per-part counts |
+| `0x4AC` | `u32` | `speed_override_0x4ac` | `[CONFIRMED]` | Metadata dword; the low u16 is used as an actor model-state ID and the dword as a flag. The historical `ms_per_subframe` meaning is not supported by the inspected client paths |
 
 ---
 
@@ -167,7 +167,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u16` | `action_id` | `[CONFIRMED]` | Animation clip / action index passed to the animation controller |
 | `0x02` | `i16` | `sound_id` | `[CONFIRMED]` | Associated sound effect ID passed to the audio trigger |
-| `0x04` | `u8` | `flag` | `[CONFIRMED]` | Playback / loop flag queried during state transitions |
+| `0x04` | `u8` | `flag` | `[CONFIRMED]` | Client displacement/knockback scalar (real values `0`, `20`, `30`), not a loop flag; the JSON name is historical |
 | `0x05` | `char[9]` | `an2_name` | `[CONFIRMED]` | Animation clip stem (without `.an2`, or `"0"` placeholder) |
 
 ---
@@ -268,8 +268,8 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x1A0` | `u32` | `reserved_0x1a0` | `[CONFIRMED-UNUSED]` | Fifteenth dword of `Unk_8`; never read by the client |
 | `0x1A4` | `u32` | `camera_shake` | `[CONFIRMED]` | Sixteenth dword of `Unk_8`; camera shake amplitude encoded as two decimal digits: units = X, tens = Y (`0` = no shake) |
 | `0x1A8` | `u32` | `camera_shake_duration_ms` | `[CONFIRMED]` | Seventeenth dword of `Unk_8`; camera shake duration in milliseconds (client defaults to 200 when 0) |
-| `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text (256 bytes on 684 B records) |
-| `0x2CC` | `u32` | `last_stand` | `[CONFIRMED]` | `UnkNew`; set to 1 only on the 16 Last Stand skills and checked by the client skill-usable gate |
+| `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text; shorter records carry the tail that fits (244 B on 672 B records, 256 B on 684 B records, 288 B on 716/720 B records) |
+| `0x2CC` | `u32` | `last_stand` | `[CONFIRMED]` | `UnkNew`; set to 1 only on the 16 Last Stand skills and checked by the client skill-usable gate. Present only in 720 B records; shorter records yield `0` |
 
 ---
 
@@ -284,7 +284,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x24` | `char[record_size - 48]` | `name` | `[CONFIRMED]` | Channel/server display name |
 | `record_size - 12` | `i32` | `status` | `[CONFIRMED]` | Channel status/load; `-1` = no data in the static image, refreshed by the client from the server status feed |
 | `record_size - 8` | `i32` | `nation_id` | `[CONFIRMED]` | Nation identifier (1..5; 0 = none) |
-| `record_size - 4` | `i32` | `is_pve` | `[CONFIRMED]` | PvE channel flag: `0` = PvP/war or another special channel, `1` = PvE. In the Brazilian 304-byte `SL.bin` both the `PvE_1` and `PvE_2` rows carry `1`; this field is not the PvE channel number. |
+| `record_size - 4` | `i32` | `channel_type` | `[CONFIRMED]` | Channel selector printed by the client's SLInfo as "Channel". Values are variant-specific: the Brazilian 304-byte `SL.bin` stores `1` on both PvE rows, while the 72-byte table used by client-perf stores `0` on every active row including PvE. It is not a PvE channel number. |
 
 ---
 

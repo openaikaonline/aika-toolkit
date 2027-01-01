@@ -375,6 +375,48 @@ mod tests {
     }
 
     #[test]
+    fn shorter_skill_records_parse_without_last_stand() {
+        let reg = ProfileRegistry::load_builtins().expect("builtins");
+        for (profile_id, record_size) in [
+            ("noheader_item448_skel160", 672usize),
+            ("header12_skel160_sl72", 716usize),
+        ] {
+            let prof = reg.get(profile_id).expect("profile");
+            assert_eq!(prof.tables.skill_data.record_size, record_size);
+
+            let mut plain = vec![0u8; record_size];
+            plain[20..25].copy_from_slice(b"Olden");
+            plain[84..90].copy_from_slice(b"Antigo");
+            plain[168..172].copy_from_slice(&1u32.to_le_bytes()); // skill_mode
+            plain[428..433].copy_from_slice(b"Short");
+
+            let csum = compute_sum32(
+                &plain,
+                1,
+                record_size,
+                prof.tables.skill_data.checksum_start_k,
+            );
+            let enc = encrypt_bytes(&plain, CipherKind::BinKey2);
+            let mut file = Vec::new();
+            if prof.table_container.header_len == 12 {
+                file.extend_from_slice(b"XX00010S\0\0\0\0");
+            }
+            file.extend_from_slice(&enc);
+            file.extend_from_slice(&csum.to_le_bytes());
+
+            let parsed = parse_skill_data(&file, prof).expect("parse short skill record");
+            assert!(parsed.meta.checksum_ok);
+            assert_eq!(parsed.records.len(), 1);
+            let record = &parsed.records[0];
+            assert_eq!(record.name, "Olden");
+            assert_eq!(record.name_alt, "Antigo");
+            assert_eq!(record.skill_mode, 1);
+            assert_eq!(record.description, "Short");
+            assert_eq!(record.last_stand, 0);
+        }
+    }
+
+    #[test]
     fn synthetic_sl_and_mesh_lists() {
         let reg = ProfileRegistry::load_builtins().expect("builtins");
         let prof = reg.get("header12_suffix11_sl72").expect("profile");
@@ -393,7 +435,7 @@ mod tests {
         assert_eq!(sl.records[0].name, "Alpha");
         assert_eq!(sl.records[0].status, SL_STATUS_NO_DATA);
         assert_eq!(sl.records[0].nation_id, SL_NATION_ELSINORE);
-        assert_eq!(sl.records[0].is_pve, SL_CHANNEL_TYPE_PVE_1);
+        assert_eq!(sl.records[0].channel_type, SL_CHANNEL_TYPE_PVE_1);
 
         let mut ml = vec![0u8; 96 * 2];
         ml[96 + 4..96 + 21].copy_from_slice(b"Objects\\prop1.MS3");

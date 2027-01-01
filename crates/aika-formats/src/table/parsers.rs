@@ -36,6 +36,13 @@ fn rd_u16_opt(buf: &[u8], off: usize) -> u16 {
         .unwrap_or(0)
 }
 
+/// Reads a `u32` that is only present in longer record variants; shorter records yield `0`.
+fn rd_u32_opt(buf: &[u8], off: usize) -> u32 {
+    buf.get(off..off + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .unwrap_or(0)
+}
+
 /// Summary metadata shared by exported JSON tables.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TableMeta {
@@ -73,10 +80,17 @@ pub struct ItemRecord {
     /// Raw `u16` at 0x100: `CanAgroup` (low byte) and `Unknow` (high byte) in the server struct.
     pub is_stackable: u16,
     pub item_type: u16,
+    /// Purpose not identified in the inspected client paths; ten
+    /// faction-ore items carry values in `919..=930`, all other items `0`.
     pub use_flag_0x104: u32,
+    /// Material type index at 0x108, shown by the client as
+    /// "Tipo de Material: <material text table[index]>".
     pub subtype_0x108: i32,
-    /// Low 16 bits of `effect_group_0x10c` (`UseEffect` in the server struct).
+    /// Low 16 bits of `effect_group_0x10c` (`UseEffect` in the server
+    /// struct); the client reads the full 32-bit value at 0x10C.
     pub use_effect: u16,
+    /// Full client use parameter at 0x10C: a use-effect index for regular
+    /// items or a direct amount for coupon/currency items (e.g. gold value).
     pub effect_group_0x10c: u32,
     pub delay_use: u32,
     pub price_honor: u32,
@@ -86,19 +100,27 @@ pub struct ItemRecord {
     pub buy_price: u32,
     /// Gold sell price confirmed in the client UI (server struct name: `Null_0`).
     pub sell_price: u32,
+    /// Server `Classe` composite at 0x12C (class tens plus rank units), not a
+    /// bitmask; the client compares `value / 10` with the player's class. The
+    /// real class bitmask is the u32 at 0x14C, which is not decoded yet.
     pub class_mask: u16,
-    /// Visual mesh/appearance group ID at record offset 0x12E (302).
+    /// Client `SkinIndex` at 0x12E (1-based; the client stores
+    /// `value - 1` as the actor skin index). It is not a
+    /// `Objects/MeshList.bin` id.
     pub mesh_id_equip: u16,
-    /// Visual mesh/model variant ID at record offset 0x130 (304).
+    /// First of four equipment mesh ids at 0x130..0x137.
     pub mesh_id_variant: u16,
-    /// Additional mesh variant / prop IDs at offsets 0x132, 0x134, 0x136 (`[2]` = static prop ID).
+    /// Remaining equipment mesh ids at offsets 0x132, 0x134, 0x136.
     pub mesh_variants_extra: [u16; 3],
-    /// Visual texture index at record offset 0x138 (312).
+    /// First of four equipment texture ids at 0x138..0x13F.
     pub texture_id: u16,
-    /// Additional texture variant IDs at offsets 0x13A, 0x13C, 0x13E.
+    /// Remaining equipment texture ids at offsets 0x13A, 0x13C, 0x13E.
     pub texture_variants_extra: [u16; 3],
     pub icon_id: u16,
     pub max_stack: u16,
+    /// `Conjunto`/appearance group at 0x144 (0..255), read by the client
+    /// as an equipment color/tint byte. It is not the stat-set id
+    /// indexed by `UI/SetItem.bin`.
     pub set_id: u16,
     pub expires: bool,
     pub min_level: u16,
@@ -378,7 +400,7 @@ pub fn parse_skill_data_with_policy(
         )
         .with_policy(policy),
     )?;
-    if dec.record_size < 684 {
+    if dec.record_size < 672 {
         return Err(TableError::InvalidRecordSize(dec.record_size));
     }
 
@@ -481,7 +503,7 @@ pub fn parse_skill_data_with_policy(
             camera_shake: rd_u32(rec, 420),
             camera_shake_duration_ms: rd_u32(rec, 424),
             description,
-            last_stand: rd_u32(rec, 716),
+            last_stand: rd_u32_opt(rec, 716),
         });
     }
 
@@ -515,8 +537,10 @@ pub struct SlRecord {
     pub name: String,
     pub status: i32,
     pub nation_id: i32,
-    /// PvE channel flag: 0 = PvP/other, 1 = PvE (both PvE_1 and PvE_2).
-    pub is_pve: i32,
+    /// Channel selector printed by the client's SLInfo as "Channel". Values are
+    /// variant-specific: the 304-byte Brazilian table stores `1` on both PvE
+    /// rows, while the 72-byte table stores `0` on every active row (including PvE).
+    pub channel_type: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -563,7 +587,7 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
             name,
             status: rd_i32(rec, tail_off),
             nation_id: rd_i32(rec, tail_off + 4),
-            is_pve: rd_i32(rec, tail_off + 8),
+            channel_type: rd_i32(rec, tail_off + 8),
         });
     }
 
@@ -597,8 +621,12 @@ pub struct BoneAniRecord {
     pub part_count: i32,
     /// Runtime `.bon` buffer pointer slot (overwritten at load time) `[CONFIRMED-UNUSED]`.
     pub reserved_ptr_0x88: i32,
+    /// First 8 u32 words at `0x8C`; word 0 is the `.an2` clip count and the
+    /// following words are per-animation header data, not per-part counts.
     pub part_counts_preview: [i32; 8],
-    /// Optional per-skeleton animation speed override (`ms_per_subframe`) at offset `0x4AC`.
+    /// Metadata dword at `0x4AC`: the low u16 is used as an actor model-state
+    /// ID and the dword as a flag; the earlier `ms_per_subframe` meaning is
+    /// not supported by the inspected client paths.
     pub speed_override_0x4ac: u32,
 }
 
@@ -674,6 +702,8 @@ pub struct AniTableEntry {
     pub slot_index: usize,
     pub action_id: u16,
     pub sound_id: i16,
+    /// Client displacement/knockback scalar (real values 0, 20, 30), not a
+    /// loop flag; the historical JSON name is `flag`.
     pub flag: u8,
     pub an2_name: String,
 }
@@ -1306,22 +1336,24 @@ pub fn parse_rand_item_records(raw: &[u8]) -> Vec<RandItemRecord> {
     out
 }
 
-/// Decoded cell from `Env\ZoneConnect01.bin` (16x16 row-major `u8` bitmask).
+/// Decoded cell from `Env\ZoneConnect01.bin` (16x16 row-major `u8`): four
+/// 2-bit direction values, low to high `north`, `south`, `west`, `east`;
+/// each is non-zero when that direction is connected.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub struct ZoneConnectCell(pub u8);
 
 impl ZoneConnectCell {
     pub fn north(self) -> bool {
-        (self.0 & 0x01) != 0
+        (self.0 & 0x03) != 0
     }
     pub fn south(self) -> bool {
-        (self.0 & 0x04) != 0
+        (self.0 & 0x0C) != 0
     }
     pub fn west(self) -> bool {
-        (self.0 & 0x10) != 0
+        (self.0 & 0x30) != 0
     }
     pub fn east(self) -> bool {
-        (self.0 & 0x40) != 0
+        (self.0 & 0xC0) != 0
     }
 }
 
@@ -1448,6 +1480,8 @@ mod extra_bin_tests {
 
         let zc = parse_zone_connect(&[0x55]);
         assert!(zc[0].north() && zc[0].south() && zc[0].west() && zc[0].east());
+        let zc2 = parse_zone_connect(&[0xAA]);
+        assert!(zc2[0].north() && zc2[0].south() && zc2[0].west() && zc2[0].east());
 
         let mut se_buf = vec![0u8; 84];
         se_buf[0x08..0x0A].copy_from_slice(&2547u16.to_le_bytes());
