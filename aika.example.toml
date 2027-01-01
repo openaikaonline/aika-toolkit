@@ -4,6 +4,7 @@
 #   2. --client <name> (resolved against [[client]] below)
 #   3. AIKA_CLIENT_DIR environment variable
 #   4. `default_client` below, resolved against the [[client]] list
+#      (or the first [[client]] entry when `default_client` is unset)
 # There is no built-in default path. If nothing is configured the tool
 # exits with an error that explains how to configure it.
 
