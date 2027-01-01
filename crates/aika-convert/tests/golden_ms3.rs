@@ -89,7 +89,7 @@ fn sha256_hex(data: &[u8]) -> String {
 #[test]
 fn synthetic_ms3_to_glb_preserves_outward_normals_and_determinism() {
     use aika_convert::{
-        convert_ms3_bytes_to_glb, ms3_to_static_ir, parse_ms3, ProfileRegistry, TextureResolver,
+        ProfileRegistry, TextureResolver, convert_ms3_bytes_to_glb, ms3_to_static_ir, parse_ms3,
     };
 
     // Build a synthetic PosNormalUv triangle in D3D9 space where (p1 - p0) x (p2 - p0) == +n.
@@ -173,7 +173,7 @@ fn synthetic_ms3_to_glb_preserves_outward_normals_and_determinism() {
 #[test]
 fn verify_golden_ms3_hashes_against_configured_client() {
     use aika_convert::{
-        convert_ms3_bytes_to_glb, DetectionOutcome, ProfileRegistry, TextureResolver,
+        DetectionOutcome, ProfileRegistry, TextureResolver, convert_ms3_bytes_to_glb,
     };
     use std::fs;
     use std::path::PathBuf;

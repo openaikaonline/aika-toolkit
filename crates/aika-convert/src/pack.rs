@@ -9,8 +9,8 @@ use aika_profile::VersionProfile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::batch::{run_batch_kind, BatchKind, BatchKindReport};
 use crate::ConvertError;
+use crate::batch::{BatchKind, BatchKindReport, run_batch_kind};
 
 pub const PACK_FORMAT_VERSION: u32 = 1;
 pub const PACK_MANIFEST_FILE: &str = "aika-pack.json";
@@ -343,8 +343,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        asset_id, build_pack_manifest, content_hash, sha256_hex, PackAsset, PACK_FORMAT_VERSION,
-        PACK_MANIFEST_FILE,
+        PACK_FORMAT_VERSION, PACK_MANIFEST_FILE, PackAsset, asset_id, build_pack_manifest,
+        content_hash, sha256_hex,
     };
     use crate::batch::BatchKindReport;
 

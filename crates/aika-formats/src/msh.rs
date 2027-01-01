@@ -104,7 +104,9 @@ pub enum MshError {
         fvf: u32,
     },
     /// Error message: `stride/influence mismatch for FVF {fvf}: header has stride={stride}, influences={influences}`.
-    #[error("stride/influence mismatch for FVF {fvf}: header has stride={stride}, influences={influences}")]
+    #[error(
+        "stride/influence mismatch for FVF {fvf}: header has stride={stride}, influences={influences}"
+    )]
     StrideMismatch {
         /// Flexible vertex format associated with the error.
         fvf: &'static str,
@@ -124,9 +126,7 @@ pub enum MshError {
         limit: usize,
     },
     /// Error message: `invalid local bone index {index} at offset 0x{offset:X} (bone palette count {limit})`.
-    #[error(
-        "invalid local bone index {index} at offset 0x{offset:X} (bone palette count {limit})"
-    )]
+    #[error("invalid local bone index {index} at offset 0x{offset:X} (bone palette count {limit})")]
     InvalidBoneIndex {
         /// Byte offset associated with the error.
         offset: usize,

@@ -373,11 +373,7 @@ fn read_i32_le(b: &[u8], off: usize) -> i32 {
 
 fn read_f32_le(b: &[u8], off: usize) -> f32 {
     let v = f32::from_bits(read_u32_le(b, off));
-    if v.is_finite() {
-        v
-    } else {
-        0.0
-    }
+    if v.is_finite() { v } else { 0.0 }
 }
 
 pub fn parse_effect_mesh_list(data: &[u8]) -> Result<Vec<EffectPathEntry>, EffectError> {
@@ -986,7 +982,9 @@ mod tests {
         let records = parse_skill_effects(&row).unwrap();
         assert_eq!(
             records[0].effect_ids.as_slice(),
-            &[101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 0, 0, 0, 0, 0]
+            &[
+                101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 0, 0, 0, 0, 0
+            ]
         );
     }
 

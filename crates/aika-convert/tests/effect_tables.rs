@@ -1,5 +1,5 @@
 //! Full-table effect exports must not depend on the sample limit.
-use aika_convert::{export_effect_samples, ConvertError, ProfileRegistry};
+use aika_convert::{ConvertError, ProfileRegistry, export_effect_samples};
 use serde_json::Value;
 use std::fs;
 

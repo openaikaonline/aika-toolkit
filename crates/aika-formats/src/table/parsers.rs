@@ -5,10 +5,10 @@
 //! names matching their byte offset within the binary record.
 
 use crate::table::cipher::{
-    unwrap_table_container, unwrap_table_container_with_policy, ChecksumKind, ChecksumPolicy,
-    CipherKind, TableContainerSpec,
+    ChecksumKind, ChecksumPolicy, CipherKind, TableContainerSpec, unwrap_table_container,
+    unwrap_table_container_with_policy,
 };
-use crate::table::{decode_cp1252_cstr, decode_cstr_with_profile, TableError};
+use crate::table::{TableError, decode_cp1252_cstr, decode_cstr_with_profile};
 use aika_profile::VersionProfile;
 use serde::Serialize;
 use std::collections::BTreeMap;

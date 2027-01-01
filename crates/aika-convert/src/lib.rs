@@ -14,26 +14,26 @@ pub mod render;
 pub mod tables;
 pub mod ui;
 
+pub use aika_formats::AssetProbe;
 pub use aika_formats::an2::{
-    parse_an2, parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2Error, An2File,
-    An2Header, An2HeaderEvent, An2Key, An2TrailWindow, AN2_DEFAULT_FPS,
+    AN2_DEFAULT_FPS, An2ChunkSummary, An2Error, An2File, An2Header, An2HeaderEvent, An2Key,
+    An2TrailWindow, parse_an2, parse_an2_chunk_summary, parse_an2_with_profile,
 };
-pub use aika_formats::bon::{parse_bon, BonEntry, BonError, BonFile};
-pub use aika_formats::jit::{decode_jit, DecodedJit, JitError, JitHeader, JitVariant};
+pub use aika_formats::bon::{BonEntry, BonError, BonFile, parse_bon};
+pub use aika_formats::jit::{DecodedJit, JitError, JitHeader, JitVariant, decode_jit};
 pub use aika_formats::map::{
-    decode_akm_tile_id, decode_rgb565, parse_akm, parse_att, parse_clr, parse_hgt, parse_nvi,
-    parse_zdat, AkmFile, AttFile, ClrFile, HgtFile, MapError, NviFile, ZDatFile,
+    AkmFile, AttFile, ClrFile, HgtFile, MapError, NviFile, ZDatFile, decode_akm_tile_id,
+    decode_rgb565, parse_akm, parse_att, parse_clr, parse_hgt, parse_nvi, parse_zdat,
 };
 pub use aika_formats::ms3::{
-    parse_ms3, parse_ms3_with_profile, Ms3Error, Ms3File, Ms3VertexFormat,
+    Ms3Error, Ms3File, Ms3VertexFormat, parse_ms3, parse_ms3_with_profile,
 };
-pub use aika_formats::msh::{parse_msh, parse_msh_with_profile, MshError, MshFile, MshFvf};
+pub use aika_formats::msh::{MshError, MshFile, MshFvf, parse_msh, parse_msh_with_profile};
 pub use aika_formats::naming::{
-    matches_snake_case, to_snake_case, to_snake_case_rel_path, to_snake_case_stem, ExportManifest,
-    ManifestEntry, NameCollision, NameRegistry,
+    ExportManifest, ManifestEntry, NameCollision, NameRegistry, matches_snake_case, to_snake_case,
+    to_snake_case_rel_path, to_snake_case_stem,
 };
 pub use aika_formats::table::{ChecksumPolicy, TableError};
-pub use aika_formats::AssetProbe;
 pub use aika_ir::{
     AlphaModeIr, AnimationClipIr, AnimationEventIr, AnimationIr, AnimationTrailWindowIr,
     BoneChannelIr, BoneIr, MaterialIr, MeshIr, MeshPrimitiveIr, SkeletonIr, SkinnedCharacterIr,
@@ -41,51 +41,51 @@ pub use aika_ir::{
 };
 pub use aika_profile::{DetectionOutcome, DetectionReport, ProfileRegistry, VersionProfile};
 pub use animations::{
+    ClientAn2AuditReport, ClipEventsSidecar, ClipMotionSanity, SidecarEvent, SidecarTrailWindow,
     an2_to_clip_ir, an2_to_clip_ir_with_fps, audit_client_an2, build_events_sidecar,
     d3d9_quat_to_gltf, evaluate_animation_frame, evaluate_clip_motion_sanity,
     find_skeleton_an2_files, infer_clip_name, load_animations_for_character,
     load_animations_for_character_with_fps, lock_root_clip, lock_root_clips,
-    measure_filtered_edge_elongation, mesh_bbox_diagonal, ClientAn2AuditReport, ClipEventsSidecar,
-    ClipMotionSanity, SidecarEvent, SidecarTrailWindow,
+    measure_filtered_edge_elongation, mesh_bbox_diagonal,
 };
-pub use batch::{run_batch_kind, BatchFailure, BatchKind, BatchKindReport};
+pub use batch::{BatchFailure, BatchKind, BatchKindReport, run_batch_kind};
 pub use character::{
-    assemble_skinned_character, audit_client_bon_and_msh, default_test_pose_rotations,
-    evaluate_skinned_pose, load_character_from_target, measure_bind_pose_error,
-    measure_edge_stretch_ratio, resolve_bon_path, ClientSkinAuditReport, SkinnedPartInput,
+    ClientSkinAuditReport, SkinnedPartInput, assemble_skinned_character, audit_client_bon_and_msh,
+    default_test_pose_rotations, evaluate_skinned_pose, load_character_from_target,
+    measure_bind_pose_error, measure_edge_stretch_ratio, resolve_bon_path,
 };
 pub use effects::{
-    audit_client_effects, export_bill_effect, export_effect_samples, export_mesh_effect,
-    ClientEffectAuditReport, EffectTableAudit, ExportedEffectJson,
+    ClientEffectAuditReport, EffectTableAudit, ExportedEffectJson, audit_client_effects,
+    export_bill_effect, export_effect_samples, export_mesh_effect,
 };
 pub use glb::{
-    classify_texture_alpha, write_scene_glb, write_skinned_character_glb, write_static_mesh_glb,
-    AlphaClassification, GlbError,
+    AlphaClassification, GlbError, classify_texture_alpha, write_scene_glb,
+    write_skinned_character_glb, write_static_mesh_glb,
 };
 pub use maps::{
+    AttSummaryJson, ClientMapAuditReport, DEFAULT_MAX_GLB_BYTES, NavMeshJson, PlacedObjectJson,
+    SectorExportBundle, SectorExportOptions, SectorExportReport, SectorInventory,
     assemble_sector_scene, audit_client_maps, bake_akm_splat_texture, build_terrain_primitive,
     build_world_map_sheet, d3d9_euler_to_gltf_quat, discover_sectors, extract_sector_navmesh,
     format_sector_name, parse_sector_id, render_att_rgba, summarize_att, write_rgba_png,
-    AttSummaryJson, ClientMapAuditReport, NavMeshJson, PlacedObjectJson, SectorExportBundle,
-    SectorExportOptions, SectorExportReport, SectorInventory, DEFAULT_MAX_GLB_BYTES,
 };
 pub use meshes::{
-    collect_ms3_files, convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir,
-    resolve_mesh_target, MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver,
+    MaterialAlphaInfo, MeshBatchReport, MeshExportRecord, TextureResolver, collect_ms3_files,
+    convert_ms3_batch, convert_ms3_bytes_to_glb, ms3_to_static_ir, resolve_mesh_target,
 };
 pub use pack::{
+    PACK_FORMAT_VERSION, PACK_MANIFEST_FILE, PackAsset, PackFailure, PackManifest, PackReport,
     build_pack_manifest, content_hash, convert_client_to_pack, convert_client_to_pack_with_policy,
-    sha256_hex, write_pack_manifest, PackAsset, PackFailure, PackManifest, PackReport,
-    PACK_FORMAT_VERSION, PACK_MANIFEST_FILE,
+    sha256_hex, write_pack_manifest,
 };
 pub use render::{
     build_animation_filmstrip, build_character_contact_sheet, build_mesh_contact_sheet,
 };
 pub use tables::{
-    export_table_json, export_table_json_with_policy, validate_cross_references,
-    validate_cross_references_with_policy, RefCheckSummary, TableKind,
+    RefCheckSummary, TableKind, export_table_json, export_table_json_with_policy,
+    validate_cross_references, validate_cross_references_with_policy,
 };
-pub use ui::{export_ui_assets, extract_audio_and_inventory, AudioExportReport, UiExportReport};
+pub use ui::{AudioExportReport, UiExportReport, export_ui_assets, extract_audio_and_inventory};
 
 use aika_profile::is_skipped_dir_name;
 use serde::Serialize;
@@ -345,13 +345,13 @@ pub fn write_png_rgba(
     height: u32,
     rgba: &[u8],
 ) -> Result<(), ConvertError> {
-    if let Some(parent) = output.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
     }
     let file = File::create(output).map_err(|source| ConvertError::Io {
         path: output.to_path_buf(),
@@ -463,15 +463,14 @@ fn collect_jit_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Conve
                 continue;
             }
             collect_jit_recursive(&path, out)?;
-        } else if meta.is_file() {
-            if let Some(ext) = path.extension() {
-                if matches!(
-                    ext.to_string_lossy().to_ascii_lowercase().as_str(),
-                    "jit" | "jit_old" | "dds" | "tga"
-                ) {
-                    out.push(path);
-                }
-            }
+        } else if meta.is_file()
+            && let Some(ext) = path.extension()
+            && matches!(
+                ext.to_string_lossy().to_ascii_lowercase().as_str(),
+                "jit" | "jit_old" | "dds" | "tga"
+            )
+        {
+            out.push(path);
         }
     }
     Ok(())

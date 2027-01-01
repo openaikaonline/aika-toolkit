@@ -1,5 +1,5 @@
 //! Exercise the effects command's audit and exporter with synthetic tables.
-use aika_convert::{audit_client_effects, export_effect_samples, ConvertError, ProfileRegistry};
+use aika_convert::{ConvertError, ProfileRegistry, audit_client_effects, export_effect_samples};
 use serde_json::Value;
 use std::fs;
 

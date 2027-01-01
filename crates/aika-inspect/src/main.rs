@@ -1,7 +1,7 @@
 //! Read-only CLI inspector (`list`, `info`, `hex`, `profile`) for Aika Online assets.
 
 use aika_formats::{classify_entropy, magic_tag, probe_asset, shannon_entropy};
-use aika_profile::{is_skipped_dir_name, resolve_client, DetectionOutcome, ProfileRegistry};
+use aika_profile::{DetectionOutcome, ProfileRegistry, is_skipped_dir_name, resolve_client};
 use clap::{Parser, Subcommand};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -447,12 +447,12 @@ fn read_head(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
 }
 
 fn resolve_relative_to_client(path: PathBuf, client_dir: Option<&Path>) -> PathBuf {
-    if !path.exists() {
-        if let Ok(resolved) = resolve_client(client_dir) {
-            let candidate = resolved.path.join(&path);
-            if candidate.exists() {
-                return candidate;
-            }
+    if !path.exists()
+        && let Ok(resolved) = resolve_client(client_dir)
+    {
+        let candidate = resolved.path.join(&path);
+        if candidate.exists() {
+            return candidate;
         }
     }
     path

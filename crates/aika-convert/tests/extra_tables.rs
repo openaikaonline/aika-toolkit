@@ -1,6 +1,6 @@
 //! Additional table exports preserve slot indices and reject truncated input.
-use aika_convert::{export_table_json, ProfileRegistry, TableKind};
-use aika_formats::table::{compute_sum32, encrypt_bytes, CipherKind};
+use aika_convert::{ProfileRegistry, TableKind, export_table_json};
+use aika_formats::table::{CipherKind, compute_sum32, encrypt_bytes};
 use serde_json::Value;
 use std::path::Path;
 

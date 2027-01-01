@@ -64,7 +64,9 @@ pub enum An2Error {
         remaining: usize,
     },
     /// Error message: `invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)`.
-    #[error("invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)")]
+    #[error(
+        "invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)"
+    )]
     InvalidChunkAlignment {
         /// Byte offset associated with the error.
         offset: usize,
@@ -72,7 +74,9 @@ pub enum An2Error {
         trans_bytes: u32,
     },
     /// Error message: `invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})`.
-    #[error("invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})")]
+    #[error(
+        "invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})"
+    )]
     InvalidChunkRotationLength {
         /// Byte offset associated with the error.
         offset: usize,
@@ -545,7 +549,7 @@ mod tests {
         b[8..12].copy_from_slice(&nframes.to_le_bytes());
         b[12..16].copy_from_slice(&nbones.to_le_bytes());
         b[16..20].copy_from_slice(&2u32.to_le_bytes()); // event_count = 2
-                                                        // Event 0: frame=1, flags=0x20
+        // Event 0: frame=1, flags=0x20
         b[20..24].copy_from_slice(&1u32.to_le_bytes());
         b[24] = 0x20;
         // Event 1: frame=3, flags=0x08

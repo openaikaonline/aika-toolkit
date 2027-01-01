@@ -10,7 +10,7 @@ Profile-driven, open-source Rust toolkit (`aika-inspect`, `aika-convert`) that i
 - **Assets:** No source game client files, binaries, original textures, or meshes are included. The reviewed preview images under `docs/images/` are renders of game artwork and remain the property of their respective owners. Never commit source game assets. Users point the tools at their own client installation.
 - **Out of scope:** Anti-cheat, protection bypasses, and cracks.
 
-Stack: Rust (`edition 2021`) on the stable toolchain (`rust-toolchain.toml`), with clap, serde/serde_json, toml, png, encoding_rs, thiserror, and tracing.
+Stack: Rust (`edition 2024`) on the stable toolchain (`rust-toolchain.toml`), with clap, serde/serde_json, toml, png, encoding_rs, thiserror, and tracing.
 
 ## Commands
 

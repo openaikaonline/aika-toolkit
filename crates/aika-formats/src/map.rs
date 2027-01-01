@@ -98,7 +98,9 @@ pub enum MapError {
         found: u32,
     },
     /// Error message: `out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}`.
-    #[error("out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}")]
+    #[error(
+        "out-of-range .nvi triangle index {index} >= vertex_count {vertex_count} at offset 0x{offset:X}"
+    )]
     InvalidNviIndex {
         /// Byte offset associated with the error.
         offset: usize,

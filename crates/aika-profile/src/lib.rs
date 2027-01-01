@@ -9,7 +9,7 @@ pub mod client;
 pub mod detect;
 pub mod schema;
 
-pub use client::{resolve_client, ResolvedClient};
+pub use client::{ResolvedClient, resolve_client};
 pub use detect::{DetectionOutcome, DetectionReport, ProfileScore, SignatureMatch};
 pub use schema::{
     AniTableSpec, BoneAniListTableSpec, DetectSpec, FeaturesSpec, FormatsSpec, ItemListTableSpec,
@@ -181,33 +181,32 @@ impl ProfileRegistry {
             raw_tables.insert(id, (path, table));
         }
 
-        if let Some(dir) = extra_dir {
-            if dir.is_dir() {
-                let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-                    .map_err(|source| ProfileError::Io {
-                        path: dir.to_path_buf(),
-                        source,
-                    })?
-                    .filter_map(|e| e.ok().map(|entry| entry.path()))
-                    .filter(|p| {
-                        p.extension()
-                            .is_some_and(|e| e.eq_ignore_ascii_case("toml"))
-                    })
-                    .collect();
-                entries.sort();
-                for path in entries {
-                    let text = fs::read_to_string(&path).map_err(|source| ProfileError::Io {
-                        path: path.clone(),
-                        source,
-                    })?;
-                    let table: toml::Table =
-                        toml::from_str(&text).map_err(|e| ProfileError::Toml {
-                            path: path.clone(),
-                            source: Box::new(e),
-                        })?;
-                    if let Some(id) = table.get("id").and_then(|v| v.as_str()) {
-                        raw_tables.insert(id.to_string(), (path, table));
-                    }
+        if let Some(dir) = extra_dir
+            && dir.is_dir()
+        {
+            let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+                .map_err(|source| ProfileError::Io {
+                    path: dir.to_path_buf(),
+                    source,
+                })?
+                .filter_map(|e| e.ok().map(|entry| entry.path()))
+                .filter(|p| {
+                    p.extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("toml"))
+                })
+                .collect();
+            entries.sort();
+            for path in entries {
+                let text = fs::read_to_string(&path).map_err(|source| ProfileError::Io {
+                    path: path.clone(),
+                    source,
+                })?;
+                let table: toml::Table = toml::from_str(&text).map_err(|e| ProfileError::Toml {
+                    path: path.clone(),
+                    source: Box::new(e),
+                })?;
+                if let Some(id) = table.get("id").and_then(|v| v.as_str()) {
+                    raw_tables.insert(id.to_string(), (path, table));
                 }
             }
         }

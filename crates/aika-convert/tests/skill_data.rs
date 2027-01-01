@@ -1,7 +1,7 @@
 //! Exercise the SkillData JSON contract with synthetic, checksummed tables.
-use aika_convert::{export_table_json, ProfileRegistry, TableKind, VersionProfile};
-use aika_formats::table::{compute_sum32, encrypt_bytes, CipherKind};
-use serde_json::{json, Value};
+use aika_convert::{ProfileRegistry, TableKind, VersionProfile, export_table_json};
+use aika_formats::table::{CipherKind, compute_sum32, encrypt_bytes};
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn export(profile: &VersionProfile, plain: &[u8]) -> Value {

@@ -665,7 +665,7 @@ mod tests {
         alpha1.extend_from_slice(&2u32.to_le_bytes());
         alpha1.extend_from_slice(&0x001Fu16.to_le_bytes()); // blue
         alpha1.extend_from_slice(&0xF800u16.to_le_bytes()); // red (c0 < c1)
-                                                            // px(0,0)->idx 2 (half), px(1,0)->idx 3 (transparent)
+        // px(0,0)->idx 2 (half), px(1,0)->idx 3 (transparent)
         alpha1.extend_from_slice(&0b11_10u32.to_le_bytes());
 
         let dec_a = decode_jit(&alpha1).expect("bc1 1-bit alpha");
@@ -764,7 +764,7 @@ mod tests {
         jt30.extend_from_slice(&4u32.to_le_bytes());
         jt30.extend_from_slice(&98u32.to_le_bytes());
         jt30.extend_from_slice(&[0u8; 16]); // remaining DX10 header
-                                            // Mode 6: bits 0..6 = 0, bit 6 = 1 (0x40), all endpoint bits = 1 -> opaque white.
+        // Mode 6: bits 0..6 = 0, bit 6 = 1 (0x40), all endpoint bits = 1 -> opaque white.
         let mut blk = [0xFFu8; 16];
         blk[0] = 0xC0; // 0b1100_0000 -> mode 6 (6 zeros + 1) + first endpoint bit 1
         jt30.extend_from_slice(&blk);

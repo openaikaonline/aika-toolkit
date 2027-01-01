@@ -3,14 +3,14 @@
 
 use crate::maps::write_rgba_png;
 use crate::tables::TableKind;
-use crate::{write_manifest_json, ConvertError};
+use crate::{ConvertError, write_manifest_json};
 use aika_formats::jit::decode_jit;
-use aika_formats::naming::{to_snake_case_stem, NameRegistry};
+use aika_formats::naming::{NameRegistry, to_snake_case_stem};
 use aika_formats::table::parse_item_list;
 use aika_formats::ui::{
-    map_item_icon_id, parse_colored_text_dat_with_profile, parse_strdef_with_profile,
-    parse_texture_set, parse_ui_scene_layout, parse_ui_texture_list, parse_ypoint_dat,
-    parse_ypoint_links_dat, UiWidgetRecord, ITEM_ICON_SIZE,
+    ITEM_ICON_SIZE, UiWidgetRecord, map_item_icon_id, parse_colored_text_dat_with_profile,
+    parse_strdef_with_profile, parse_texture_set, parse_ui_scene_layout, parse_ui_texture_list,
+    parse_ypoint_dat, parse_ypoint_links_dat,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -89,14 +89,14 @@ pub fn export_ui_assets(
         if !p.is_file() {
             continue;
         }
-        if let Ok(raw) = fs::read(&p) {
-            if let Ok(dec) = decode_jit(&raw) {
-                let snake_rel =
-                    manifest.register_path(&format!("atlases/{orig}"), Some("png"), "ui_atlas");
-                let dst = out_dir.join(&snake_rel);
-                write_rgba_png(&dst, dec.header.width, dec.header.height, &dec.rgba)?;
-                atlases.insert(n, (dec.header.width, dec.header.height, dec.rgba));
-            }
+        if let Ok(raw) = fs::read(&p)
+            && let Ok(dec) = decode_jit(&raw)
+        {
+            let snake_rel =
+                manifest.register_path(&format!("atlases/{orig}"), Some("png"), "ui_atlas");
+            let dst = out_dir.join(&snake_rel);
+            write_rgba_png(&dst, dec.header.width, dec.header.height, &dec.rgba)?;
+            atlases.insert(n, (dec.header.width, dec.header.height, dec.rgba));
         }
     }
 
@@ -240,53 +240,50 @@ pub fn export_ui_assets(
     }
     strdef_candidates.sort();
     for (_, _, sp) in strdef_candidates {
-        if sp.is_file() {
-            if let Ok(raw) = fs::read(&sp) {
-                if let Ok((entries, counts)) = parse_strdef_with_profile(&raw, enc, fb) {
-                    strdef_entries = entries.len();
-                    for (k, v) in counts {
-                        *encoding_counts.entry(k).or_insert(0) += v;
-                    }
-                    let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
-                    fs::write(out_dir.join("strdef.json"), text).map_err(|source| {
-                        ConvertError::Io {
-                            path: out_dir.join("strdef.json"),
-                            source,
-                        }
-                    })?;
-                    break;
-                }
+        if sp.is_file()
+            && let Ok(raw) = fs::read(&sp)
+            && let Ok((entries, counts)) = parse_strdef_with_profile(&raw, enc, fb)
+        {
+            strdef_entries = entries.len();
+            for (k, v) in counts {
+                *encoding_counts.entry(k).or_insert(0) += v;
             }
+            let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
+            fs::write(out_dir.join("strdef.json"), text).map_err(|source| ConvertError::Io {
+                path: out_dir.join("strdef.json"),
+                source,
+            })?;
+            break;
         }
     }
 
     // 4. Export UITextureList.bin -> JSON.
     let mut ui_textures: HashMap<i32, String> = HashMap::new();
     let utl_path = ui_dir.join("UITextureList.bin");
-    if let Ok(raw) = fs::read(&utl_path) {
-        if let Ok(entries) = parse_ui_texture_list(&raw) {
-            for e in &entries {
-                ui_textures.insert(e.id as i32, e.path.clone());
-            }
-            let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
-            fs::write(out_dir.join("ui_texture_list.json"), text).map_err(|source| {
-                ConvertError::Io {
-                    path: out_dir.join("ui_texture_list.json"),
-                    source,
-                }
-            })?;
+    if let Ok(raw) = fs::read(&utl_path)
+        && let Ok(entries) = parse_ui_texture_list(&raw)
+    {
+        for e in &entries {
+            ui_textures.insert(e.id as i32, e.path.clone());
         }
+        let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
+        fs::write(out_dir.join("ui_texture_list.json"), text).map_err(|source| {
+            ConvertError::Io {
+                path: out_dir.join("ui_texture_list.json"),
+                source,
+            }
+        })?;
     }
 
     // 4b. Export TextureSet.bin -> JSON (sprite frames for every UI texture set).
     let texture_set_path = ui_dir.join("TextureSet.bin");
-    if let Ok(raw) = fs::read(&texture_set_path) {
-        if let Ok(sets) = parse_texture_set(&raw) {
-            let text = serde_json::to_string_pretty(&sets).unwrap_or_default();
-            let dst = out_dir.join("texture_set.json");
-            fs::write(&dst, text).map_err(|source| ConvertError::Io { path: dst, source })?;
-            manifest.register_path("TextureSet.bin", Some("json"), "ui_texture_set");
-        }
+    if let Ok(raw) = fs::read(&texture_set_path)
+        && let Ok(sets) = parse_texture_set(&raw)
+    {
+        let text = serde_json::to_string_pretty(&sets).unwrap_or_default();
+        let dst = out_dir.join("texture_set.json");
+        fs::write(&dst, text).map_err(|source| ConvertError::Io { path: dst, source })?;
+        manifest.register_path("TextureSet.bin", Some("json"), "ui_texture_set");
     }
 
     // 5. Export UI/*.dat (CharInfo*, Story, YPoint, YPointL) -> JSON.
@@ -532,13 +529,11 @@ pub fn extract_audio_and_inventory(
         paths.sort();
         for p in paths {
             rep.bgm_mp3 += 1;
-            if write_files {
-                if let Some(fname) = p.file_name() {
-                    let fname_s = fname.to_string_lossy();
-                    let snake_rel =
-                        manifest.register_path(&format!("bgm/{fname_s}"), Some("mp3"), "audio");
-                    let _ = fs::copy(&p, out_dir.join(&snake_rel));
-                }
+            if write_files && let Some(fname) = p.file_name() {
+                let fname_s = fname.to_string_lossy();
+                let snake_rel =
+                    manifest.register_path(&format!("bgm/{fname_s}"), Some("mp3"), "audio");
+                let _ = fs::copy(&p, out_dir.join(&snake_rel));
             }
         }
     }

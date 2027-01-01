@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Breaking (CLI)**: `--client-dir` is now the only way to select the client directory. For commands that access client assets, pass it on every run. Default output paths no longer come from configuration and always use `out/`, and additional profile directories are no longer configurable from the CLI.
+- Updated the workspace crates, the fuzz crate, and the rustfmt configuration to Rust edition 2024.
 
 ### Removed
 

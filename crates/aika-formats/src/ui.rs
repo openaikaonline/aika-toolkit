@@ -459,37 +459,37 @@ pub fn parse_ui_scene_layout(data: &[u8]) -> Vec<UiWidgetRecord> {
                 15 => Some(188usize),
                 _ => None,
             };
-            if let Some(stride) = stride_opt {
-                if pos + stride <= data.len() {
-                    let string_id = if wtype == 4 && pos + 44 <= data.len() {
-                        let sid = read_i32(pos + 36);
-                        (sid > 0 && sid < 10_000).then_some(sid)
-                    } else {
-                        None
-                    };
-                    let text_start = match wtype {
-                        4 => pos + 0x30,
-                        15 => pos + 0x34,
-                        _ => pos + stride,
-                    };
-                    let inline_text = read_inline_text(data, text_start, pos + stride);
-                    out.push(UiWidgetRecord {
-                        offset: pos,
-                        widget_type: wtype,
-                        id,
-                        parent_id,
-                        texture_id,
-                        x,
-                        y,
-                        width,
-                        height,
-                        color,
-                        string_id,
-                        inline_text,
-                    });
-                    pos += stride;
-                    continue;
-                }
+            if let Some(stride) = stride_opt
+                && pos + stride <= data.len()
+            {
+                let string_id = if wtype == 4 && pos + 44 <= data.len() {
+                    let sid = read_i32(pos + 36);
+                    (sid > 0 && sid < 10_000).then_some(sid)
+                } else {
+                    None
+                };
+                let text_start = match wtype {
+                    4 => pos + 0x30,
+                    15 => pos + 0x34,
+                    _ => pos + stride,
+                };
+                let inline_text = read_inline_text(data, text_start, pos + stride);
+                out.push(UiWidgetRecord {
+                    offset: pos,
+                    widget_type: wtype,
+                    id,
+                    parent_id,
+                    texture_id,
+                    x,
+                    y,
+                    width,
+                    height,
+                    color,
+                    string_id,
+                    inline_text,
+                });
+                pos += stride;
+                continue;
             }
             exact_mode = false;
         }

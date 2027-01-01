@@ -1,5 +1,5 @@
 //! Synthetic SkillEffect link audits and full-table exports.
-use aika_convert::{audit_client_effects, export_effect_samples, ProfileRegistry};
+use aika_convert::{ProfileRegistry, audit_client_effects, export_effect_samples};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;

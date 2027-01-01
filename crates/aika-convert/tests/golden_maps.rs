@@ -89,8 +89,8 @@ fn sha256_hex(data: &[u8]) -> String {
 #[test]
 fn synthetic_terrain_and_instanced_scene_glb_are_deterministic_and_face_up() {
     use aika_convert::{
-        build_terrain_primitive, d3d9_euler_to_gltf_quat, parse_akm, parse_att, parse_clr,
-        render_att_rgba, write_scene_glb, AlphaModeIr, MaterialIr,
+        AlphaModeIr, MaterialIr, build_terrain_primitive, d3d9_euler_to_gltf_quat, parse_akm,
+        parse_att, parse_clr, render_att_rgba, write_scene_glb,
     };
     use aika_formats::map::{AKM_FILE_BYTES, SECTOR_U16_GRID_BYTES};
     use aika_ir::{SceneIr, SceneNodeIr};
@@ -168,8 +168,8 @@ fn synthetic_terrain_and_instanced_scene_glb_are_deterministic_and_face_up() {
 #[test]
 fn verify_golden_map_hashes_against_configured_client() {
     use aika_convert::{
-        assemble_sector_scene, parse_sector_id, DetectionOutcome, ProfileRegistry,
-        SectorExportOptions,
+        DetectionOutcome, ProfileRegistry, SectorExportOptions, assemble_sector_scene,
+        parse_sector_id,
     };
     use std::collections::BTreeMap;
     use std::fs;

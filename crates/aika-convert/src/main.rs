@@ -1,23 +1,24 @@
 //! CLI converter for Aika Online assets (`aika-convert`).
 
 use aika_convert::{
-    assemble_sector_scene, assemble_skinned_character, audit_client_an2, audit_client_bon_and_msh,
-    audit_client_effects, audit_client_maps, build_animation_filmstrip,
-    build_character_contact_sheet, build_contact_sheet, build_events_sidecar,
-    build_mesh_contact_sheet, build_world_map_sheet, convert_client_to_pack_with_policy,
-    convert_jit_to_png, convert_ms3_batch, convert_texture_dir, default_test_pose_rotations,
-    discover_sectors, evaluate_animation_frame, evaluate_clip_motion_sanity, evaluate_skinned_pose,
-    export_effect_samples, export_table_json_with_policy, export_ui_assets,
-    extract_audio_and_inventory, load_animations_for_character,
-    load_animations_for_character_with_fps, load_character_from_target, lock_root_clips,
-    measure_bind_pose_error, measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon,
-    parse_ms3_with_profile, parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind,
-    to_snake_case, validate_cross_references_with_policy, write_manifest_json, write_rgba_png,
-    write_skinned_character_glb, BatchKind, ChecksumPolicy, ConvertError, NameRegistry,
-    SectorExportOptions, TableKind, TextureResolver, AN2_DEFAULT_FPS,
+    AN2_DEFAULT_FPS, BatchKind, ChecksumPolicy, ConvertError, NameRegistry, SectorExportOptions,
+    TableKind, TextureResolver, assemble_sector_scene, assemble_skinned_character,
+    audit_client_an2, audit_client_bon_and_msh, audit_client_effects, audit_client_maps,
+    build_animation_filmstrip, build_character_contact_sheet, build_contact_sheet,
+    build_events_sidecar, build_mesh_contact_sheet, build_world_map_sheet,
+    convert_client_to_pack_with_policy, convert_jit_to_png, convert_ms3_batch, convert_texture_dir,
+    default_test_pose_rotations, discover_sectors, evaluate_animation_frame,
+    evaluate_clip_motion_sanity, evaluate_skinned_pose, export_effect_samples,
+    export_table_json_with_policy, export_ui_assets, extract_audio_and_inventory,
+    load_animations_for_character, load_animations_for_character_with_fps,
+    load_character_from_target, lock_root_clips, measure_bind_pose_error,
+    measure_edge_stretch_ratio, ms3_to_static_ir, parse_bon, parse_ms3_with_profile,
+    parse_sector_id, resolve_bon_path, resolve_mesh_target, run_batch_kind, to_snake_case,
+    validate_cross_references_with_policy, write_manifest_json, write_rgba_png,
+    write_skinned_character_glb,
 };
 use aika_profile::{
-    resolve_client, DetectionOutcome, ProfileRegistry, ResolvedClient, VersionProfile,
+    DetectionOutcome, ProfileRegistry, ResolvedClient, VersionProfile, resolve_client,
 };
 use clap::{Parser, Subcommand};
 use std::fs;
@@ -446,12 +447,12 @@ fn base_output_dir() -> PathBuf {
 }
 
 fn resolve_relative_input(path: PathBuf, resolved: Option<&ResolvedClient>) -> PathBuf {
-    if !path.exists() {
-        if let Some(rc) = resolved {
-            let candidate = aika_profile::asset_layout::resolve(&rc.path, &path.to_string_lossy());
-            if candidate.exists() {
-                return candidate;
-            }
+    if !path.exists()
+        && let Some(rc) = resolved
+    {
+        let candidate = aika_profile::asset_layout::resolve(&rc.path, &path.to_string_lossy());
+        if candidate.exists() {
+            return candidate;
         }
     }
     path
@@ -484,12 +485,12 @@ fn resolve_profile(
     let rep = reg.detect(client_root)?;
     match rep.outcome {
         DetectionOutcome::Matched(p) => Ok(*p),
-        DetectionOutcome::Ambiguous { tied_ids, score } => Err(ConvertError::InvalidArgument(
-            format!(
+        DetectionOutcome::Ambiguous { tied_ids, score } => {
+            Err(ConvertError::InvalidArgument(format!(
                 "ambiguous client profile (tie at score={score} between {}); specify --profile <id>",
                 tied_ids.join(", ")
-            ),
-        )),
+            )))
+        }
         DetectionOutcome::Unknown => Err(ConvertError::InvalidArgument(
             "unknown client profile (no candidate reached min_score); specify --profile <id>"
                 .into(),
@@ -1703,9 +1704,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             let report_path = out.join("assets-coverage.json");
             write_json(&report_path, &rep)?;
             println!(
-            "Assets coverage: {} files, {} bytes | handlers={:?} | actions={:?} | unclassified={}",
-            rep.total_files, rep.total_bytes, rep.by_handler, rep.by_action, rep.unclassified
-        );
+                "Assets coverage: {} files, {} bytes | handlers={:?} | actions={:?} | unclassified={}",
+                rep.total_files, rep.total_bytes, rep.by_handler, rep.by_action, rep.unclassified
+            );
             println!("Report: {}", report_path.display());
             if copy_raw || copy_all || copy_metadata {
                 println!("Raw copies: {}", out.join("raw").display());
@@ -1801,13 +1802,13 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
 }
 
 fn write_raw(path: &Path, bytes: &[u8]) -> Result<(), ConvertError> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
     }
     fs::write(path, bytes).map_err(|source| ConvertError::Io {
         path: path.to_path_buf(),
@@ -1816,13 +1817,13 @@ fn write_raw(path: &Path, bytes: &[u8]) -> Result<(), ConvertError> {
 }
 
 fn write_json<T: serde::Serialize>(path: &Path, val: &T) -> Result<(), ConvertError> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|source| ConvertError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
     }
     let text = serde_json::to_string_pretty(val).expect("serialize report");
     fs::write(path, text).map_err(|source| ConvertError::Io {

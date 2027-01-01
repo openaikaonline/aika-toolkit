@@ -35,7 +35,9 @@ pub enum BonError {
         offset: usize,
     },
     /// Error message: `bone {bone_index} at offset 0x{offset:X} references out-of-range parent {parent_id} (bone count {bone_count})`.
-    #[error("bone {bone_index} at offset 0x{offset:X} references out-of-range parent {parent_id} (bone count {bone_count})")]
+    #[error(
+        "bone {bone_index} at offset 0x{offset:X} references out-of-range parent {parent_id} (bone count {bone_count})"
+    )]
     InvalidParent {
         /// Index of the affected bone.
         bone_index: usize,

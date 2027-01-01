@@ -169,8 +169,8 @@ fn synthetic_an2_to_glb_writes_monotonic_animations_and_events() {
 #[test]
 fn verify_golden_an2_hashes_against_configured_client() {
     use aika_convert::{
-        assemble_skinned_character, load_animations_for_character, load_character_from_target,
-        write_skinned_character_glb, DetectionOutcome, ProfileRegistry, TextureResolver,
+        DetectionOutcome, ProfileRegistry, TextureResolver, assemble_skinned_character,
+        load_animations_for_character, load_character_from_target, write_skinned_character_glb,
     };
     use std::fs;
     use std::path::PathBuf;

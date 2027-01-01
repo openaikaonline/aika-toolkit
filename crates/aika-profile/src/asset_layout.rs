@@ -69,17 +69,17 @@ pub fn resolve(base: &Path, relative: &str) -> PathBuf {
     }
     let root = asset_root(base);
     let mut parts = normalized.split('/');
-    if let Some(first) = parts.next() {
-        if let Some(target) = target_for(first) {
-            let mut candidate = root.join(target);
-            for part in parts {
-                if !part.is_empty() {
-                    candidate.push(part);
-                }
+    if let Some(first) = parts.next()
+        && let Some(target) = target_for(first)
+    {
+        let mut candidate = root.join(target);
+        for part in parts {
+            if !part.is_empty() {
+                candidate.push(part);
             }
-            if candidate.is_file() {
-                return candidate;
-            }
+        }
+        if candidate.is_file() {
+            return candidate;
         }
     }
     direct

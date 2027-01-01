@@ -2,14 +2,14 @@
 
 use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
 use crate::maps::build_objects_index_public;
-use crate::meshes::{ms3_to_static_ir, TextureResolver};
-use crate::{write_manifest_json, ConvertError};
+use crate::meshes::{TextureResolver, ms3_to_static_ir};
+use crate::{ConvertError, write_manifest_json};
 use aika_formats::effects::{
+    BillEffectRecord, CONTAIN_EFFECT_RECORD, DECAL_EFFECT_RECORD, EffectError, MOB_EFFECT_RECORD,
+    MeshEffectRecord, SKIN_EFFECT_RECORD, SKIN_EFFECT_ROWS, TAIL_EFFECT_RECORD,
     count_fixed_records, parse_bill_effects, parse_contain_effects, parse_decal_effects,
     parse_effect_mesh_list, parse_effect_texture_list, parse_mesh_effects, parse_mob_effects,
-    parse_part_effects, parse_skill_effects, parse_tail_effects, BillEffectRecord, EffectError,
-    MeshEffectRecord, CONTAIN_EFFECT_RECORD, DECAL_EFFECT_RECORD, MOB_EFFECT_RECORD,
-    SKIN_EFFECT_RECORD, SKIN_EFFECT_ROWS, TAIL_EFFECT_RECORD,
+    parse_part_effects, parse_skill_effects, parse_tail_effects,
 };
 use aika_formats::jit::decode_jit;
 use aika_formats::ms3::parse_ms3_with_profile;
@@ -175,11 +175,10 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 }
                 if let Ok(obj_raw) = fs::read(
                     aika_profile::asset_layout::dir(client_dir, "Objects").join("MeshList.bin"),
-                ) {
-                    if let Ok(tbl) = aika_formats::table::parse_mesh_list(&obj_raw, "MeshList") {
-                        for e in tbl.records {
-                            mesh_list.entry(e.id).or_insert(e.path);
-                        }
+                ) && let Ok(tbl) = aika_formats::table::parse_mesh_list(&obj_raw, "MeshList")
+                {
+                    for e in tbl.records {
+                        mesh_list.entry(e.id).or_insert(e.path);
                     }
                 }
                 rep.tables.push(EffectTableAudit {
@@ -259,10 +258,10 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                             rep.mesh_effects_mesh_resolved += 1;
                         }
                     }
-                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
-                        if find_effect_texture(client_dir, tp).is_some() {
-                            rep.mesh_effects_tex_resolved += 1;
-                        }
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize))
+                        && find_effect_texture(client_dir, tp).is_some()
+                    {
+                        rep.mesh_effects_tex_resolved += 1;
                     }
                 }
                 rep.tables.push(EffectTableAudit {
@@ -296,10 +295,10 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 rep.bill_effects_active = v.len();
                 for r in &v {
                     valid_effect_ids.insert((b'B', r.id));
-                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
-                        if find_effect_texture(client_dir, tp).is_some() {
-                            rep.bill_effects_tex_resolved += 1;
-                        }
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize))
+                        && find_effect_texture(client_dir, tp).is_some()
+                    {
+                        rep.bill_effects_tex_resolved += 1;
                     }
                 }
                 rep.tables.push(EffectTableAudit {
@@ -336,10 +335,10 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                     if !r.tracks.is_empty() {
                         rep.part_effects_with_curves += 1;
                     }
-                    if let Some(tp) = tex_list.get(&(r.texture_id as usize)) {
-                        if find_effect_texture(client_dir, tp).is_some() {
-                            rep.part_effects_tex_resolved += 1;
-                        }
+                    if let Some(tp) = tex_list.get(&(r.texture_id as usize))
+                        && find_effect_texture(client_dir, tp).is_some()
+                    {
+                        rep.part_effects_tex_resolved += 1;
                     }
                 }
                 rep.tables.push(EffectTableAudit {
@@ -624,31 +623,28 @@ pub fn export_mesh_effect(
         let (mut ir, _, _) = ms3_to_static_ir(&ms3, &format!("mesh_fx_{:04}", rec.id), resolver);
 
         // If the effect specifies an explicit texture override, decode and apply it.
-        if let Some(tp_str) = &tex_path {
-            if let Some(tp) = find_effect_texture(client_dir, tp_str) {
-                if let Ok(traw) = fs::read(&tp) {
-                    if let Ok(dec) = decode_jit(&traw) {
-                        let cls = classify_texture_alpha(&dec.rgba);
-                        let ti = ir.textures.len();
-                        ir.textures.push(TextureIr {
-                            name: tp
-                                .file_stem()
-                                .map(|s| s.to_string_lossy().into_owned())
-                                .unwrap_or_else(|| format!("fx_tex_{}", rec.texture_id)),
-                            width: dec.header.width,
-                            height: dec.header.height,
-                            rgba8: dec.rgba,
-                        });
-                        for mat in &mut ir.materials {
-                            mat.base_color_texture = Some(ti);
-                            mat.alpha_mode = cls.mode;
-                            mat.double_sided = true;
-                            if first_rgba[0] + first_rgba[1] + first_rgba[2] > 0.05 {
-                                mat.base_color_factor =
-                                    [first_rgba[0], first_rgba[1], first_rgba[2], 1.0];
-                            }
-                        }
-                    }
+        if let Some(tp_str) = &tex_path
+            && let Some(tp) = find_effect_texture(client_dir, tp_str)
+            && let Ok(traw) = fs::read(&tp)
+            && let Ok(dec) = decode_jit(&traw)
+        {
+            let cls = classify_texture_alpha(&dec.rgba);
+            let ti = ir.textures.len();
+            ir.textures.push(TextureIr {
+                name: tp
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| format!("fx_tex_{}", rec.texture_id)),
+                width: dec.header.width,
+                height: dec.header.height,
+                rgba8: dec.rgba,
+            });
+            for mat in &mut ir.materials {
+                mat.base_color_texture = Some(ti);
+                mat.alpha_mode = cls.mode;
+                mat.double_sided = true;
+                if first_rgba[0] + first_rgba[1] + first_rgba[2] > 0.05 {
+                    mat.base_color_factor = [first_rgba[0], first_rgba[1], first_rgba[2], 1.0];
                 }
             }
         }
@@ -776,11 +772,10 @@ fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
             .collect();
     if let Ok(raw) =
         fs::read(aika_profile::asset_layout::dir(client_dir, "Objects").join("MeshList.bin"))
+        && let Ok(tbl) = aika_formats::table::parse_mesh_list(&raw, "MeshList")
     {
-        if let Ok(tbl) = aika_formats::table::parse_mesh_list(&raw, "MeshList") {
-            for e in tbl.records {
-                map.entry(e.id).or_insert(e.path);
-            }
+        for e in tbl.records {
+            map.entry(e.id).or_insert(e.path);
         }
     }
     map
@@ -853,70 +848,62 @@ pub fn export_effect_samples(
     let mut exported = Vec::new();
     let mut manifest = NameRegistry::new();
     let mesh_limit = (limit * 2) / 3;
-    if let Ok(raw) = fs::read(eff.join("MeshEffects.bin")) {
-        if let Ok(recs) = parse_mesh_effects(&raw) {
-            for r in recs {
-                if exported.len() >= mesh_limit {
-                    break;
-                }
-                let (j, glb_opt) = export_mesh_effect(
-                    client_dir, profile, &r, &mesh_list, &tex_list, &obj_idx, &resolver,
-                )?;
-                if let Some(glb) = glb_opt {
-                    let stem = format!("mesh_fx_{:04}", r.id);
-                    manifest.register_path(
-                        &format!("mesh_fx_{:04}.glb", r.id),
-                        Some("glb"),
-                        "effect",
-                    );
-                    fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
-                        ConvertError::Io {
-                            path: out_dir.join(format!("{stem}.glb")),
-                            source,
-                        }
-                    })?;
-                    let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
-                    fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
-                        ConvertError::Io {
-                            path: out_dir.join(format!("{stem}.json")),
-                            source,
-                        }
-                    })?;
-                    exported.push(j);
-                }
+    if let Ok(raw) = fs::read(eff.join("MeshEffects.bin"))
+        && let Ok(recs) = parse_mesh_effects(&raw)
+    {
+        for r in recs {
+            if exported.len() >= mesh_limit {
+                break;
+            }
+            let (j, glb_opt) = export_mesh_effect(
+                client_dir, profile, &r, &mesh_list, &tex_list, &obj_idx, &resolver,
+            )?;
+            if let Some(glb) = glb_opt {
+                let stem = format!("mesh_fx_{:04}", r.id);
+                manifest.register_path(&format!("mesh_fx_{:04}.glb", r.id), Some("glb"), "effect");
+                fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
+                    ConvertError::Io {
+                        path: out_dir.join(format!("{stem}.glb")),
+                        source,
+                    }
+                })?;
+                let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
+                fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
+                    ConvertError::Io {
+                        path: out_dir.join(format!("{stem}.json")),
+                        source,
+                    }
+                })?;
+                exported.push(j);
             }
         }
     }
 
-    if let Ok(raw) = fs::read(eff.join("BillEffect.bin")) {
-        if let Ok(recs) = parse_bill_effects(&raw) {
-            for r in recs {
-                if exported.len() >= limit {
-                    break;
-                }
-                let (j, glb_opt) = export_bill_effect(client_dir, &r, &tex_list)?;
-                if let Some(glb) = glb_opt {
-                    let stem = format!("bill_fx_{:04}", r.id);
-                    manifest.register_path(
-                        &format!("bill_fx_{:04}.glb", r.id),
-                        Some("glb"),
-                        "effect",
-                    );
-                    fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
-                        ConvertError::Io {
-                            path: out_dir.join(format!("{stem}.glb")),
-                            source,
-                        }
-                    })?;
-                    let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
-                    fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
-                        ConvertError::Io {
-                            path: out_dir.join(format!("{stem}.json")),
-                            source,
-                        }
-                    })?;
-                    exported.push(j);
-                }
+    if let Ok(raw) = fs::read(eff.join("BillEffect.bin"))
+        && let Ok(recs) = parse_bill_effects(&raw)
+    {
+        for r in recs {
+            if exported.len() >= limit {
+                break;
+            }
+            let (j, glb_opt) = export_bill_effect(client_dir, &r, &tex_list)?;
+            if let Some(glb) = glb_opt {
+                let stem = format!("bill_fx_{:04}", r.id);
+                manifest.register_path(&format!("bill_fx_{:04}.glb", r.id), Some("glb"), "effect");
+                fs::write(out_dir.join(format!("{stem}.glb")), glb).map_err(|source| {
+                    ConvertError::Io {
+                        path: out_dir.join(format!("{stem}.glb")),
+                        source,
+                    }
+                })?;
+                let jt = serde_json::to_string_pretty(&j).unwrap_or_default();
+                fs::write(out_dir.join(format!("{stem}.json")), jt).map_err(|source| {
+                    ConvertError::Io {
+                        path: out_dir.join(format!("{stem}.json")),
+                        source,
+                    }
+                })?;
+                exported.push(j);
             }
         }
     }

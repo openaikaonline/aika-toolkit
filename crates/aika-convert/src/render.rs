@@ -4,7 +4,7 @@
 //! right-handed CCW back-face culling, directional + ambient shading by normal, and
 //! embedded RGBA8 diffuse texture sampling (with wrap-repeat and alpha mask/blend support).
 
-use crate::{write_png_rgba, ConvertError};
+use crate::{ConvertError, write_png_rgba};
 use aika_ir::{AlphaModeIr, StaticMeshIr};
 use std::path::Path;
 
@@ -212,10 +212,10 @@ fn render_view(
                         base_factor
                     };
 
-                    if let AlphaModeIr::Mask { cutoff } = alpha_mode {
-                        if rgba[3] < cutoff {
-                            continue;
-                        }
+                    if let AlphaModeIr::Mask { cutoff } = alpha_mode
+                        && rgba[3] < cutoff
+                    {
+                        continue;
                     }
 
                     let nx = w0 * n0[0] + w1 * n1[0] + w2 * n2[0];

@@ -102,7 +102,7 @@ fn sha256_matches_nist_vectors() {
 #[cfg(feature = "real-assets")]
 #[test]
 fn verify_golden_jit_hashes_against_configured_client() {
-    use aika_convert::{decode_jit_file, DetectionOutcome, ProfileRegistry};
+    use aika_convert::{DetectionOutcome, ProfileRegistry, decode_jit_file};
     use std::fs;
     use std::path::PathBuf;
 

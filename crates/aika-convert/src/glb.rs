@@ -6,7 +6,7 @@
 use aika_formats::naming::{to_snake_case, to_snake_case_stem};
 use aika_ir::{AlphaModeIr, BoneIr, SceneIr, SkinnedCharacterIr, StaticMeshIr, TextureIr};
 use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use thiserror::Error;
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
@@ -1407,28 +1407,28 @@ pub fn write_scene_glb(scene: &SceneIr) -> Result<Vec<u8>, GlbError> {
                 attrs.insert("TEXCOORD_0".into(), json!(uv_acc));
             }
 
-            if let Some(colors) = &prim.colors_rgba8 {
-                if colors.len() == vcount {
-                    let mut col_bytes = Vec::with_capacity(vcount * 4);
-                    for c in colors {
-                        col_bytes.extend_from_slice(c);
-                    }
-                    let col_bv = append_buffer_view(
-                        &mut bin,
-                        &mut buffer_views,
-                        &col_bytes,
-                        Some(TARGET_ARRAY_BUFFER),
-                    );
-                    let col_acc = accessors.len();
-                    accessors.push(json!({
-                        "bufferView": col_bv,
-                        "componentType": COMP_UNSIGNED_BYTE,
-                        "normalized": true,
-                        "count": vcount,
-                        "type": "VEC4"
-                    }));
-                    attrs.insert("COLOR_0".into(), json!(col_acc));
+            if let Some(colors) = &prim.colors_rgba8
+                && colors.len() == vcount
+            {
+                let mut col_bytes = Vec::with_capacity(vcount * 4);
+                for c in colors {
+                    col_bytes.extend_from_slice(c);
                 }
+                let col_bv = append_buffer_view(
+                    &mut bin,
+                    &mut buffer_views,
+                    &col_bytes,
+                    Some(TARGET_ARRAY_BUFFER),
+                );
+                let col_acc = accessors.len();
+                accessors.push(json!({
+                    "bufferView": col_bv,
+                    "componentType": COMP_UNSIGNED_BYTE,
+                    "normalized": true,
+                    "count": vcount,
+                    "type": "VEC4"
+                }));
+                attrs.insert("COLOR_0".into(), json!(col_acc));
             }
 
             let max_idx = prim.indices.iter().copied().max().unwrap_or(0);

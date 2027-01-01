@@ -10,13 +10,13 @@
 //!   - `rotation_gltf = normalize([-qx, -qy, qz, qw])` (with hemisphere sign continuity)
 //!   - `scale_gltf = [sx, sy, sz]` (unchanged)
 
-use crate::character::{
-    compose_trs, mat4_mul, mat4_transform_point, mat4_transform_vec, measure_edge_stretch_ratio,
-    MAT4_IDENTITY,
-};
 use crate::ConvertError;
+use crate::character::{
+    MAT4_IDENTITY, compose_trs, mat4_mul, mat4_transform_point, mat4_transform_vec,
+    measure_edge_stretch_ratio,
+};
 use aika_formats::an2::{
-    parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2File, AN2_DEFAULT_FPS,
+    AN2_DEFAULT_FPS, An2ChunkSummary, An2File, parse_an2_chunk_summary, parse_an2_with_profile,
 };
 use aika_formats::table::parse_ani_table;
 use aika_ir::{
@@ -231,21 +231,21 @@ pub fn find_skeleton_an2_files(
         .collect();
     paths.sort();
 
-    if let Some(filters) = clip_filter {
-        if !filters.is_empty() {
-            let wanted: Vec<String> = filters.iter().map(|s| s.to_ascii_uppercase()).collect();
-            paths.retain(|p| {
-                let stem = p
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_ascii_uppercase())
-                    .unwrap_or_default();
-                let named = infer_clip_name(&stem).to_ascii_uppercase();
-                wanted
-                    .iter()
-                    .any(|w| stem == *w || stem.contains(w) || named.contains(w))
-            });
-            return Ok(paths);
-        }
+    if let Some(filters) = clip_filter
+        && !filters.is_empty()
+    {
+        let wanted: Vec<String> = filters.iter().map(|s| s.to_ascii_uppercase()).collect();
+        paths.retain(|p| {
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_ascii_uppercase())
+                .unwrap_or_default();
+            let named = infer_clip_name(&stem).to_ascii_uppercase();
+            wanted
+                .iter()
+                .any(|w| stem == *w || stem.contains(w) || named.contains(w))
+        });
+        return Ok(paths);
     }
 
     if !include_all && paths.len() > 13 {
@@ -360,10 +360,10 @@ fn topo_order(ch: &SkinnedCharacterIr) -> Vec<usize> {
         if visited[i] {
             return;
         }
-        if let Some(p) = ch.bones[i].parent_index {
-            if !visited[p] {
-                visit(p, ch, visited, order);
-            }
+        if let Some(p) = ch.bones[i].parent_index
+            && !visited[p]
+        {
+            visit(p, ch, visited, order);
         }
         visited[i] = true;
         order.push(i);
@@ -485,10 +485,8 @@ pub fn lock_root_clip(clip: &mut AnimationClipIr, bones: &[aika_ir::BoneIr]) {
         let is_root = bones
             .get(ch.bone_index)
             .is_some_and(|b| b.parent_index.is_none() || b.parent_index == Some(0));
-        if is_root {
-            if let Some(&t0) = ch.translations.first() {
-                ch.translations.fill(t0);
-            }
+        if is_root && let Some(&t0) = ch.translations.first() {
+            ch.translations.fill(t0);
         }
     }
 }
@@ -610,14 +608,14 @@ pub fn evaluate_clip_motion_sanity(
         .find(|c| c.bone_index == 1)
         .or_else(|| clip.channels.first());
     let mut max_root_disp = 0.0f32;
-    if let Some(rc) = root_ch {
-        if let Some(&t0) = rc.translations.first() {
-            for &t in &rc.translations {
-                let d = ((t[0] - t0[0]).powi(2) + (t[1] - t0[1]).powi(2) + (t[2] - t0[2]).powi(2))
-                    .sqrt();
-                if d > max_root_disp {
-                    max_root_disp = d;
-                }
+    if let Some(rc) = root_ch
+        && let Some(&t0) = rc.translations.first()
+    {
+        for &t in &rc.translations {
+            let d =
+                ((t[0] - t0[0]).powi(2) + (t[1] - t0[1]).powi(2) + (t[2] - t0[2]).powi(2)).sqrt();
+            if d > max_root_disp {
+                max_root_disp = d;
             }
         }
     }
@@ -752,22 +750,22 @@ pub fn audit_client_an2(client_dir: &Path, profile: &VersionProfile) -> ClientAn
     }
 
     let tab_path = ani_dir.join("AniTable.bin");
-    if let Ok(raw) = fs::read(&tab_path) {
-        if let Ok(tab) = parse_ani_table(&raw, profile) {
-            rep.anitable_total_records = tab.records.len();
-            let mut uniq = HashSet::new();
-            for r in &tab.records {
-                if r.an2_name == "0" {
-                    rep.anitable_zero_placeholders += 1;
-                } else {
-                    uniq.insert(r.an2_name.to_ascii_uppercase());
-                }
+    if let Ok(raw) = fs::read(&tab_path)
+        && let Ok(tab) = parse_ani_table(&raw, profile)
+    {
+        rep.anitable_total_records = tab.records.len();
+        let mut uniq = HashSet::new();
+        for r in &tab.records {
+            if r.an2_name == "0" {
+                rep.anitable_zero_placeholders += 1;
+            } else {
+                uniq.insert(r.an2_name.to_ascii_uppercase());
             }
-            rep.anitable_unique_non_zero = uniq.len();
-            rep.anitable_resolved_loose = uniq.iter().filter(|u| loose_stems.contains(*u)).count();
-            rep.anitable_unresolved_matrix_slots =
-                rep.anitable_unique_non_zero - rep.anitable_resolved_loose;
         }
+        rep.anitable_unique_non_zero = uniq.len();
+        rep.anitable_resolved_loose = uniq.iter().filter(|u| loose_stems.contains(*u)).count();
+        rep.anitable_unresolved_matrix_slots =
+            rep.anitable_unique_non_zero - rep.anitable_resolved_loose;
     }
 
     rep

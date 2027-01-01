@@ -95,7 +95,7 @@ fn synthetic_batch_kind_and_effects_ui_helpers() {
 
 #[test]
 fn skill_effect_json_pairs_tags_and_ids_by_slot() {
-    use aika_formats::effects::{parse_skill_effects, SKILL_EFFECT_RECORD};
+    use aika_formats::effects::{SKILL_EFFECT_RECORD, parse_skill_effects};
 
     let mut row = [0u8; SKILL_EFFECT_RECORD];
     row[6..22].copy_from_slice(b"MBPDTCMBPDTCMBS?");
@@ -299,8 +299,8 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
 #[test]
 fn verify_golden_effects_ui_hashes_against_configured_client() {
     use aika_convert::{
-        audit_client_effects, export_effect_samples, export_ui_assets, DetectionOutcome,
-        ProfileRegistry,
+        DetectionOutcome, ProfileRegistry, audit_client_effects, export_effect_samples,
+        export_ui_assets,
     };
     use std::fs;
     use std::path::PathBuf;

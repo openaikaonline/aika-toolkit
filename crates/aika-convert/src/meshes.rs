@@ -7,12 +7,12 @@
 //! - UVs `(u, v)` passed through unchanged (both D3D9 and glTF 2.0 use top-left `(0, 0)` origin).
 
 use crate::glb::{classify_texture_alpha, write_static_mesh_glb};
-use crate::{decode_jit_file, write_manifest_json, ConvertError};
-use aika_formats::ms3::{parse_ms3_with_profile, Ms3File};
-use aika_formats::naming::{matches_snake_case, NameRegistry};
+use crate::{ConvertError, decode_jit_file, write_manifest_json};
+use aika_formats::ms3::{Ms3File, parse_ms3_with_profile};
+use aika_formats::naming::{NameRegistry, matches_snake_case};
 use aika_formats::table::{parse_mesh_list, parse_mesh_texture_list};
 use aika_ir::{AlphaModeIr, MaterialIr, MeshPrimitiveIr, StaticMeshIr, TextureIr};
-use aika_profile::{is_skipped_dir_name, VersionProfile};
+use aika_profile::{VersionProfile, is_skipped_dir_name};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -41,16 +41,16 @@ impl TextureResolver {
         // 1. Primary source: Texture/MeshTextureList.bin
         let tex_list =
             aika_profile::asset_layout::dir(client_dir, "Texture").join("MeshTextureList.bin");
-        if let Ok(raw) = fs::read(&tex_list) {
-            if let Ok(parsed) = parse_mesh_texture_list(&raw) {
-                for rec in parsed.records {
-                    let norm = rec.path.replace('\\', "/");
-                    let full = aika_profile::asset_layout::resolve(client_dir, &norm);
-                    if full.is_file() {
-                        if let Some(stem) = stem_lower(&norm) {
-                            by_stem.entry(stem).or_insert(full);
-                        }
-                    }
+        if let Ok(raw) = fs::read(&tex_list)
+            && let Ok(parsed) = parse_mesh_texture_list(&raw)
+        {
+            for rec in parsed.records {
+                let norm = rec.path.replace('\\', "/");
+                let full = aika_profile::asset_layout::resolve(client_dir, &norm);
+                if full.is_file()
+                    && let Some(stem) = stem_lower(&norm)
+                {
+                    by_stem.entry(stem).or_insert(full);
                 }
             }
         }
@@ -81,11 +81,7 @@ fn stem_lower(raw: &str) -> Option<String> {
     let normalized = trimmed.replace('\\', "/");
     let stem = Path::new(&normalized).file_stem()?.to_string_lossy();
     let lower = stem.to_ascii_lowercase();
-    if lower.is_empty() {
-        None
-    } else {
-        Some(lower)
-    }
+    if lower.is_empty() { None } else { Some(lower) }
 }
 
 fn index_jit_dir(dir: &Path, map: &mut HashMap<String, PathBuf>) {
@@ -104,15 +100,13 @@ fn index_jit_dir(dir: &Path, map: &mut HashMap<String, PathBuf>) {
                 continue;
             }
             index_jit_dir(&path, map);
-        } else if meta.is_file() {
-            if let Some(ext) = path.extension() {
-                if ext.to_string_lossy().eq_ignore_ascii_case("jit") {
-                    if let Some(stem) = path.file_stem() {
-                        let key = stem.to_string_lossy().to_ascii_lowercase();
-                        map.entry(key).or_insert(path);
-                    }
-                }
-            }
+        } else if meta.is_file()
+            && let Some(ext) = path.extension()
+            && ext.to_string_lossy().eq_ignore_ascii_case("jit")
+            && let Some(stem) = path.file_stem()
+        {
+            let key = stem.to_string_lossy().to_ascii_lowercase();
+            map.entry(key).or_insert(path);
         }
     }
 }
@@ -142,12 +136,11 @@ fn collect_ms3_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Conve
                 continue;
             }
             collect_ms3_recursive(&path, out)?;
-        } else if meta.is_file() {
-            if let Some(ext) = path.extension() {
-                if ext.to_string_lossy().eq_ignore_ascii_case("ms3") {
-                    out.push(path);
-                }
-            }
+        } else if meta.is_file()
+            && let Some(ext) = path.extension()
+            && ext.to_string_lossy().eq_ignore_ascii_case("ms3")
+        {
+            out.push(path);
         }
     }
     Ok(())
@@ -177,24 +170,24 @@ pub fn resolve_mesh_target(
 
         // Try Objects/MeshList.bin by numeric ID or stem match.
         let mesh_list_path = aika_profile::asset_layout::dir(cdir, "Objects").join("MeshList.bin");
-        if let Ok(raw) = fs::read(&mesh_list_path) {
-            if let Ok(table) = parse_mesh_list(&raw, "mesh_list") {
-                if let Ok(id) = target.parse::<usize>() {
-                    if let Some(rec) = table.records.iter().find(|r| r.id == id) {
-                        let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
-                        if full.is_file() {
-                            return Ok(vec![full]);
-                        }
-                    }
+        if let Ok(raw) = fs::read(&mesh_list_path)
+            && let Ok(table) = parse_mesh_list(&raw, "mesh_list")
+        {
+            if let Ok(id) = target.parse::<usize>()
+                && let Some(rec) = table.records.iter().find(|r| r.id == id)
+            {
+                let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
+                if full.is_file() {
+                    return Ok(vec![full]);
                 }
-                if let Some(rec) = table.records.iter().find(|r| {
-                    let norm = r.path.replace('\\', "/");
-                    matches_snake_case(&norm, target)
-                }) {
-                    let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
-                    if full.is_file() {
-                        return Ok(vec![full]);
-                    }
+            }
+            if let Some(rec) = table.records.iter().find(|r| {
+                let norm = r.path.replace('\\', "/");
+                matches_snake_case(&norm, target)
+            }) {
+                let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
+                if full.is_file() {
+                    return Ok(vec![full]);
                 }
             }
         }
@@ -206,10 +199,10 @@ pub fn resolve_mesh_target(
                 continue;
             }
             for p in collect_ms3_files(&dir)? {
-                if let Some(fname) = p.file_name() {
-                    if matches_snake_case(&fname.to_string_lossy(), target) {
-                        return Ok(vec![p]);
-                    }
+                if let Some(fname) = p.file_name()
+                    && matches_snake_case(&fname.to_string_lossy(), target)
+                {
+                    return Ok(vec![p]);
                 }
             }
         }
@@ -232,11 +225,7 @@ pub struct MaterialAlphaInfo {
 }
 
 fn finite_f32(v: f32) -> f32 {
-    if v.is_finite() {
-        v
-    } else {
-        0.0
-    }
+    if v.is_finite() { v } else { 0.0 }
 }
 
 fn finite_vec2(v: [f32; 2]) -> [f32; 2] {
@@ -280,33 +269,33 @@ pub fn ms3_to_static_ir(
             clean.to_string()
         };
 
-        if let Some(jit_path) = resolver.resolve_slot(clean) {
-            if let Ok((_hdr, tex_ir)) = decode_jit_file(jit_path) {
-                let alpha = classify_texture_alpha(&tex_ir.rgba8);
-                let tex_idx = textures.len();
-                textures.push(tex_ir);
-                resolved_count += 1;
-                let up_mat = mat_name.to_ascii_uppercase();
-                let is_weapon = [
-                    "SWD", "SHD", "STF", "RIF", "DAG", "BOW", "AXE", "HAM", "WAN", "ITEM",
-                ]
-                .iter()
-                .any(|k| up_mat.contains(k));
-                let mode = if is_weapon {
-                    AlphaModeIr::Opaque
-                } else {
-                    alpha.mode
-                };
-                materials.push(MaterialIr {
-                    name: mat_name,
-                    base_color_factor: [1.0, 1.0, 1.0, 1.0],
-                    base_color_texture: Some(tex_idx),
-                    alpha_mode: mode,
-                    double_sided: matches!(mode, AlphaModeIr::Mask { .. } | AlphaModeIr::Blend),
-                    unresolved_texture: None,
-                });
-                continue;
-            }
+        if let Some(jit_path) = resolver.resolve_slot(clean)
+            && let Ok((_hdr, tex_ir)) = decode_jit_file(jit_path)
+        {
+            let alpha = classify_texture_alpha(&tex_ir.rgba8);
+            let tex_idx = textures.len();
+            textures.push(tex_ir);
+            resolved_count += 1;
+            let up_mat = mat_name.to_ascii_uppercase();
+            let is_weapon = [
+                "SWD", "SHD", "STF", "RIF", "DAG", "BOW", "AXE", "HAM", "WAN", "ITEM",
+            ]
+            .iter()
+            .any(|k| up_mat.contains(k));
+            let mode = if is_weapon {
+                AlphaModeIr::Opaque
+            } else {
+                alpha.mode
+            };
+            materials.push(MaterialIr {
+                name: mat_name,
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                base_color_texture: Some(tex_idx),
+                alpha_mode: mode,
+                double_sided: matches!(mode, AlphaModeIr::Mask { .. } | AlphaModeIr::Blend),
+                unresolved_texture: None,
+            });
+            continue;
         }
 
         if !clean.is_empty() {

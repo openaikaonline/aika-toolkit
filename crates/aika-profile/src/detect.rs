@@ -197,14 +197,14 @@ fn evaluate_rule(rule: &SignatureRule, root: &Path) -> (bool, String) {
             }
             let expected = ascii.as_bytes();
             for fp in &files {
-                if let Ok(actual) = read_bytes_at(fp, *offset, expected.len()) {
-                    if actual == expected {
-                        let name = fp
-                            .file_name()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        return (true, format!("matched in {name}"));
-                    }
+                if let Ok(actual) = read_bytes_at(fp, *offset, expected.len())
+                    && actual == expected
+                {
+                    let name = fp
+                        .file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    return (true, format!("matched in {name}"));
                 }
             }
             (
@@ -330,25 +330,24 @@ fn find_ini_value(text: &str, target_section: &str, target_key: &str) -> Option<
         if trimmed.is_empty() || trimmed.starts_with(';') || trimmed.starts_with('#') {
             continue;
         }
-        if let Some(rest) = trimmed.strip_prefix('[') {
-            if let Some((sec, after)) = rest.split_once(']') {
-                current_section = sec.trim().to_string();
-                let inline_val = after.trim();
-                if target_key.is_empty()
-                    && current_section.eq_ignore_ascii_case(target_section)
-                    && !inline_val.is_empty()
-                {
-                    return Some(inline_val.to_string());
-                }
-                continue;
+        if let Some(rest) = trimmed.strip_prefix('[')
+            && let Some((sec, after)) = rest.split_once(']')
+        {
+            current_section = sec.trim().to_string();
+            let inline_val = after.trim();
+            if target_key.is_empty()
+                && current_section.eq_ignore_ascii_case(target_section)
+                && !inline_val.is_empty()
+            {
+                return Some(inline_val.to_string());
             }
+            continue;
         }
-        if current_section.eq_ignore_ascii_case(target_section) {
-            if let Some((k, v)) = trimmed.split_once('=') {
-                if k.trim().eq_ignore_ascii_case(target_key) {
-                    return Some(v.trim().to_string());
-                }
-            }
+        if current_section.eq_ignore_ascii_case(target_section)
+            && let Some((k, v)) = trimmed.split_once('=')
+            && k.trim().eq_ignore_ascii_case(target_key)
+        {
+            return Some(v.trim().to_string());
         }
     }
     None

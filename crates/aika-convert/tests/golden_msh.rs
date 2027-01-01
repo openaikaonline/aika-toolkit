@@ -89,9 +89,9 @@ fn sha256_hex(data: &[u8]) -> String {
 #[test]
 fn synthetic_skinned_glb_bind_pose_and_deformation_sanity() {
     use aika_convert::{
-        assemble_skinned_character, evaluate_skinned_pose, measure_bind_pose_error,
-        measure_edge_stretch_ratio, parse_bon, parse_msh, write_skinned_character_glb,
-        SkinnedPartInput,
+        SkinnedPartInput, assemble_skinned_character, evaluate_skinned_pose,
+        measure_bind_pose_error, measure_edge_stretch_ratio, parse_bon, parse_msh,
+        write_skinned_character_glb,
     };
 
     // Synthetic 2-bone hierarchy: root 0 -> child 1
@@ -172,8 +172,8 @@ fn synthetic_skinned_glb_bind_pose_and_deformation_sanity() {
 #[test]
 fn verify_golden_msh_hashes_against_configured_client() {
     use aika_convert::{
-        assemble_skinned_character, load_character_from_target, measure_bind_pose_error,
-        write_skinned_character_glb, DetectionOutcome, ProfileRegistry, TextureResolver,
+        DetectionOutcome, ProfileRegistry, TextureResolver, assemble_skinned_character,
+        load_character_from_target, measure_bind_pose_error, write_skinned_character_glb,
     };
     use std::fs;
     use std::path::PathBuf;

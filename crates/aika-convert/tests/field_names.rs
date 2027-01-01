@@ -1,6 +1,6 @@
 //! Canonical item names retain legacy JSON aliases for existing consumers.
 use aika_convert::{
-    export_table_json, export_table_json_with_policy, ProfileRegistry, TableKind, VersionProfile,
+    ProfileRegistry, TableKind, VersionProfile, export_table_json, export_table_json_with_policy,
 };
 use aika_formats::table::ChecksumPolicy;
 use serde_json::Value;

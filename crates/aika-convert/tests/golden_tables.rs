@@ -87,7 +87,7 @@ fn sha256_hex(data: &[u8]) -> String {
 
 #[test]
 fn synthetic_table_json_export_is_deterministic() {
-    use aika_convert::{export_table_json, ProfileRegistry, TableKind};
+    use aika_convert::{ProfileRegistry, TableKind, export_table_json};
     use std::path::Path;
 
     let reg = ProfileRegistry::load_builtins().expect("builtins");
@@ -109,7 +109,7 @@ fn synthetic_table_json_export_is_deterministic() {
 #[cfg(feature = "real-assets")]
 #[test]
 fn verify_golden_table_hashes_against_configured_client() {
-    use aika_convert::{export_table_json, DetectionOutcome, ProfileRegistry, TableKind};
+    use aika_convert::{DetectionOutcome, ProfileRegistry, TableKind, export_table_json};
     use std::fs;
     use std::path::PathBuf;
 

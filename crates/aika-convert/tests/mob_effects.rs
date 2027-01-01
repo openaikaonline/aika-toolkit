@@ -1,6 +1,6 @@
 //! Exercise the MobEffect audit and export without client assets.
-use aika_convert::{audit_client_effects, export_effect_samples, ConvertError, ProfileRegistry};
-use serde_json::{json, Value};
+use aika_convert::{ConvertError, ProfileRegistry, audit_client_effects, export_effect_samples};
+use serde_json::{Value, json};
 use std::fs;
 
 #[test]

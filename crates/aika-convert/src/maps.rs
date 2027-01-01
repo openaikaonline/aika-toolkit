@@ -4,15 +4,15 @@
 //! `LTile`/`MTile`/`STile` tile textures, `z*.dat` `.MS3` object placements (instanced via
 //! glTF shared meshes), `.att` attribute maps, and `NaviMeshData.nvi` navigation meshes.
 
-use crate::glb::{write_scene_glb, write_static_mesh_glb};
-use crate::meshes::{ms3_to_static_ir, TextureResolver};
-use crate::tables::TableKind;
 use crate::ConvertError;
+use crate::glb::{write_scene_glb, write_static_mesh_glb};
+use crate::meshes::{TextureResolver, ms3_to_static_ir};
+use crate::tables::TableKind;
 use aika_formats::jit::decode_jit;
 use aika_formats::map::{
-    att_flags, decode_akm_tile_id, decode_rgb565, parse_akm, parse_att, parse_clr, parse_hgt,
-    parse_nvi, parse_scl, parse_zdat, AkmFile, AttFile, ClrFile, HgtFile, NviFile, AKM_HEIGHT_DIM,
-    AKM_TILE_DIM, HEIGHT_SCALE, SECTOR_GRID_DIM, SECTOR_WORLD_SIZE,
+    AKM_HEIGHT_DIM, AKM_TILE_DIM, AkmFile, AttFile, ClrFile, HEIGHT_SCALE, HgtFile, NviFile,
+    SECTOR_GRID_DIM, SECTOR_WORLD_SIZE, att_flags, decode_akm_tile_id, decode_rgb565, parse_akm,
+    parse_att, parse_clr, parse_hgt, parse_nvi, parse_scl, parse_zdat,
 };
 use aika_formats::ms3::parse_ms3_with_profile;
 use aika_formats::table::parse_mesh_list;
@@ -248,26 +248,25 @@ pub fn discover_sectors(client_dir: &Path) -> Result<Vec<SectorInventory>, Conve
     let mut coords: BTreeSet<(u8, u8)> = BTreeSet::new();
     for entry in entries.flatten() {
         let fname = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if let Some(rest) = fname.strip_prefix("z01") {
-            if let Some((stem, _ext)) = rest.split_once('.') {
-                if stem.len() == 4 && stem.bytes().all(|b| b.is_ascii_digit()) {
-                    if let (Ok(sx), Ok(sy)) = (stem[0..2].parse::<u8>(), stem[2..4].parse::<u8>()) {
-                        coords.insert((sx, sy));
-                    }
-                }
-            }
+        if let Some(rest) = fname.strip_prefix("z01")
+            && let Some((stem, _ext)) = rest.split_once('.')
+            && stem.len() == 4
+            && stem.bytes().all(|b| b.is_ascii_digit())
+            && let (Ok(sx), Ok(sy)) = (stem[0..2].parse::<u8>(), stem[2..4].parse::<u8>())
+        {
+            coords.insert((sx, sy));
         }
     }
 
     // Check which sectors appear in NaviMeshData.nvi (if present).
     let mut nvi_sectors: BTreeSet<(u8, u8)> = BTreeSet::new();
     let nvi_path = env_dir.join("NaviMeshData.nvi");
-    if let Ok(raw) = fs::read(&nvi_path) {
-        if let Ok(nvi) = parse_nvi(&raw) {
-            for c in &nvi.cells {
-                if c.sector_x <= 255 && c.sector_y <= 255 {
-                    nvi_sectors.insert((c.sector_x as u8, c.sector_y as u8));
-                }
+    if let Ok(raw) = fs::read(&nvi_path)
+        && let Ok(nvi) = parse_nvi(&raw)
+    {
+        for c in &nvi.cells {
+            if c.sector_x <= 255 && c.sector_y <= 255 {
+                nvi_sectors.insert((c.sector_x as u8, c.sector_y as u8));
             }
         }
     }
@@ -383,46 +382,44 @@ fn load_tile_rgba<'a>(
                 let dir = env_dir.join(dir_name);
                 for cname in candidates {
                     let p = dir.join(cname);
-                    if p.is_file() {
-                        if let Ok(raw) = fs::read(&p) {
-                            if let Ok(dec) = decode_jit(&raw) {
-                                let w = dec.header.width as usize;
-                                let h = dec.header.height as usize;
-                                let mut out = Vec::with_capacity(tile_px * tile_px);
-                                for py in 0..tile_px {
-                                    let v0 = 0.1 + 0.8 * (py as f32 / tile_px as f32);
-                                    let v1 = 0.1 + 0.8 * ((py + 1) as f32 / tile_px as f32);
-                                    let y0 = ((v0 * h as f32).floor() as usize).min(h - 1);
-                                    let y1 = ((v1 * h as f32).ceil() as usize).max(y0 + 1).min(h);
-                                    for px in 0..tile_px {
-                                        let u0 = 0.1 + 0.8 * (px as f32 / tile_px as f32);
-                                        let u1 = 0.1 + 0.8 * ((px + 1) as f32 / tile_px as f32);
-                                        let x0 = ((u0 * w as f32).floor() as usize).min(w - 1);
-                                        let x1 =
-                                            ((u1 * w as f32).ceil() as usize).max(x0 + 1).min(w);
-                                        let mut sum = [0u32; 4];
-                                        let mut cnt = 0u32;
-                                        for sy in y0..y1 {
-                                            for sx in x0..x1 {
-                                                let idx = (sy * w + sx) * 4;
-                                                sum[0] += dec.rgba[idx] as u32;
-                                                sum[1] += dec.rgba[idx + 1] as u32;
-                                                sum[2] += dec.rgba[idx + 2] as u32;
-                                                sum[3] += dec.rgba[idx + 3] as u32;
-                                                cnt += 1;
-                                            }
-                                        }
-                                        out.push([
-                                            (sum[0] / cnt) as u8,
-                                            (sum[1] / cnt) as u8,
-                                            (sum[2] / cnt) as u8,
-                                            (sum[3] / cnt) as u8,
-                                        ]);
+                    if p.is_file()
+                        && let Ok(raw) = fs::read(&p)
+                        && let Ok(dec) = decode_jit(&raw)
+                    {
+                        let w = dec.header.width as usize;
+                        let h = dec.header.height as usize;
+                        let mut out = Vec::with_capacity(tile_px * tile_px);
+                        for py in 0..tile_px {
+                            let v0 = 0.1 + 0.8 * (py as f32 / tile_px as f32);
+                            let v1 = 0.1 + 0.8 * ((py + 1) as f32 / tile_px as f32);
+                            let y0 = ((v0 * h as f32).floor() as usize).min(h - 1);
+                            let y1 = ((v1 * h as f32).ceil() as usize).max(y0 + 1).min(h);
+                            for px in 0..tile_px {
+                                let u0 = 0.1 + 0.8 * (px as f32 / tile_px as f32);
+                                let u1 = 0.1 + 0.8 * ((px + 1) as f32 / tile_px as f32);
+                                let x0 = ((u0 * w as f32).floor() as usize).min(w - 1);
+                                let x1 = ((u1 * w as f32).ceil() as usize).max(x0 + 1).min(w);
+                                let mut sum = [0u32; 4];
+                                let mut cnt = 0u32;
+                                for sy in y0..y1 {
+                                    for sx in x0..x1 {
+                                        let idx = (sy * w + sx) * 4;
+                                        sum[0] += dec.rgba[idx] as u32;
+                                        sum[1] += dec.rgba[idx + 1] as u32;
+                                        sum[2] += dec.rgba[idx + 2] as u32;
+                                        sum[3] += dec.rgba[idx + 3] as u32;
+                                        cnt += 1;
                                     }
                                 }
-                                return Some(out);
+                                out.push([
+                                    (sum[0] / cnt) as u8,
+                                    (sum[1] / cnt) as u8,
+                                    (sum[2] / cnt) as u8,
+                                    (sum[3] / cnt) as u8,
+                                ]);
                             }
                         }
+                        return Some(out);
                     }
                 }
             }
@@ -501,17 +498,16 @@ fn load_ttile_rgba<'a>(
         let mut loaded = None;
         for dir_name in dir_order {
             let p = env_dir.join(dir_name).join(&fname);
-            if p.is_file() {
-                if let Ok(raw) = fs::read(&p) {
-                    if let Ok(dec) = decode_jit(&raw) {
-                        loaded = Some((
-                            dec.header.width as usize,
-                            dec.header.height as usize,
-                            dec.rgba,
-                        ));
-                        break;
-                    }
-                }
+            if p.is_file()
+                && let Ok(raw) = fs::read(&p)
+                && let Ok(dec) = decode_jit(&raw)
+            {
+                loaded = Some((
+                    dec.header.width as usize,
+                    dec.header.height as usize,
+                    dec.rgba,
+                ));
+                break;
             }
         }
         e.insert(loaded);
@@ -971,11 +967,11 @@ fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32,
     let rel = TableKind::MeshList.resolve_path(client_dir, profile);
     let p = aika_profile::asset_layout::resolve(client_dir, &rel.to_string_lossy());
     let mut map = HashMap::new();
-    if let Ok(raw) = fs::read(&p) {
-        if let Ok(tbl) = parse_mesh_list(&raw, "MeshList") {
-            for e in tbl.records {
-                map.insert(e.id as u32, e.path);
-            }
+    if let Ok(raw) = fs::read(&p)
+        && let Ok(tbl) = parse_mesh_list(&raw, "MeshList")
+    {
+        for e in tbl.records {
+            map.insert(e.id as u32, e.path);
         }
     }
     map
@@ -987,11 +983,12 @@ fn build_msh_index(client_dir: &Path) -> HashMap<String, PathBuf> {
     if let Ok(rd) = fs::read_dir(&dir) {
         for ent in rd.flatten() {
             let p = ent.path();
-            if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msh")) {
-                if let Some(stem) = p.file_stem() {
-                    map.entry(stem.to_string_lossy().to_ascii_lowercase())
-                        .or_insert(p);
-                }
+            if p.is_file()
+                && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msh"))
+                && let Some(stem) = p.file_stem()
+            {
+                map.entry(stem.to_string_lossy().to_ascii_lowercase())
+                    .or_insert(p);
             }
         }
     }
@@ -1078,20 +1075,19 @@ fn load_msh_tree_ir(
         };
         let mut tex_idx = None;
         for tc in &tex_candidates {
-            if let Some(tp) = resolver.resolve_slot(tc) {
-                if let Ok(traw) = fs::read(tp) {
-                    if let Ok(dec) = aika_formats::jit::decode_jit(&traw) {
-                        let ti = textures.len();
-                        textures.push(TextureIr {
-                            name: tc.clone(),
-                            width: dec.header.width,
-                            height: dec.header.height,
-                            rgba8: dec.rgba,
-                        });
-                        tex_idx = Some(ti);
-                        break;
-                    }
-                }
+            if let Some(tp) = resolver.resolve_slot(tc)
+                && let Ok(traw) = fs::read(tp)
+                && let Ok(dec) = aika_formats::jit::decode_jit(&traw)
+            {
+                let ti = textures.len();
+                textures.push(TextureIr {
+                    name: tc.clone(),
+                    width: dec.header.width,
+                    height: dec.header.height,
+                    rgba8: dec.rgba,
+                });
+                tex_idx = Some(ti);
+                break;
             }
         }
         let mat_idx = materials.len();
@@ -1137,19 +1133,18 @@ fn build_water_plane_ir(mname: &str, resolver: &TextureResolver) -> StaticMeshIr
     let mut textures = Vec::new();
     let mut tex_idx = None;
     for cand in ["water3", "water00001", "water1", "water"] {
-        if let Some(tp) = resolver.resolve_slot(cand) {
-            if let Ok(raw) = fs::read(tp) {
-                if let Ok(dec) = aika_formats::jit::decode_jit(&raw) {
-                    textures.push(TextureIr {
-                        name: cand.to_string(),
-                        width: dec.header.width,
-                        height: dec.header.height,
-                        rgba8: dec.rgba,
-                    });
-                    tex_idx = Some(0);
-                    break;
-                }
-            }
+        if let Some(tp) = resolver.resolve_slot(cand)
+            && let Ok(raw) = fs::read(tp)
+            && let Ok(dec) = aika_formats::jit::decode_jit(&raw)
+        {
+            textures.push(TextureIr {
+                name: cand.to_string(),
+                width: dec.header.width,
+                height: dec.header.height,
+                rgba8: dec.rgba,
+            });
+            tex_idx = Some(0);
+            break;
         }
     }
     if tex_idx.is_none() {
@@ -1200,11 +1195,12 @@ fn build_objects_index(client_dir: &Path) -> HashMap<String, PathBuf> {
         if let Ok(rd) = fs::read_dir(&dir) {
             for ent in rd.flatten() {
                 let p = ent.path();
-                if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ms3")) {
-                    if let Some(stem) = p.file_stem() {
-                        map.entry(stem.to_string_lossy().to_ascii_lowercase())
-                            .or_insert(p);
-                    }
+                if p.is_file()
+                    && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ms3"))
+                    && let Some(stem) = p.file_stem()
+                {
+                    map.entry(stem.to_string_lossy().to_ascii_lowercase())
+                        .or_insert(p);
                 }
             }
         }
@@ -1961,10 +1957,10 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                 if let Ok(raw) = fs::read(&p) {
                     if let Ok(h) = parse_hgt(&raw) {
                         rep.hgt_ok += 1;
-                        if h.width == SECTOR_GRID_DIM {
-                            if let Some(c) = parse_sector_id(&fname) {
-                                hgts.insert(c, h);
-                            }
+                        if h.width == SECTOR_GRID_DIM
+                            && let Some(c) = parse_sector_id(&fname)
+                        {
+                            hgts.insert(c, h);
                         }
                     } else {
                         rep.hgt_failed += 1;
@@ -2162,61 +2158,61 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
 
     // NaviMeshData.nvi audit + .att overlap.
     let nvi_path = env_dir.join("NaviMeshData.nvi");
-    if let Ok(raw) = fs::read(&nvi_path) {
-        if let Ok(nvi) = parse_nvi(&raw) {
-            rep.nvi_ok = true;
-            rep.nvi_cells = nvi.cells.len();
-            rep.nvi_verts = nvi.cells.iter().map(|c| c.vertices.len()).sum();
-            rep.nvi_tris = nvi.cells.iter().map(|c| c.triangles.len()).sum();
+    if let Ok(raw) = fs::read(&nvi_path)
+        && let Ok(nvi) = parse_nvi(&raw)
+    {
+        rep.nvi_ok = true;
+        rep.nvi_cells = nvi.cells.len();
+        rep.nvi_verts = nvi.cells.iter().map(|c| c.vertices.len()).sum();
+        rep.nvi_tris = nvi.cells.iter().map(|c| c.triangles.len()).sum();
 
-            let mut by_sec: HashMap<(u8, u8), Vec<usize>> = HashMap::new();
-            for (ci, c) in nvi.cells.iter().enumerate() {
-                if c.sector_x <= 255 && c.sector_y <= 255 {
-                    by_sec
-                        .entry((c.sector_x as u8, c.sector_y as u8))
-                        .or_default()
-                        .push(ci);
+        let mut by_sec: HashMap<(u8, u8), Vec<usize>> = HashMap::new();
+        for (ci, c) in nvi.cells.iter().enumerate() {
+            if c.sector_x <= 255 && c.sector_y <= 255 {
+                by_sec
+                    .entry((c.sector_x as u8, c.sector_y as u8))
+                    .or_default()
+                    .push(ci);
+            }
+        }
+        let mut nvi_total_px = 0usize;
+        let mut nvi_walk_px = 0usize;
+        let mut nvi_deep_water_px = 0usize;
+        for ((sx, sy), cell_idxs) in by_sec {
+            let Some(att) = atts.get(&(sx, sy)) else {
+                continue;
+            };
+            let mut mask = vec![0u8; SECTOR_GRID_DIM * SECTOR_GRID_DIM];
+            for ci in cell_idxs {
+                let c = &nvi.cells[ci];
+                for &[i0, i1, i2] in &c.triangles {
+                    rasterize_nvi_tri(
+                        c.vertices[i0 as usize],
+                        c.vertices[i1 as usize],
+                        c.vertices[i2 as usize],
+                        &mut mask,
+                    );
                 }
             }
-            let mut nvi_total_px = 0usize;
-            let mut nvi_walk_px = 0usize;
-            let mut nvi_deep_water_px = 0usize;
-            for ((sx, sy), cell_idxs) in by_sec {
-                let Some(att) = atts.get(&(sx, sy)) else {
-                    continue;
-                };
-                let mut mask = vec![0u8; SECTOR_GRID_DIM * SECTOR_GRID_DIM];
-                for ci in cell_idxs {
-                    let c = &nvi.cells[ci];
-                    for &[i0, i1, i2] in &c.triangles {
-                        rasterize_nvi_tri(
-                            c.vertices[i0 as usize],
-                            c.vertices[i1 as usize],
-                            c.vertices[i2 as usize],
-                            &mut mask,
-                        );
+            for (i, &m) in mask.iter().enumerate() {
+                if m != 0 {
+                    nvi_total_px += 1;
+                    let av = att.cells[i];
+                    if att_flags::is_walkable(av) {
+                        nvi_walk_px += 1;
+                    }
+                    if (av & att_flags::FISHING_ALLOWED) != 0 {
+                        nvi_deep_water_px += 1;
                     }
                 }
-                for (i, &m) in mask.iter().enumerate() {
-                    if m != 0 {
-                        nvi_total_px += 1;
-                        let av = att.cells[i];
-                        if att_flags::is_walkable(av) {
-                            nvi_walk_px += 1;
-                        }
-                        if (av & att_flags::FISHING_ALLOWED) != 0 {
-                            nvi_deep_water_px += 1;
-                        }
-                    }
-                }
             }
-            rep.nvi_cells_rasterized = nvi_total_px;
-            if nvi_total_px > 0 {
-                rep.nvi_on_att_walkable_or_safe_pct =
-                    (nvi_walk_px as f32 * 100.0) / nvi_total_px as f32;
-                rep.nvi_on_att_deep_water_pct =
-                    (nvi_deep_water_px as f32 * 100.0) / nvi_total_px as f32;
-            }
+        }
+        rep.nvi_cells_rasterized = nvi_total_px;
+        if nvi_total_px > 0 {
+            rep.nvi_on_att_walkable_or_safe_pct =
+                (nvi_walk_px as f32 * 100.0) / nvi_total_px as f32;
+            rep.nvi_on_att_deep_water_pct =
+                (nvi_deep_water_px as f32 * 100.0) / nvi_total_px as f32;
         }
     }
 

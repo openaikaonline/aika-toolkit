@@ -12,7 +12,7 @@ members = [
 
 [workspace.package]
 version = "0.2.0"
-edition = "2021"
+edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/openaikaonline/aika-toolkit"
 description = "Profile-driven Rust toolkit for inspecting and converting Aika Online client assets to open formats (PNG, glTF 2.0, JSON)."
@@ -51,6 +51,5 @@ strip = "symbols"
 inherits = "release"
 lto = "thin"
 codegen-units = 1
-
 
 

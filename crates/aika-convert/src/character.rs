@@ -11,10 +11,10 @@
 //! - Vertices/normals: `(x, y, -z)`, `(nx, ny, -nz)`; triangle winding: `(i0, i2, i1)`.
 
 use crate::glb::classify_texture_alpha;
-use crate::meshes::{TextureResolver, PLACEHOLDER_GREY};
-use crate::{decode_jit_file, ConvertError};
-use aika_formats::bon::{parse_bon, BonFile};
-use aika_formats::msh::{parse_msh_with_profile, MshFile};
+use crate::meshes::{PLACEHOLDER_GREY, TextureResolver};
+use crate::{ConvertError, decode_jit_file};
+use aika_formats::bon::{BonFile, parse_bon};
+use aika_formats::msh::{MshFile, parse_msh_with_profile};
 use aika_formats::naming::{matches_snake_case, to_snake_case};
 use aika_formats::table::parse_item_list;
 use aika_ir::{
@@ -355,14 +355,14 @@ pub fn assemble_skinned_character(
     let mut world_opt: Vec<Option<[f32; 16]>> = vec![None; n_bones];
     for part in parts {
         for (local_i, &bid) in part.msh.bone_ids.iter().enumerate() {
-            if let Some(&b_idx) = id_to_bone_idx.get(&bid) {
-                if ibm_opt[b_idx].is_none() {
-                    let ibm =
-                        d3d9_row_major_to_gltf_col_major(&part.msh.inverse_bind_matrices[local_i]);
-                    if let Some(world) = mat4_inverse(&ibm) {
-                        ibm_opt[b_idx] = Some(ibm);
-                        world_opt[b_idx] = Some(world);
-                    }
+            if let Some(&b_idx) = id_to_bone_idx.get(&bid)
+                && ibm_opt[b_idx].is_none()
+            {
+                let ibm =
+                    d3d9_row_major_to_gltf_col_major(&part.msh.inverse_bind_matrices[local_i]);
+                if let Some(world) = mat4_inverse(&ibm) {
+                    ibm_opt[b_idx] = Some(ibm);
+                    world_opt[b_idx] = Some(world);
                 }
             }
         }
@@ -633,10 +633,10 @@ fn topological_bone_order(parents: &[Option<usize>]) -> Vec<usize> {
         if visited[i] {
             return;
         }
-        if let Some(p) = parents[i] {
-            if !visited[p] {
-                visit(p, parents, visited, order);
-            }
+        if let Some(p) = parents[i]
+            && !visited[p]
+        {
+            visit(p, parents, visited, order);
         }
         visited[i] = true;
         order.push(i);
@@ -854,22 +854,22 @@ pub fn resolve_bon_path(target: &str, client_dir: Option<&Path>) -> Result<PathB
             return Ok(rel);
         }
         let ani = aika_profile::asset_layout::dir(cdir, "Ani");
-        if ani.is_dir() {
-            if let Ok(entries) = fs::read_dir(&ani) {
-                let mut paths: Vec<PathBuf> = entries
-                    .filter_map(|e| e.ok().map(|x| x.path()))
-                    .filter(|p| {
-                        p.extension()
-                            .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("bon"))
-                    })
-                    .collect();
-                paths.sort();
-                for p in paths {
-                    if p.file_name()
-                        .is_some_and(|s| matches_snake_case(&s.to_string_lossy(), target))
-                    {
-                        return Ok(p);
-                    }
+        if ani.is_dir()
+            && let Ok(entries) = fs::read_dir(&ani)
+        {
+            let mut paths: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|x| x.path()))
+                .filter(|p| {
+                    p.extension()
+                        .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("bon"))
+                })
+                .collect();
+            paths.sort();
+            for p in paths {
+                if p.file_name()
+                    .is_some_and(|s| matches_snake_case(&s.to_string_lossy(), target))
+                {
+                    return Ok(p);
                 }
             }
         }
@@ -976,71 +976,69 @@ pub fn load_character_from_target(
                     Err(err)
                 }
             });
-            if let Ok(table) = parsed_table {
-                if let Some(it) = table.records.iter().find(|r| r.id == item_id) {
-                    if let Some((skel, msh_stem)) = resolve_item_msh_stem(it, client_dir) {
-                        let mp = aika_profile::asset_layout::dir(client_dir, "Mesh")
-                            .join(format!("{msh_stem}.msh"));
-                        let raw_msh = fs::read(&mp).map_err(|source| ConvertError::Io {
-                            path: mp.clone(),
-                            source,
-                        })?;
-                        let msh = parse_msh_with_profile(&raw_msh, profile).map_err(|source| {
-                            ConvertError::Msh {
-                                path: mp.clone(),
-                                source,
+            if let Ok(table) = parsed_table
+                && let Some(it) = table.records.iter().find(|r| r.id == item_id)
+                && let Some((skel, msh_stem)) = resolve_item_msh_stem(it, client_dir)
+            {
+                let mp = aika_profile::asset_layout::dir(client_dir, "Mesh")
+                    .join(format!("{msh_stem}.msh"));
+                let raw_msh = fs::read(&mp).map_err(|source| ConvertError::Io {
+                    path: mp.clone(),
+                    source,
+                })?;
+                let msh = parse_msh_with_profile(&raw_msh, profile).map_err(|source| {
+                    ConvertError::Msh {
+                        path: mp.clone(),
+                        source,
+                    }
+                })?;
+                let bon = resolve_bon_path(&to_snake_case(&skel), Some(client_dir))
+                    .ok()
+                    .and_then(|bp| fs::read(bp).ok())
+                    .and_then(|b| parse_bon(&b).ok());
+                let tex = if it.texture_id > 0 && msh_stem.len() >= 10 {
+                    let tex_stem =
+                        format!("{}{:02}", &msh_stem[..msh_stem.len() - 2], it.texture_id);
+                    tex_resolver
+                        .resolve_slot(&tex_stem)
+                        .map(|p| p.to_path_buf())
+                        .or_else(|| {
+                            if it.item_type == 1 && &msh_stem[4..8] == "0211" {
+                                let alt = format!("{}0201{:02}", &msh_stem[..4], it.texture_id);
+                                tex_resolver.resolve_slot(&alt).map(|p| p.to_path_buf())
+                            } else {
+                                None
                             }
-                        })?;
-                        let bon = resolve_bon_path(&to_snake_case(&skel), Some(client_dir))
-                            .ok()
-                            .and_then(|bp| fs::read(bp).ok())
-                            .and_then(|b| parse_bon(&b).ok());
-                        let tex = if it.texture_id > 0 && msh_stem.len() >= 10 {
-                            let tex_stem =
-                                format!("{}{:02}", &msh_stem[..msh_stem.len() - 2], it.texture_id);
-                            tex_resolver
-                                .resolve_slot(&tex_stem)
-                                .map(|p| p.to_path_buf())
-                                .or_else(|| {
-                                    if it.item_type == 1 && &msh_stem[4..8] == "0211" {
-                                        let alt =
-                                            format!("{}0201{:02}", &msh_stem[..4], it.texture_id);
-                                        tex_resolver.resolve_slot(&alt).map(|p| p.to_path_buf())
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .or_else(|| resolve_msh_texture(&msh_stem, tex_resolver))
-                        } else {
-                            resolve_msh_texture(&msh_stem, tex_resolver)
-                        };
-                        let mut parts = vec![SkinnedPartInput {
-                            name: msh_stem.clone(),
-                            msh,
-                            texture_path: tex.clone(),
-                        }];
-                        // Chest armor (item_type == 3 -> slot 04) often has companion pants/skirt meshes (slots 05/06)
-                        if it.item_type == 3 && msh_stem.len() >= 10 {
-                            let skel_prefix = &msh_stem[..4];
-                            let var_suffix = &msh_stem[6..8];
-                            for sub_slot in ["05", "06"] {
-                                let sub_stem = format!("{skel_prefix}{sub_slot}{var_suffix}01");
-                                let sub_path = aika_profile::asset_layout::dir(client_dir, "Mesh")
-                                    .join(format!("{sub_stem}.msh"));
-                                if let Ok(sub_raw) = fs::read(&sub_path) {
-                                    if let Ok(sub_msh) = parse_msh_with_profile(&sub_raw, profile) {
-                                        parts.push(SkinnedPartInput {
-                                            name: sub_stem,
-                                            msh: sub_msh,
-                                            texture_path: tex.clone(),
-                                        });
-                                    }
-                                }
-                            }
+                        })
+                        .or_else(|| resolve_msh_texture(&msh_stem, tex_resolver))
+                } else {
+                    resolve_msh_texture(&msh_stem, tex_resolver)
+                };
+                let mut parts = vec![SkinnedPartInput {
+                    name: msh_stem.clone(),
+                    msh,
+                    texture_path: tex.clone(),
+                }];
+                // Chest armor (item_type == 3 -> slot 04) often has companion pants/skirt meshes (slots 05/06)
+                if it.item_type == 3 && msh_stem.len() >= 10 {
+                    let skel_prefix = &msh_stem[..4];
+                    let var_suffix = &msh_stem[6..8];
+                    for sub_slot in ["05", "06"] {
+                        let sub_stem = format!("{skel_prefix}{sub_slot}{var_suffix}01");
+                        let sub_path = aika_profile::asset_layout::dir(client_dir, "Mesh")
+                            .join(format!("{sub_stem}.msh"));
+                        if let Ok(sub_raw) = fs::read(&sub_path)
+                            && let Ok(sub_msh) = parse_msh_with_profile(&sub_raw, profile)
+                        {
+                            parts.push(SkinnedPartInput {
+                                name: sub_stem,
+                                msh: sub_msh,
+                                texture_path: tex.clone(),
+                            });
                         }
-                        return Ok((format!("item_{item_id}_{msh_stem}"), bon, parts));
                     }
                 }
+                return Ok((format!("item_{item_id}_{msh_stem}"), bon, parts));
             }
         }
     }

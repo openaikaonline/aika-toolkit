@@ -8,19 +8,19 @@ use crate::animations::{build_events_sidecar, load_animations_for_character};
 use crate::character::{assemble_skinned_character, load_character_from_target};
 use crate::effects::{audit_client_effects, export_effect_samples};
 use crate::glb::write_skinned_character_glb;
-use crate::maps::{assemble_sector_scene, discover_sectors, write_rgba_png, SectorExportOptions};
-use crate::meshes::{collect_ms3_files, convert_ms3_bytes_to_glb, TextureResolver};
-use crate::tables::{export_table_json_with_policy, TableKind};
+use crate::maps::{SectorExportOptions, assemble_sector_scene, discover_sectors, write_rgba_png};
+use crate::meshes::{TextureResolver, collect_ms3_files, convert_ms3_bytes_to_glb};
+use crate::tables::{TableKind, export_table_json_with_policy};
 use crate::ui::export_ui_assets;
-use crate::{convert_jit_to_png, write_manifest_json, ConvertError};
-use aika_formats::naming::{to_snake_case, NameCollision, NameRegistry};
+use crate::{ConvertError, convert_jit_to_png, write_manifest_json};
+use aika_formats::naming::{NameCollision, NameRegistry, to_snake_case};
 use aika_formats::table::ChecksumPolicy;
 use aika_profile::VersionProfile;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// Category of assets processed by the full-client batch converter.
@@ -145,25 +145,27 @@ where
 
     std::thread::scope(|s| {
         for _ in 0..workers {
-            s.spawn(|| loop {
-                let idx = next.fetch_add(1, Ordering::Relaxed);
-                if idx >= items.len() {
-                    break;
-                }
-                let item = &items[idx];
-                match f(item) {
-                    Ok(true) => {
-                        converted.fetch_add(1, Ordering::Relaxed);
+            s.spawn(|| {
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    if idx >= items.len() {
+                        break;
                     }
-                    Ok(false) => {
-                        skipped.fetch_add(1, Ordering::Relaxed);
-                    }
-                    Err(err) => {
-                        if let Ok(mut guard) = failures.lock() {
-                            guard.push(BatchFailure {
-                                item: label_of(item),
-                                error: err,
-                            });
+                    let item = &items[idx];
+                    match f(item) {
+                        Ok(true) => {
+                            converted.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Ok(false) => {
+                            skipped.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Err(err) => {
+                            if let Ok(mut guard) = failures.lock() {
+                                guard.push(BatchFailure {
+                                    item: label_of(item),
+                                    error: err,
+                                });
+                            }
                         }
                     }
                 }
@@ -277,10 +279,10 @@ pub fn run_batch_kind(
             let mut ms3s = Vec::new();
             for sub in ["Objects", "Effect", "Mesh"] {
                 let d = aika_profile::asset_layout::dir(client_dir, sub);
-                if d.is_dir() {
-                    if let Ok(found) = collect_ms3_files(&d) {
-                        ms3s.extend(found);
-                    }
+                if d.is_dir()
+                    && let Ok(found) = collect_ms3_files(&d)
+                {
+                    ms3s.extend(found);
                 }
             }
             ms3s.sort();
@@ -422,10 +424,10 @@ pub fn run_batch_kind(
                     if let Ok(txt) = serde_json::to_string_pretty(&bundle.objects_json) {
                         let _ = fs::write(kind_dir.join(format!("{out_stem}_objects.json")), txt);
                     }
-                    if let Some(ref att_sum) = bundle.att_summary {
-                        if let Ok(txt) = serde_json::to_string_pretty(att_sum) {
-                            let _ = fs::write(kind_dir.join(format!("{out_stem}_att.json")), txt);
-                        }
+                    if let Some(ref att_sum) = bundle.att_summary
+                        && let Ok(txt) = serde_json::to_string_pretty(att_sum)
+                    {
+                        let _ = fs::write(kind_dir.join(format!("{out_stem}_att.json")), txt);
                     }
                     if let Some((w, h, ref rgba)) = bundle.att_png_rgba {
                         let _ = write_rgba_png(
@@ -483,10 +485,10 @@ fn collect_ext_files(root: &Path, ext: &str, out: &mut Vec<PathBuf>) {
         for ent in rd.flatten() {
             let p = ent.path();
             if p.is_dir() {
-                if let Some(name) = ent.file_name().to_str() {
-                    if aika_profile::is_skipped_dir_name(name) {
-                        continue;
-                    }
+                if let Some(name) = ent.file_name().to_str()
+                    && aika_profile::is_skipped_dir_name(name)
+                {
+                    continue;
                 }
                 collect_ext_files(&p, ext, out);
             } else if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
