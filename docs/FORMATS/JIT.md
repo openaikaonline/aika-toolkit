@@ -55,7 +55,9 @@ Offset  Size     Type      Field
                            ..., u16 width @ +12, u16 height @ +14, u8 bpp in {24, 32} @ +16,
                            u8 descriptor @ +17)
 0x16    M B      [u8; M]   BGR (24-bit) or BGRA (32-bit) pixel data, uncompressed (type 2) or
-                           RLE (type 10), missing the 18-byte TGA footer ("TRUEVISION-XFILE.\0")
+                           RLE (type 10), retaining the first 8 zero bytes of the 26-byte
+                           TGA 2.0 footer; the final 18 bytes ("TRUEVISION-XFILE.\0") are
+                           not stored and are appended by the client before decoding
 ```
 
 - **Real-world distribution `[CONFIRMED]`**:
@@ -65,7 +67,7 @@ Offset  Size     Type      Field
 - **Origin orientation**: all observed `JT20` files have `descriptor & 0x20 == 0` (bottom-left origin) and are vertically flipped on PNG export.
 - **2-byte short tail quirk (`<client>/UI/GuildMarkWorld1..5.jit`) `[CONFIRMED]`**:
   - These 5 files are `1,048,596 B` (`4 + 18 + 1,048,574 B`), 2 bytes short of `512 x 512 x 4 = 1,048,576 B`, because the original `.tga` files had a 16-byte footer (`"TRUEVISION-XFILE"` without `".\0"`) and the asset converter unconditionally stripped 18 bytes.
-  - Because the game client appends an 18-byte TGA footer before decoding, the last 2 missing bytes are read as zero. `aika-formats` replicates this safely for shortfalls `<= 18 B` and records the count in `JitHeader::truncated_tail_bytes`.
+  - Because the game client appends the literal 18-byte TGA footer (`"TRUEVISION-XFILE.\0"`) before decoding, the last 2 missing bytes are the first two footer bytes `'T'` and `'R'` (0x54, 0x52), not zero. `aika-formats` replicates this safely for shortfalls `<= 18 B` and records the count in `JitHeader::truncated_tail_bytes`.
 
 ### 2.3 Special / Non-Standard Files
 

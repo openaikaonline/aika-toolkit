@@ -475,7 +475,9 @@ fn decode_jt20_tga(data: &[u8]) -> Result<DecodedJit, JitError> {
             truncated_tail_bytes = needed - stream.len();
             let mut padded = Vec::with_capacity(needed);
             padded.extend_from_slice(stream);
-            padded.resize(needed, 0);
+            // The client appends the literal TGA 2.0 footer; the missing tail bytes
+            // are therefore its prefix, not zeroes.
+            padded.extend_from_slice(&b"TRUEVISION-XFILE.\0"[..truncated_tail_bytes]);
             Cow::Owned(padded)
         } else {
             return Err(JitError::TruncatedPayload {
@@ -701,7 +703,7 @@ mod tests {
         short_tail.extend_from_slice(&[10, 20, 30, 40, 50, 60]); // 6 of 8 bytes
         let dec_short = decode_jit(&short_tail).expect("jt20 short tail");
         assert_eq!(dec_short.header.truncated_tail_bytes, 2);
-        assert_eq!(&dec_short.rgba[4..8], &[0, 60, 50, 0]);
+        assert_eq!(&dec_short.rgba[4..8], &[84, 60, 50, 82]);
     }
 
     #[test]
