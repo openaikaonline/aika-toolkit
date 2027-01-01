@@ -1,0 +1,8 @@
+[package]
+name = "aika-xtask"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+clap = { workspace = true }
