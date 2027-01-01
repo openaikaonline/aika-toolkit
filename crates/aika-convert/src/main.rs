@@ -435,7 +435,7 @@ fn base_output_dir(resolved: Option<&ResolvedClient>) -> PathBuf {
 fn resolve_relative_input(path: PathBuf, resolved: Option<&ResolvedClient>) -> PathBuf {
     if !path.exists() {
         if let Some(rc) = resolved {
-            let candidate = rc.path.join(&path);
+            let candidate = aika_profile::asset_layout::resolve(&rc.path, &path.to_string_lossy());
             if candidate.exists() {
                 return candidate;
             }
@@ -672,7 +672,8 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 );
                 for &kind in TableKind::ALL {
                     let rel = kind.resolve_path(&resolved.path, &profile);
-                    let full = resolved.path.join(&rel);
+                    let full =
+                        aika_profile::asset_layout::resolve(&resolved.path, &rel.to_string_lossy());
                     let raw = fs::read(&full).map_err(|source| ConvertError::Io {
                         path: full.clone(),
                         source,
@@ -713,7 +714,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                             "unknown table name '{target}' (use `all` or a valid table name/file)"
                         ))
                     })?;
-                    let full = resolved.path.join(k.resolve_path(&resolved.path, &profile));
+                    let full = aika_profile::asset_layout::resolve(
+                        &resolved.path,
+                        &k.resolve_path(&resolved.path, &profile).to_string_lossy(),
+                    );
                     (k, full)
                 };
 
@@ -1489,7 +1493,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 println!(
                     "Found {} sectors in {} (profile {} [{}]):",
                     sectors.len(),
-                    resolved.path.join("Env").display(),
+                    aika_profile::asset_layout::dir(&resolved.path, "Env").display(),
                     profile.id,
                     profile.status
                 );

@@ -38,12 +38,13 @@ impl TextureResolver {
         let mut by_stem: HashMap<String, PathBuf> = HashMap::new();
 
         // 1. Primary source: Texture/MeshTextureList.bin
-        let tex_list = client_dir.join("Texture").join("MeshTextureList.bin");
+        let tex_list =
+            aika_profile::asset_layout::dir(client_dir, "Texture").join("MeshTextureList.bin");
         if let Ok(raw) = fs::read(&tex_list) {
             if let Ok(parsed) = parse_mesh_texture_list(&raw) {
                 for rec in parsed.records {
                     let norm = rec.path.replace('\\', "/");
-                    let full = client_dir.join(&norm);
+                    let full = aika_profile::asset_layout::resolve(client_dir, &norm);
                     if full.is_file() {
                         if let Some(stem) = stem_lower(&norm) {
                             by_stem.entry(stem).or_insert(full);
@@ -55,7 +56,7 @@ impl TextureResolver {
 
         // 2. Fallback scan of Texture/, Effect/, Objects/, UI/ for .jit files not listed in MeshTextureList.bin.
         for sub in ["Texture", "Effect", "Objects", "UI"] {
-            let dir = client_dir.join(sub);
+            let dir = aika_profile::asset_layout::dir(client_dir, sub);
             if dir.is_dir() {
                 index_jit_dir(&dir, &mut by_stem);
             }
@@ -165,7 +166,7 @@ pub fn resolve_mesh_target(
     }
 
     if let Some(cdir) = client_dir {
-        let rel = cdir.join(target);
+        let rel = aika_profile::asset_layout::resolve(cdir, target);
         if rel.is_file() {
             return Ok(vec![rel]);
         }
@@ -174,12 +175,12 @@ pub fn resolve_mesh_target(
         }
 
         // Try Objects/MeshList.bin by numeric ID or stem match.
-        let mesh_list_path = cdir.join("Objects").join("MeshList.bin");
+        let mesh_list_path = aika_profile::asset_layout::dir(cdir, "Objects").join("MeshList.bin");
         if let Ok(raw) = fs::read(&mesh_list_path) {
             if let Ok(table) = parse_mesh_list(&raw, "mesh_list") {
                 if let Ok(id) = target.parse::<usize>() {
                     if let Some(rec) = table.records.iter().find(|r| r.id == id) {
-                        let full = cdir.join(rec.path.replace('\\', "/"));
+                        let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
                         if full.is_file() {
                             return Ok(vec![full]);
                         }
@@ -189,7 +190,7 @@ pub fn resolve_mesh_target(
                     let norm = r.path.replace('\\', "/");
                     matches_snake_case(&norm, target)
                 }) {
-                    let full = cdir.join(rec.path.replace('\\', "/"));
+                    let full = aika_profile::asset_layout::resolve(cdir, &rec.path);
                     if full.is_file() {
                         return Ok(vec![full]);
                     }
@@ -199,7 +200,7 @@ pub fn resolve_mesh_target(
 
         // Try direct snake_case stem search under Objects/, Effect/, Mesh/.
         for sub in ["Objects", "Effect", "Mesh"] {
-            let dir = cdir.join(sub);
+            let dir = aika_profile::asset_layout::dir(cdir, sub);
             if !dir.is_dir() {
                 continue;
             }

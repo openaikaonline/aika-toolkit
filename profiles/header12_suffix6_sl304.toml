@@ -45,6 +45,20 @@ path   = "Ani/AniTable.bin"
 equals = 6333600
 weight = 2
 
+# Asset-only installs no longer carry SL/Nation/ItemList tables. These
+# signatures identify the family from the remaining animation files.
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/An2Chunk.bin"
+equals = 175717972
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/ValidIndex.bin"
+equals = 266240
+weight = 1
+
 # ---------- container / cipher ----------
 [table_container]
 header_len      = 12

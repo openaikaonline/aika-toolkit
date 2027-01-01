@@ -4,6 +4,7 @@
 //! Additional profiles can be loaded at runtime from `extra_profiles_dir` in `aika.toml`.
 //! Profile detection relies exclusively on binary signatures (never on folder or server names).
 
+pub mod asset_layout;
 pub mod config;
 pub mod detect;
 pub mod schema;

@@ -237,7 +237,10 @@ pub fn run_batch_kind(
                     if resume && is_nonempty_file(&dst) {
                         return Ok(false);
                     }
-                    let src = client_dir.join(tk.resolve_path(client_dir, profile));
+                    let src = aika_profile::asset_layout::resolve(
+                        client_dir,
+                        &tk.resolve_path(client_dir, profile).to_string_lossy(),
+                    );
                     let raw = fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
                     let (_meta, bytes) =
                         export_table_json_with_policy(*tk, &raw, profile, &src, table_policy)
@@ -252,7 +255,7 @@ pub fn run_batch_kind(
         BatchKind::Meshes => {
             let mut ms3s = Vec::new();
             for sub in ["Objects", "Effect", "Mesh"] {
-                let d = client_dir.join(sub);
+                let d = aika_profile::asset_layout::dir(client_dir, sub);
                 if d.is_dir() {
                     if let Ok(found) = collect_ms3_files(&d) {
                         ms3s.extend(found);
@@ -304,7 +307,11 @@ pub fn run_batch_kind(
         }
         BatchKind::Characters | BatchKind::Animations => {
             let mut bons = Vec::new();
-            collect_ext_files(&client_dir.join("Ani"), "bon", &mut bons);
+            collect_ext_files(
+                &aika_profile::asset_layout::dir(client_dir, "Ani"),
+                "bon",
+                &mut bons,
+            );
             bons.sort();
             let mut pairs: Vec<(String, String)> = bons
                 .iter()

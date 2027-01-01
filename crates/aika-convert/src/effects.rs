@@ -87,13 +87,13 @@ pub struct ExportedEffectJson {
 
 fn find_effect_texture(client_dir: &Path, raw_path: &str) -> Option<PathBuf> {
     let norm = raw_path.replace('\\', "/");
-    let direct = client_dir.join(&norm);
+    let direct = aika_profile::asset_layout::resolve(client_dir, &norm);
     if direct.is_file() {
         return Some(direct);
     }
-    let fname = Path::new(&norm).file_name()?;
+    let fname = Path::new(&norm).file_name()?.to_string_lossy();
     for sub in ["Effect", "Effect/STextures", "Texture"] {
-        let cand = client_dir.join(sub).join(fname);
+        let cand = aika_profile::asset_layout::resolve(client_dir, &format!("{sub}/{fname}"));
         if cand.is_file() {
             return Some(cand);
         }
@@ -104,7 +104,7 @@ fn find_effect_texture(client_dir: &Path, raw_path: &str) -> Option<PathBuf> {
 /// Runs a 100% structural and cross-reference audit of `Effect/*.bin` and special `.jit` files.
 pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
     let mut rep = ClientEffectAuditReport::default();
-    let eff = client_dir.join("Effect");
+    let eff = aika_profile::asset_layout::dir(client_dir, "Effect");
     let obj_idx = build_objects_index_public(client_dir);
 
     let mut mesh_list: HashMap<usize, String> = HashMap::new();
@@ -118,7 +118,9 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
                 for e in &v {
                     mesh_list.insert(e.id, e.path.clone());
                 }
-                if let Ok(obj_raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
+                if let Ok(obj_raw) = fs::read(
+                    aika_profile::asset_layout::dir(client_dir, "Objects").join("MeshList.bin"),
+                ) {
                     if let Ok(tbl) = aika_formats::table::parse_mesh_list(&obj_raw, "MeshList") {
                         for e in tbl.records {
                             mesh_list.entry(e.id).or_insert(e.path);
@@ -450,7 +452,7 @@ pub fn audit_client_effects(client_dir: &Path) -> ClientEffectAuditReport {
         "Effect/STextures/S_DecalValhallaCircle.jit",
         "Effect/STextures/S_AutoFishingBuff01.jit",
     ] {
-        let p = client_dir.join(rel);
+        let p = aika_profile::asset_layout::resolve(client_dir, rel);
         if let Ok(raw) = fs::read(&p) {
             match decode_jit(&raw) {
                 Ok(dec) if dec.header.dxgi_format == Some(98) => rep.jt30_bc7_decoded += 1,
@@ -662,14 +664,16 @@ pub fn export_bill_effect(
 
 fn load_effect_mesh_map(client_dir: &Path) -> HashMap<usize, String> {
     let mut map: HashMap<usize, String> =
-        fs::read(client_dir.join("Effect").join("EffectMeshList.bin"))
+        fs::read(aika_profile::asset_layout::dir(client_dir, "Effect").join("EffectMeshList.bin"))
             .ok()
             .and_then(|r| parse_effect_mesh_list(&r).ok())
             .unwrap_or_default()
             .into_iter()
             .map(|e| (e.id, e.path))
             .collect();
-    if let Ok(raw) = fs::read(client_dir.join("Objects").join("MeshList.bin")) {
+    if let Ok(raw) =
+        fs::read(aika_profile::asset_layout::dir(client_dir, "Objects").join("MeshList.bin"))
+    {
         if let Ok(tbl) = aika_formats::table::parse_mesh_list(&raw, "MeshList") {
             for e in tbl.records {
                 map.entry(e.id).or_insert(e.path);
@@ -690,7 +694,7 @@ pub fn export_effect_samples(
         path: out_dir.to_path_buf(),
         source,
     })?;
-    let eff = client_dir.join("Effect");
+    let eff = aika_profile::asset_layout::dir(client_dir, "Effect");
     let obj_idx = build_objects_index_public(client_dir);
     let resolver = TextureResolver::from_client_dir(client_dir);
 

@@ -178,7 +178,7 @@ pub fn format_sector_name(sx: u8, sy: u8) -> String {
 
 /// Lists all `z01XXYY` sectors in `<client>/Env/` with companion-file availability.
 pub fn discover_sectors(client_dir: &Path) -> Result<Vec<SectorInventory>, ConvertError> {
-    let env_dir = client_dir.join("Env");
+    let env_dir = aika_profile::asset_layout::dir(client_dir, "Env");
     let entries = fs::read_dir(&env_dir).map_err(|source| ConvertError::Io {
         path: env_dir.clone(),
         source,
@@ -467,7 +467,7 @@ pub fn bake_akm_splat_texture(
     akm: &AkmFile,
     tile_px: usize,
 ) -> (TextureIr, usize, Vec<String>) {
-    let env_dir = client_dir.join("Env");
+    let env_dir = aika_profile::asset_layout::dir(client_dir, "Env");
     let tex_dim = AKM_TILE_DIM * tile_px;
     let mut rgba = vec![0u8; tex_dim * tex_dim * 4];
     let mut cache: HashMap<(u16, bool), Option<Vec<[u8; 4]>>> = HashMap::new();
@@ -908,7 +908,7 @@ fn navmesh_to_debug_glb(nav: &NavMeshIr) -> Result<Vec<u8>, ConvertError> {
 
 fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32, String> {
     let rel = TableKind::MeshList.resolve_path(client_dir, profile);
-    let p = client_dir.join(rel);
+    let p = aika_profile::asset_layout::resolve(client_dir, &rel.to_string_lossy());
     let mut map = HashMap::new();
     if let Ok(raw) = fs::read(&p) {
         if let Ok(tbl) = parse_mesh_list(&raw, "MeshList") {
@@ -922,7 +922,7 @@ fn load_mesh_id_map(client_dir: &Path, profile: &VersionProfile) -> HashMap<u32,
 
 fn build_msh_index(client_dir: &Path) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
-    let dir = client_dir.join("Mesh");
+    let dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
     if let Ok(rd) = fs::read_dir(&dir) {
         for ent in rd.flatten() {
             let p = ent.path();
@@ -1135,7 +1135,7 @@ pub fn build_objects_index_public(client_dir: &Path) -> HashMap<String, PathBuf>
 fn build_objects_index(client_dir: &Path) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
     for dir_name in ["Objects", "Effect", "Mesh"] {
-        let dir = client_dir.join(dir_name);
+        let dir = aika_profile::asset_layout::dir(client_dir, dir_name);
         if let Ok(rd) = fs::read_dir(&dir) {
             for ent in rd.flatten() {
                 let p = ent.path();
@@ -1160,7 +1160,7 @@ pub fn assemble_sector_scene(
     opts: &SectorExportOptions,
 ) -> Result<SectorExportBundle, ConvertError> {
     let name = format_sector_name(sx, sy);
-    let env_dir = client_dir.join("Env");
+    let env_dir = aika_profile::asset_layout::dir(client_dir, "Env");
 
     let akm_path = env_dir.join(format!("{name}.akm"));
     let akm = if akm_path.is_file() {
@@ -1332,7 +1332,7 @@ pub fn assemble_sector_scene(
                 let resolver = TextureResolver::from_client_dir(client_dir);
                 let mut loaded_mesh_idx: HashMap<u32, Option<(usize, bool)>> = HashMap::new();
                 let mut tex_by_name: HashMap<String, usize> = HashMap::new();
-                let grass_tex_dir = client_dir.join("Texture");
+                let grass_tex_dir = aika_profile::asset_layout::dir(client_dir, "Texture");
 
                 for (inst_i, obj) in zdat.objects.iter().enumerate() {
                     let terrain_y = if let Some(ref h) = hgt {
@@ -1666,7 +1666,7 @@ pub fn build_world_map_sheet(
     out_path: &Path,
     sector_px: usize,
 ) -> Result<(u32, u32, usize), ConvertError> {
-    let env_dir = client_dir.join("Env");
+    let env_dir = aika_profile::asset_layout::dir(client_dir, "Env");
     let grid = 16usize;
     let img_dim = grid * sector_px;
     let mut rgba = vec![0u8; img_dim * img_dim * 4];
@@ -1830,7 +1830,7 @@ fn rasterize_nvi_tri(v0: [f32; 3], v1: [f32; 3], v2: [f32; 3], mask: &mut [u8]) 
 /// Runs a 100% client-wide audit of all map/terrain/placement/navmesh files.
 pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientMapAuditReport {
     let mut rep = ClientMapAuditReport::default();
-    let env_dir = client_dir.join("Env");
+    let env_dir = aika_profile::asset_layout::dir(client_dir, "Env");
     let Ok(rd) = fs::read_dir(&env_dir) else {
         return rep;
     };
@@ -2035,8 +2035,7 @@ pub fn audit_client_maps(client_dir: &Path, profile: &VersionProfile) -> ClientM
                     || mname.to_ascii_uppercase().contains("WATER")
                     || find_msh_part(&key, &msh_files).is_some()
                     || (key.starts_with("gr")
-                        && client_dir
-                            .join("Texture")
+                        && aika_profile::asset_layout::dir(client_dir, "Texture")
                             .join(format!("{key}.jit"))
                             .is_file())
             });

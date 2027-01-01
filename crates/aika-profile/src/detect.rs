@@ -1,5 +1,6 @@
 //! Weighted signature evaluation and profile scoring engine.
 
+use crate::asset_layout;
 use crate::schema::{ProfileStatus, SignatureRule, VersionProfile};
 use serde::Serialize;
 use std::fs::{self, File};
@@ -116,17 +117,17 @@ pub fn detect_profile(profiles: &[VersionProfile], client_root: &Path) -> Detect
 fn evaluate_rule(rule: &SignatureRule, root: &Path) -> (bool, String) {
     match rule {
         SignatureRule::FileExists { path, .. } => {
-            let p = root.join(path);
+            let p = asset_layout::resolve(root, path);
             let ok = p.is_file();
             (ok, if ok { "found".into() } else { "missing".into() })
         }
         SignatureRule::DirExists { path, .. } => {
-            let p = root.join(path);
+            let p = asset_layout::resolve(root, path);
             let ok = p.is_dir();
             (ok, if ok { "found".into() } else { "missing".into() })
         }
         SignatureRule::FileSize { path, equals, .. } => {
-            let p = root.join(path);
+            let p = asset_layout::resolve(root, path);
             match fs::metadata(&p) {
                 Ok(m) if m.is_file() => {
                     let sz = m.len();
@@ -139,7 +140,7 @@ fn evaluate_rule(rule: &SignatureRule, root: &Path) -> (bool, String) {
             if *multiple == 0 {
                 return (false, "invalid multiple=0".into());
             }
-            let p = root.join(path);
+            let p = asset_layout::resolve(root, path);
             match fs::metadata(&p) {
                 Ok(m) if m.is_file() => {
                     let sz = m.len();
@@ -155,7 +156,7 @@ fn evaluate_rule(rule: &SignatureRule, root: &Path) -> (bool, String) {
             let Some(expected) = decode_hex(hex) else {
                 return (false, format!("invalid hex '{hex}'"));
             };
-            let p = root.join(path);
+            let p = asset_layout::resolve(root, path);
             match read_bytes_at(&p, *offset, expected.len()) {
                 Ok(actual) => {
                     let ok = actual == expected;

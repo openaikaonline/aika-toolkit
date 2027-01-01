@@ -846,11 +846,11 @@ pub fn resolve_bon_path(target: &str, client_dir: Option<&Path>) -> Result<PathB
         return Ok(direct);
     }
     if let Some(cdir) = client_dir {
-        let rel = cdir.join(target);
+        let rel = aika_profile::asset_layout::resolve(cdir, target);
         if rel.is_file() {
             return Ok(rel);
         }
-        let ani = cdir.join("Ani");
+        let ani = aika_profile::asset_layout::dir(cdir, "Ani");
         if ani.is_dir() {
             if let Ok(entries) = fs::read_dir(&ani) {
                 let mut paths: Vec<PathBuf> = entries
@@ -892,7 +892,7 @@ pub fn load_character_from_target(
     {
         Some(direct)
     } else {
-        let rel = client_dir.join(target);
+        let rel = aika_profile::asset_layout::resolve(client_dir, target);
         if rel.is_file()
             && rel
                 .extension()
@@ -901,7 +901,7 @@ pub fn load_character_from_target(
             Some(rel)
         } else {
             // Strict snake_case `.msh` stem match under `Mesh/`.
-            let mesh_dir = client_dir.join("Mesh");
+            let mesh_dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
             fs::read_dir(&mesh_dir).ok().and_then(|rd| {
                 let mut paths: Vec<PathBuf> = rd
                     .filter_map(|e| e.ok().map(|x| x.path()))
@@ -948,8 +948,12 @@ pub fn load_character_from_target(
 
     // 2. Numeric ItemList ID (e.g. `1690` armor piece or `10` face)
     if let Ok(item_id) = target.parse::<usize>() {
-        let item_path =
-            client_dir.join(crate::tables::TableKind::ItemList.resolve_path(client_dir, profile));
+        let item_path = aika_profile::asset_layout::resolve(
+            client_dir,
+            &crate::tables::TableKind::ItemList
+                .resolve_path(client_dir, profile)
+                .to_string_lossy(),
+        );
         if let Ok(raw) = fs::read(&item_path) {
             let parsed_table = parse_item_list(&raw, profile).or_else(|err| {
                 if matches!(
@@ -972,7 +976,8 @@ pub fn load_character_from_target(
             if let Ok(table) = parsed_table {
                 if let Some(it) = table.records.iter().find(|r| r.id == item_id) {
                     if let Some((skel, msh_stem)) = resolve_item_msh_stem(it, client_dir) {
-                        let mp = client_dir.join("Mesh").join(format!("{msh_stem}.msh"));
+                        let mp = aika_profile::asset_layout::dir(client_dir, "Mesh")
+                            .join(format!("{msh_stem}.msh"));
                         let raw_msh = fs::read(&mp).map_err(|source| ConvertError::Io {
                             path: mp.clone(),
                             source,
@@ -1017,8 +1022,8 @@ pub fn load_character_from_target(
                             let var_suffix = &msh_stem[6..8];
                             for sub_slot in ["05", "06"] {
                                 let sub_stem = format!("{skel_prefix}{sub_slot}{var_suffix}01");
-                                let sub_path =
-                                    client_dir.join("Mesh").join(format!("{sub_stem}.msh"));
+                                let sub_path = aika_profile::asset_layout::dir(client_dir, "Mesh")
+                                    .join(format!("{sub_stem}.msh"));
                                 if let Ok(sub_raw) = fs::read(&sub_path) {
                                     if let Ok(sub_msh) = parse_msh_with_profile(&sub_raw, profile) {
                                         parts.push(SkinnedPartInput {
@@ -1059,7 +1064,7 @@ pub fn load_character_from_target(
     })?;
 
     // Collect default LOD-0 parts (`*01.msh`) for each distinct part slot `<SKEL><PART>`.
-    let mesh_dir = client_dir.join("Mesh");
+    let mesh_dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
     let skel_upper = skel_name.to_ascii_uppercase();
     let mut by_part: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     if let Ok(entries) = fs::read_dir(&mesh_dir) {
@@ -1231,7 +1236,7 @@ pub fn resolve_item_msh_stem(
         return None;
     }
 
-    let mesh_dir = client_dir.join("Mesh");
+    let mesh_dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
     let var = item.mesh_id_variant.max(1);
     let candidate_classes: Vec<u16> = if item.mesh_id_equip > 0 && item.mesh_id_equip <= 6 {
         vec![item.mesh_id_equip]
@@ -1280,7 +1285,7 @@ pub fn audit_client_bon_and_msh(
     let mut rep = ClientSkinAuditReport::default();
 
     // 1. Audit all .bon files in Ani/
-    let ani_dir = client_dir.join("Ani");
+    let ani_dir = aika_profile::asset_layout::dir(client_dir, "Ani");
     if let Ok(entries) = fs::read_dir(&ani_dir) {
         let mut bons: Vec<PathBuf> = entries
             .filter_map(|e| e.ok())
@@ -1315,7 +1320,7 @@ pub fn audit_client_bon_and_msh(
     }
 
     // 2. Audit all .msh files in Mesh/ (including bind-pose identity check!)
-    let mesh_dir = client_dir.join("Mesh");
+    let mesh_dir = aika_profile::asset_layout::dir(client_dir, "Mesh");
     if let Ok(entries) = fs::read_dir(&mesh_dir) {
         let mut mshs: Vec<PathBuf> = entries
             .filter_map(|e| e.ok())
@@ -1409,7 +1414,7 @@ mod tests {
     fn resolves_player_armor_across_all_tiers_slots_and_invisible_helm() {
         let tmp = std::env::temp_dir().join("aika_test_armor_resolve");
         let _ = fs::remove_dir_all(&tmp);
-        let mesh_dir = tmp.join("Mesh");
+        let mesh_dir = aika_profile::asset_layout::dir(&tmp, "Mesh");
         fs::create_dir_all(&mesh_dir).expect("mkdir");
 
         // Create synthetic .msh files for all 4 armor slots across tiers 1/2/3 and class 0..6.

@@ -45,6 +45,34 @@ path   = "Ani/AniTable.bin"
 equals = 5532800
 weight = 2
 
+# The current distribution stores the animation tables under Assets/ and its
+# AniTable has 1,540 slots (5,605,600 B). The parser derives slots from size.
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/AniTable.bin"
+equals = 5605600
+weight = 2
+
+# Asset-only installs no longer carry SL/Nation/ItemList tables. These
+# signatures identify the family from the remaining animation files.
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/An2Chunk.bin"
+equals = 175182892
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/An2Chunk.bin"
+equals = 170564740
+weight = 2
+
+[[detect.signature]]
+kind   = "file_size"
+path   = "Ani/ValidIndex.bin"
+equals = 266240
+weight = 1
+
 # ---------- container / cipher ----------
 [table_container]
 header_len               = 12

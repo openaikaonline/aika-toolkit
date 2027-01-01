@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Support for the current `Assets/` folder layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the legacy top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
+
 ### Changed
 - Added the field-level audit in `docs/FORMATS/FIELD-AUDIT.md` (91 format structs / 591 fields plus 88 derived structs) and marked historical/misleading field names in the format docs and code comments.
 - **Breaking (`Effect/*` JSON)**: `MeshEffectRecord`, `BillEffectRecord`, `DecalEffectRecord` and `TailEffectRecord` header fields previously named `offset_xyz` are `u32 lifetime_ms`, `cycle_ms` and `texture_cycle_ms`; the effect JSON sidecar emits `timing_ms` directly and no longer emits `offset_xyz`.
@@ -16,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Map export now applies the generic client's uniform `+0x20` scale to placed objects; `.att` bit 12 is exposed as `FISHING_ALLOWED` (the client's fishing-permission bit).
 
 ### Fixed
+- `aika-convert mesh`, `map`, `effects`, `ui`, `audio`, `animation`, `skin-audit`, `an2-audit`, table and asset lookups now resolve relocated `Assets/` folders instead of assuming legacy root paths.
 - Corrected the `.ms3` diffuse-color vertex stream order (`pos_idx, u, v[, lu, lv], bgra`) for FVF `0x142`/`0x242`, added the client-supported `0x152` layout, and matched the client placeholder/chunk-type rules.
 - Fixed `.an2` `An2Chunk.bin` slot header size (22,540 B), validated the stored rotation-stream length, and bounds-checked `An2File::key`.
 - Fixed short `.jit` TGA tails to use the literal `TRUEVISION-XFILE.\0` footer prefix, and stopped UI colored-text parsing from inventing white entries for lines the client ignores.

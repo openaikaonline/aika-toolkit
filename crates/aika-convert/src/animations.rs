@@ -42,7 +42,7 @@ pub fn resolve_skeleton_fps(
     if let Some(fps) = explicit_fps {
         return fps;
     }
-    let bal_path = client_dir.join("Ani").join("BoneAniList.bin");
+    let bal_path = aika_profile::asset_layout::dir(client_dir, "Ani").join("BoneAniList.bin");
     if let Ok(raw) = fs::read(&bal_path) {
         if let Ok(tbl) = parse_bone_ani_list(&raw, profile) {
             if let Some(rec) = tbl
@@ -225,7 +225,7 @@ pub fn find_skeleton_an2_files(
     clip_filter: Option<&[String]>,
     include_all: bool,
 ) -> Result<Vec<PathBuf>, ConvertError> {
-    let ani_dir = client_dir.join("Ani");
+    let ani_dir = aika_profile::asset_layout::dir(client_dir, "Ani");
     let prefix_up = skel_prefix.to_ascii_uppercase();
     let mut paths: Vec<PathBuf> = fs::read_dir(&ani_dir)
         .map_err(|source| ConvertError::Io {
@@ -693,7 +693,7 @@ pub struct ClientAn2AuditReport {
 /// Audits 100% of `.an2` files, `Ani/An2Chunk.bin`, and `Ani/AniTable.bin` in `client_dir`.
 pub fn audit_client_an2(client_dir: &Path, profile: &VersionProfile) -> ClientAn2AuditReport {
     let mut rep = ClientAn2AuditReport::default();
-    let ani_dir = client_dir.join("Ani");
+    let ani_dir = aika_profile::asset_layout::dir(client_dir, "Ani");
     let mut loose_stems = HashSet::new();
 
     if let Ok(entries) = fs::read_dir(&ani_dir) {

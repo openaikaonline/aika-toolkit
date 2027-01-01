@@ -55,7 +55,7 @@ pub fn export_ui_assets(
         path: out_dir.to_path_buf(),
         source,
     })?;
-    let ui_dir = client_dir.join("UI");
+    let ui_dir = aika_profile::asset_layout::dir(client_dir, "UI");
 
     let mut manifest = NameRegistry::new();
 
@@ -90,7 +90,12 @@ pub fn export_ui_assets(
     let mut icon_crops_written = 0usize;
     let mut sheet_tiles: Vec<Vec<u8>> = Vec::new();
 
-    let il_path = client_dir.join(TableKind::ItemList.resolve_path(client_dir, profile));
+    let il_path = aika_profile::asset_layout::resolve(
+        client_dir,
+        &TableKind::ItemList
+            .resolve_path(client_dir, profile)
+            .to_string_lossy(),
+    );
     if let Ok(raw) = fs::read(&il_path) {
         let parsed_tbl = parse_item_list(&raw, profile).or_else(|err| {
             if matches!(
@@ -462,7 +467,7 @@ pub fn extract_audio_and_inventory(
 
     let mut manifest = NameRegistry::new();
 
-    if let Ok(rd) = fs::read_dir(client_dir.join("Sound")) {
+    if let Ok(rd) = fs::read_dir(aika_profile::asset_layout::dir(client_dir, "Sound")) {
         let mut paths: Vec<std::path::PathBuf> = rd
             .flatten()
             .map(|e| e.path())
@@ -501,7 +506,7 @@ pub fn extract_audio_and_inventory(
         }
     }
 
-    if let Ok(rd) = fs::read_dir(client_dir.join("BGM")) {
+    if let Ok(rd) = fs::read_dir(aika_profile::asset_layout::dir(client_dir, "BGM")) {
         let mut paths: Vec<std::path::PathBuf> = rd
             .flatten()
             .map(|e| e.path())
@@ -525,7 +530,7 @@ pub fn extract_audio_and_inventory(
         let _ = write_manifest_json(&manifest, out_dir);
     }
 
-    if let Ok(rd) = fs::read_dir(client_dir.join("Shader")) {
+    if let Ok(rd) = fs::read_dir(aika_profile::asset_layout::dir(client_dir, "Shader")) {
         for ent in rd.flatten() {
             if ent.path().is_file() {
                 rep.shader_bins_inventoried += 1;

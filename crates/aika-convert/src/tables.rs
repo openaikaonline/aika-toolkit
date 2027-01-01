@@ -107,7 +107,7 @@ impl TableKind {
     /// clients can use a different numeric suffix than the detected profile.
     pub fn resolve_path(self, client_dir: &Path, profile: &VersionProfile) -> PathBuf {
         let exact = self.relative_path(profile);
-        if client_dir.join(&exact).is_file() {
+        if aika_profile::asset_layout::resolve(client_dir, &exact.to_string_lossy()).is_file() {
             return exact;
         }
 
@@ -289,14 +289,14 @@ pub fn validate_cross_references_with_policy(
     policy: ChecksumPolicy,
 ) -> Result<Vec<RefCheckSummary>, ConvertError> {
     let read_file = |rel: PathBuf| -> Result<Vec<u8>, ConvertError> {
-        let full = client_root.join(&rel);
+        let full = aika_profile::asset_layout::resolve(client_root, &rel.to_string_lossy());
         fs::read(&full).map_err(|source| ConvertError::Io { path: full, source })
     };
 
     let item_path = TableKind::ItemList.resolve_path(client_root, profile);
     let item_list = parse_item_list_with_policy(&read_file(item_path.clone())?, profile, policy)
         .map_err(|source| ConvertError::Table {
-            path: client_root.join(&item_path),
+            path: aika_profile::asset_layout::resolve(client_root, &item_path.to_string_lossy()),
             source,
         })?;
 
@@ -304,7 +304,10 @@ pub fn validate_cross_references_with_policy(
     let mesh_list =
         parse_mesh_list(&read_file(mesh_list_path.clone())?, "mesh_list").map_err(|source| {
             ConvertError::Table {
-                path: client_root.join(&mesh_list_path),
+                path: aika_profile::asset_layout::resolve(
+                    client_root,
+                    &mesh_list_path.to_string_lossy(),
+                ),
                 source,
             }
         })?;
@@ -313,7 +316,10 @@ pub fn validate_cross_references_with_policy(
     let tex_list =
         parse_mesh_texture_list(&read_file(tex_list_path.clone())?).map_err(|source| {
             ConvertError::Table {
-                path: client_root.join(&tex_list_path),
+                path: aika_profile::asset_layout::resolve(
+                    client_root,
+                    &tex_list_path.to_string_lossy(),
+                ),
                 source,
             }
         })?;
@@ -321,7 +327,7 @@ pub fn validate_cross_references_with_policy(
     let ani_path = TableKind::AniTable.resolve_path(client_root, profile);
     let ani_table = parse_ani_table(&read_file(ani_path.clone())?, profile).map_err(|source| {
         ConvertError::Table {
-            path: client_root.join(&ani_path),
+            path: aika_profile::asset_layout::resolve(client_root, &ani_path.to_string_lossy()),
             source,
         }
     })?;
@@ -373,7 +379,7 @@ pub fn validate_cross_references_with_policy(
     let mut ml_unresolved = Vec::new();
     for entry in &mesh_list.records {
         let rel = entry.path.replace("\\\\", "/").replace('\\', "/");
-        if !client_root.join(&rel).is_file() {
+        if !aika_profile::asset_layout::resolve(client_root, &rel).is_file() {
             ml_unresolved.push(format!("[{}] {}", entry.id, entry.path));
         }
     }
@@ -389,7 +395,7 @@ pub fn validate_cross_references_with_policy(
     let mut tl_unresolved = Vec::new();
     for entry in &tex_list.records {
         let rel = entry.path.replace("\\\\", "/").replace('\\', "/");
-        if !client_root.join(&rel).is_file() {
+        if !aika_profile::asset_layout::resolve(client_root, &rel).is_file() {
             tl_unresolved.push(format!("[{}] {}", entry.id, entry.path));
         }
     }
@@ -410,7 +416,7 @@ pub fn validate_cross_references_with_policy(
     let mut an2_unresolved = Vec::new();
     for name in &unique_an2 {
         let rel = format!("Ani/{name}.an2");
-        if !client_root.join(&rel).is_file() {
+        if !aika_profile::asset_layout::resolve(client_root, &rel).is_file() {
             an2_unresolved.push((*name).to_string());
         }
     }
