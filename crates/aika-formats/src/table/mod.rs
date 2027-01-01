@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(sl.records[0].name, "Alpha");
         assert_eq!(sl.records[0].status, SL_STATUS_NO_DATA);
         assert_eq!(sl.records[0].nation_id, SL_NATION_ELSINORE);
-        assert_eq!(sl.records[0].channel_type, SL_CHANNEL_TYPE_PVE_1);
+        assert_eq!(sl.records[0].is_pve, SL_CHANNEL_TYPE_PVE_1);
 
         let mut ml = vec![0u8; 96 * 2];
         ml[96 + 4..96 + 21].copy_from_slice(b"Objects\\prop1.MS3");

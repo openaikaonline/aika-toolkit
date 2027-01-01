@@ -259,7 +259,7 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x24` | `char[record_size - 48]` | `name` | `[CONFIRMED]` | Channel/server display name |
 | `record_size - 12` | `i32` | `status` | `[CONFIRMED]` | Channel status/load; `-1` = no data in the static image, refreshed by the client from the server status feed |
 | `record_size - 8` | `i32` | `nation_id` | `[CONFIRMED]` | Nation identifier (1..5; 0 = none) |
-| `record_size - 4` | `i32` | `channel_type` | `[CONFIRMED]` | Channel kind: 0 = PvP/war, 1..n = PvE channel number |
+| `record_size - 4` | `i32` | `is_pve` | `[CONFIRMED]` | PvE channel flag: `0` = PvP/war or another special channel, `1` = PvE. In the Brazilian 304-byte `SL.bin` both the `PvE_1` and `PvE_2` rows carry `1`; this field is not the PvE channel number. |
 
 ---
 

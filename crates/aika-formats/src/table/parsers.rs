@@ -442,7 +442,8 @@ pub struct SlRecord {
     pub name: String,
     pub status: i32,
     pub nation_id: i32,
-    pub channel_type: i32,
+    /// PvE channel flag: 0 = PvP/other, 1 = PvE (both PvE_1 and PvE_2).
+    pub is_pve: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -489,7 +490,7 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
             name,
             status: rd_i32(rec, tail_off),
             nation_id: rd_i32(rec, tail_off + 4),
-            channel_type: rd_i32(rec, tail_off + 8),
+            is_pve: rd_i32(rec, tail_off + 8),
         });
     }
 
