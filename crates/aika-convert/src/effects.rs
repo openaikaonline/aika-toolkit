@@ -80,7 +80,6 @@ pub struct ExportedEffectJson {
     pub blend_mode: u32,
     pub cull_distance: f32,
     pub keyframe_count: u32,
-    pub offset_xyz: [f32; 3],
     pub timing_ms: [u32; 3],
     pub keyframes: Vec<ExportedEffectKeyframe>,
     pub approximation_note: String,
@@ -505,8 +504,7 @@ pub fn export_mesh_effect(
         blend_mode: rec.blend_mode,
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
-        offset_xyz: rec.offset_xyz,
-        timing_ms: rec.offset_xyz.map(f32::to_bits),
+        timing_ms: [rec.lifetime_ms, rec.cycle_ms, rec.texture_cycle_ms],
         keyframes: kfs,
         approximation_note: "Static mesh geometry with effect texture override and alpha classification; 14-channel keyframe curves and additive shader pass stored in JSON sidecar.".into(),
     };
@@ -591,8 +589,7 @@ pub fn export_bill_effect(
         blend_mode: rec.blend_mode,
         cull_distance: rec.cull_distance,
         keyframe_count: rec.keyframe_count,
-        offset_xyz: rec.offset_xyz,
-        timing_ms: rec.offset_xyz.map(f32::to_bits),
+        timing_ms: [rec.lifetime_ms, rec.cycle_ms, rec.texture_cycle_ms],
         keyframes: kfs,
         approximation_note: "Camera-facing billboard approximated as a double-sided textured quad in glTF 2.0; 9-channel keyframe curves and additive/billboard facing behavior stored in JSON sidecar.".into(),
     };

@@ -236,7 +236,6 @@ fn all_json_export_categories_are_strict_utf8_no_bom_lf_and_snake_case() {
                 blend_mode: 1,
                 cull_distance: 50.0,
                 keyframe_count: 1,
-                offset_xyz: [0.0, 0.0, 0.0],
                 timing_ms: [0, 0, 0],
                 keyframes: vec![],
                 approximation_note: "exact".into(),

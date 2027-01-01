@@ -68,7 +68,12 @@ pub struct MeshEffectRecord {
     pub anim_flags_0x24: [u8; 6],
     pub cull_distance: f32,
     pub keyframe_count: u32,
-    pub offset_xyz: [f32; 3],
+    /// Life time in milliseconds (`0` = forever, `0x34`).
+    pub lifetime_ms: u32,
+    /// Playback cycle time in milliseconds (`0x38`).
+    pub cycle_ms: u32,
+    /// Texture-frame cycle time in milliseconds (`0x3C`).
+    pub texture_cycle_ms: u32,
     pub keyframes: Vec<MeshEffectKeyframe>,
 }
 
@@ -93,7 +98,13 @@ pub struct BillEffectRecord {
     pub params_0x18: [u16; 2],
     pub cull_distance: f32,
     pub keyframe_count: u32,
-    pub offset_xyz: [f32; 3],
+    /// Life time in milliseconds (`0` = forever, `0x24`); the timer names are
+    /// inferred from the identical `%u` parser sequence and data pattern.
+    pub lifetime_ms: u32,
+    /// Playback cycle time in milliseconds (`0x28`), inferred like `lifetime_ms`.
+    pub cycle_ms: u32,
+    /// Texture-frame cycle time in milliseconds (`0x2C`), inferred like `lifetime_ms`.
+    pub texture_cycle_ms: u32,
     pub keyframes: Vec<BillEffectKeyframe>,
     pub tail_floats_0x150: [f32; 2],
     pub tail_flag_0x158: u16,
@@ -122,7 +133,13 @@ pub struct DecalEffectRecord {
     pub cull_distance: f32,
     pub decal_params_0x20: [f32; 3],
     pub keyframe_count: u32,
-    pub offset_xyz: [f32; 3],
+    /// Life time in milliseconds (`0` = forever, `0x30`); the timer names are
+    /// inferred from the identical `%u` parser sequence and data pattern.
+    pub lifetime_ms: u32,
+    /// Playback cycle time in milliseconds (`0x34`), inferred like `lifetime_ms`.
+    pub cycle_ms: u32,
+    /// Texture-frame cycle time in milliseconds (`0x38`), inferred like `lifetime_ms`.
+    pub texture_cycle_ms: u32,
     pub keyframes: Vec<DecalEffectKeyframe>,
     pub tail_flags_0xfc: [u8; 3],
 }
@@ -140,7 +157,13 @@ pub struct TailEffectRecord {
     pub cull_distance: f32,
     pub flags_0x18: [u8; 2],
     pub keyframe_count: u32,
-    pub offset_xyz: [f32; 3],
+    /// Life time in milliseconds (`0` = forever, `0x20`); the timer names are
+    /// inferred from the identical `%u` parser sequence and data pattern.
+    pub lifetime_ms: u32,
+    /// Playback cycle time in milliseconds (`0x24`), inferred like `lifetime_ms`.
+    pub cycle_ms: u32,
+    /// Texture-frame cycle time in milliseconds (`0x28`), inferred like `lifetime_ms`.
+    pub texture_cycle_ms: u32,
     pub key_times: Vec<f32>,
     pub key_colors_argb: Vec<u32>,
 }
@@ -366,11 +389,9 @@ pub fn parse_mesh_effects(data: &[u8]) -> Result<Vec<MeshEffectRecord>, EffectEr
             ],
             cull_distance: read_f32_le(rec, 0x2C),
             keyframe_count,
-            offset_xyz: [
-                read_f32_le(rec, 0x34),
-                read_f32_le(rec, 0x38),
-                read_f32_le(rec, 0x3C),
-            ],
+            lifetime_ms: read_u32_le(rec, 0x34),
+            cycle_ms: read_u32_le(rec, 0x38),
+            texture_cycle_ms: read_u32_le(rec, 0x3C),
             keyframes,
         });
     }
@@ -422,11 +443,9 @@ pub fn parse_bill_effects(data: &[u8]) -> Result<Vec<BillEffectRecord>, EffectEr
             ],
             cull_distance: read_f32_le(rec, 0x1C),
             keyframe_count,
-            offset_xyz: [
-                read_f32_le(rec, 0x24),
-                read_f32_le(rec, 0x28),
-                read_f32_le(rec, 0x2C),
-            ],
+            lifetime_ms: read_u32_le(rec, 0x24),
+            cycle_ms: read_u32_le(rec, 0x28),
+            texture_cycle_ms: read_u32_le(rec, 0x2C),
             keyframes,
             tail_floats_0x150: [read_f32_le(rec, 0x150), read_f32_le(rec, 0x154)],
             tail_flag_0x158: u16::from_le_bytes([rec[0x158], rec[0x159]]),
@@ -487,11 +506,9 @@ pub fn parse_decal_effects(data: &[u8]) -> Result<Vec<DecalEffectRecord>, Effect
                 read_f32_le(rec, 0x28),
             ],
             keyframe_count,
-            offset_xyz: [
-                read_f32_le(rec, 0x30),
-                read_f32_le(rec, 0x34),
-                read_f32_le(rec, 0x38),
-            ],
+            lifetime_ms: read_u32_le(rec, 0x30),
+            cycle_ms: read_u32_le(rec, 0x34),
+            texture_cycle_ms: read_u32_le(rec, 0x38),
             keyframes,
             tail_flags_0xfc: [rec[0xFC], rec[0xFD], rec[0xFE]],
         });
@@ -534,11 +551,9 @@ pub fn parse_tail_effects(data: &[u8]) -> Result<Vec<TailEffectRecord>, EffectEr
             cull_distance: read_f32_le(rec, 0x14),
             flags_0x18: [rec[0x18], rec[0x19]],
             keyframe_count,
-            offset_xyz: [
-                read_f32_le(rec, 0x20),
-                read_f32_le(rec, 0x24),
-                read_f32_le(rec, 0x28),
-            ],
+            lifetime_ms: read_u32_le(rec, 0x20),
+            cycle_ms: read_u32_le(rec, 0x24),
+            texture_cycle_ms: read_u32_le(rec, 0x28),
             key_times,
             key_colors_argb,
         });
@@ -594,7 +609,10 @@ pub fn parse_part_effects(data: &[u8]) -> Result<Vec<ParticleEffectRecord>, Effe
                     || color_argb != 0
                     || size_xy[0] != 0.0
                     || size_xy[1] != 0.0
-                    || position_xyz.iter().any(|&v| v != 0.0);
+                    || position_xyz.iter().any(|&v| v != 0.0)
+                    || rotation_xyz.iter().any(|&v| v != 0.0)
+                    || cycle_radius_xyz.iter().any(|&v| v != 0.0)
+                    || flip_loop_wave != 0.0;
                 if active {
                     keyframes.push(ParticleKeyframe {
                         time,
@@ -849,33 +867,80 @@ mod tests {
         me[MESH_EFFECT_RECORD + 4..MESH_EFFECT_RECORD + 8].copy_from_slice(&2u32.to_le_bytes());
         me[MESH_EFFECT_RECORD + 0x2C..MESH_EFFECT_RECORD + 0x30]
             .copy_from_slice(&60.0f32.to_le_bytes());
+        me[MESH_EFFECT_RECORD + 0x34..MESH_EFFECT_RECORD + 0x38]
+            .copy_from_slice(&0u32.to_le_bytes());
+        me[MESH_EFFECT_RECORD + 0x38..MESH_EFFECT_RECORD + 0x3C]
+            .copy_from_slice(&7000u32.to_le_bytes());
+        me[MESH_EFFECT_RECORD + 0x3C..MESH_EFFECT_RECORD + 0x40]
+            .copy_from_slice(&5000u32.to_le_bytes());
         let parsed_me = parse_mesh_effects(&me).expect("me");
         assert_eq!(parsed_me.len(), 1);
         assert_eq!(parsed_me[0].mesh_id, 1);
         assert_eq!(parsed_me[0].cull_distance, 60.0);
+        assert_eq!(
+            (
+                parsed_me[0].lifetime_ms,
+                parsed_me[0].cycle_ms,
+                parsed_me[0].texture_cycle_ms
+            ),
+            (0, 7000, 5000)
+        );
 
         let mut be = vec![0u8; BILL_EFFECT_RECORD];
         be[0..4].copy_from_slice(&9u32.to_le_bytes());
+        be[0x24..0x28].copy_from_slice(&350u32.to_le_bytes());
+        be[0x28..0x2C].copy_from_slice(&350u32.to_le_bytes());
+        be[0x2C..0x30].copy_from_slice(&350u32.to_le_bytes());
         let parsed_be = parse_bill_effects(&be).expect("be");
         assert_eq!(parsed_be.len(), 1);
         assert_eq!(parsed_be[0].texture_id, 9);
+        assert_eq!(
+            (
+                parsed_be[0].lifetime_ms,
+                parsed_be[0].cycle_ms,
+                parsed_be[0].texture_cycle_ms
+            ),
+            (350, 350, 350)
+        );
 
         let mut de = vec![0u8; DECAL_EFFECT_RECORD];
         de[0..4].copy_from_slice(&12u32.to_le_bytes());
+        de[0x30..0x34].copy_from_slice(&100u32.to_le_bytes());
+        de[0x34..0x38].copy_from_slice(&200u32.to_le_bytes());
+        de[0x38..0x3C].copy_from_slice(&300u32.to_le_bytes());
         de[0x2C..0x30].copy_from_slice(&1u32.to_le_bytes());
         de[0x3C..0x40].copy_from_slice(&0.5f32.to_le_bytes());
         let parsed_de = parse_decal_effects(&de).expect("de");
         assert_eq!(parsed_de.len(), 1);
         assert_eq!(parsed_de[0].texture_id, 12);
         assert_eq!(parsed_de[0].keyframes.len(), 1);
+        assert_eq!(
+            (
+                parsed_de[0].lifetime_ms,
+                parsed_de[0].cycle_ms,
+                parsed_de[0].texture_cycle_ms
+            ),
+            (100, 200, 300)
+        );
 
         let mut te = vec![0u8; TAIL_EFFECT_RECORD];
         te[0..4].copy_from_slice(&7u32.to_le_bytes());
+        te[0x20..0x24].copy_from_slice(&0u32.to_le_bytes());
+        te[0x24..0x28].copy_from_slice(&5000u32.to_le_bytes());
+        te[0x28..0x2C].copy_from_slice(&5000u32.to_le_bytes());
         te[0x1C..0x20].copy_from_slice(&1u32.to_le_bytes());
         let parsed_te = parse_tail_effects(&te).expect("te");
         assert_eq!(parsed_te.len(), 1);
         assert_eq!(parsed_te[0].texture_id, 7);
         assert_eq!(parsed_te[0].key_times.len(), 1);
+        assert_eq!(
+            (
+                parsed_te[0].lifetime_ms,
+                parsed_te[0].cycle_ms,
+                parsed_te[0].texture_cycle_ms
+            ),
+            (0, 5000, 5000)
+        );
 
         // Synthetic 6,820-byte PartEffect record: 100 B header + 14 x 480 B curve blocks.
         let mut pe = vec![0u8; PART_EFFECT_RECORD];
@@ -909,6 +974,8 @@ mod tests {
         pe[100 + 4..100 + 8].copy_from_slice(&0.25f32.to_le_bytes());
         pe[100 + 480 + 4..100 + 480 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
         pe[100 + 5 * 480 + 4..100 + 5 * 480 + 8].copy_from_slice(&1.5f32.to_le_bytes());
+        // Track 0, key 3: rotation only (block 7); must not be dropped as inactive.
+        pe[100 + 7 * 480 + 12..100 + 7 * 480 + 16].copy_from_slice(&1.0f32.to_le_bytes());
         let parsed_pe = parse_part_effects(&pe).expect("pe");
         assert_eq!(parsed_pe.len(), 1);
         assert_eq!(parsed_pe[0].mesh_id, -1);
@@ -961,10 +1028,14 @@ mod tests {
             (1000, 1200, 600)
         );
         assert_eq!(parsed_pe[0].tracks.len(), 1);
-        assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 1);
+        assert_eq!(parsed_pe[0].tracks[0].keyframes.len(), 2);
         assert!((parsed_pe[0].tracks[0].keyframes[0].time - 0.25).abs() < 1e-6);
         assert_eq!(parsed_pe[0].tracks[0].keyframes[0].color_argb, 0xFFFF_FFFF);
         assert!((parsed_pe[0].tracks[0].keyframes[0].size_xy[0] - 1.5).abs() < 1e-6);
+        assert_eq!(
+            parsed_pe[0].tracks[0].keyframes[1].rotation_xyz,
+            [1.0, 0.0, 0.0]
+        );
     }
 
     #[test]
