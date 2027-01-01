@@ -5,6 +5,7 @@ A `.bon` file describes a skeleton hierarchy. This page covers its layout and ex
 This document specifies the binary layout of Aika Online skeleton hierarchy files (`<client>/Ani/*.bon`), implemented in `aika-formats::bon`.
 
 Validated against **100%** of `.bon` files in both official clients:
+
 - `header12_suffix6_sl304`: `152 / 152` OK (`0` failed), bone counts `2..156`.
 - `header12_suffix11_sl72`: `154 / 154` OK (`0` failed), bone counts `2..156`.
 
@@ -16,7 +17,7 @@ A `.bon` file is a flat, unencrypted array of `N` fixed 8-byte records (`file_si
 
 | Offset (record) | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `i32` | `parent_id` | `[CONFIRMED]` | Parent bone index (`0..N-1`), or root sentinel (`-1` or `-2`). |
+| `0x00` | `i32` | `raw_parent_id` | `[CONFIRMED]` | Parent identifier exactly as stored (`0..N-1`), or root sentinel (`-1` or `-2`). The exported `parent_index` resolves this to an index in `0..N-1`, or `null` for roots. |
 | `0x04` | `i32` | `bone_id` | `[CONFIRMED]` | Sequential bone identifier (`0..N-1`). |
 
 ---

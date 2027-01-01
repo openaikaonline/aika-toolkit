@@ -25,14 +25,17 @@ Each sector placement file `<client>/Env/z01XXYY.dat` stores the static `.MS3` p
 ## Resolution & Procedural Grass Billboards (`GR*`) `[CONFIRMED]`
 
 Across all `177` sectors in Client A (`134,432` placed instances):
+
 - **`134,350 / 134,432` (`99.94%`)** resolve to a non-empty entry in `Objects/MeshList.bin`.
 - **`52,023`** resolve to an existing `.MS3` mesh file on disk (`Objects/`, `Effect/`, or `Mesh/`) and are instanced in the exported glTF 2.0 `.glb` via shared `meshes` referenced by multiple `nodes`.
 - **`72,402 / 72,402` (`100.0%`, `32` unique `Objects\GR*.MS3` names)** match `Texture/<stem>.jit` sprites on disk and are synthesized by `aika-convert map` as shared double-sided crossed-quad (X-card) `MASK` (`alphaCutoff = 0.5`) grass meshes instanced at each placement's exact transform (disable with `--no-grass`).
-- Only **`9,925` (`164` unique IDs)** remain without an `.MS3` or `GR*` sprite on disk (mostly effect/tree placeholders such as `efpartfirefly01.ms3`, `tr02010101.ms3`, `efconpacion01.ms3`) and are reported in `<sector>_objects.json` and `<sector>_report.json`.
+- Within the `134,350` placements with a resolved non-empty `MeshList` entry, **`9,925` (`164` unique IDs)** lack an `.MS3` or `GR*` sprite on disk (mostly effect/tree placeholders such as `efpartfirefly01.ms3`, `tr02010101.ms3`, `efconpacion01.ms3`) and are reported in `<sector>_objects.json` and `<sector>_report.json`.
+- The remaining **`82`** placements have no resolved non-empty `MeshList` entry. Together with the `9,925` above, **`10,007` of `134,432` (`7.44%`)** placements have no exported mesh or `GR*` sprite.
 
 ## Objects-on-Terrain Validation `[CONFIRMED]`
 
 Measuring `pos_y - terrain_y(pos_x, pos_z)` across all `134k+` placed objects in both clients yields:
+
 - **Client A**: `p10 = -0.82 m`, **`median = -0.20 m`**, `p90 = +0.08 m`.
 - **Client B**: `p10 = -0.81 m`, **`median = -0.20 m`**, `p90 = +0.08 m`.
 

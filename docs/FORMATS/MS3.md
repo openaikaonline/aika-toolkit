@@ -18,7 +18,7 @@ The parser was checked against `2,879` `.MS3` files in `header12_suffix6_sl304` 
 | `0x0C` | `u32` | `has_lightmap` | `[CONFIRMED]` | `0` = single UV set; `1` = secondary lightmap UV (`TEXCOORD_1`) present. |
 | `0x10` | `u32` | `texture_group_count` | `[CONFIRMED]` | Number of texture slot groups following the header (`1..4` observed). |
 | `0x14` | `u32` | `mesh_count` | `[HYPOTHESIS]` | Editor hint for the number of sequential geometry chunks (`0` or `1` => 1 chunk; `2` observed in `Objects/MT08700006.MS3`). The inspected client loader parses a single geometry chunk and never reads this field; the toolkit uses it to parse multiple chunks. |
-| `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, or `0x10000` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
+| `0x18` | `u32` (`u16` + `u16`) | `vertex_flags` | `[CONFIRMED]` | Two `u16` booleans: `has_normals` (`0x18`) and `has_colors` (`0x1A`), read together as `0x0`, `0x1`, `0x10000`, or `0x10001` (see §3). Combined with `has_lightmap`, selects D3D9 FVF `{0x102, 0x112, 0x142, 0x152, 0x202, 0x212, 0x242}`. |
 
 ---
 
@@ -29,8 +29,8 @@ Repeated `texture_group_count` times:
 | Field | Type | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | `declared_count` | `u32` | `[CONFIRMED]` | Number of diffuse texture slots (`0` still stores 1 slot of 50 B). |
-| `lightmap_slot` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
-| `diffuse_slots` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
+| `lightmap` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
+| `textures` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
 
 Slot names retain **artist authoring source filenames** (`.psd`, `.tga`, `.dds`, `.jpg`, `.jit`), not on-disk client filenames; at runtime `aika-convert` strips the extension and resolves each slot by case-insensitive stem through `Texture/MeshTextureList.bin` (with a fallback scan of `<client>/Texture/`, `<client>/Effect/`, `<client>/Objects/`, and `<client>/UI/` for `.jit` files).
 
@@ -75,6 +75,7 @@ Two storage paradigms are used depending on `vertex_flags`:
 Vertex colors (`bgra`) are stored in Direct3D 9 `D3DCOLOR` byte order (`[B, G, R, A]` in little-endian memory) and swizzled to `[R, G, B, A]` for glTF `COLOR_0`.
 
 ### Non-Finite UV Floats (`NaN`) in Raw `.MS3` Files `[CONFIRMED]`
+
 A systematic scan of all `.MS3` files revealed raw `NaN` floats exclusively in UV fields (never in `position` or `normal`), concentrated in `pos_color_uv` and `pos_color_uv_lightmap` effect/prop meshes:
 
 | Profile | Total `.MS3` | Files with `NaN` (any) | Files with `NaN` in `uv` (`TEXCOORD_0`) | Files with `NaN` in `lightmap_uv` (`TEXCOORD_1`) | `NaN` in `position` / `normal` |
@@ -103,10 +104,11 @@ Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_
 | `0x10` | `[f32; 6]` | `bbox` | `[CONFIRMED]` | Per-subset AABB stored in order `[max_x, min_x, max_y, min_y, max_z, min_z]`. |
 
 ### Empty Effect Placeholders `[CONFIRMED]`
+
 Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
 
 ---
 
 ## 5. Cross-Version Differences `[CONFIRMED]`
 
-The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 6 vertex layouts, 40-byte subsets) is **identical** between `header12_suffix6_sl304` and `header12_suffix11_sl72`. Only the set of shipped files and occasional texture assets differ between client versions.
+The `.MS3` binary structure (`magic = 2222`, 28-byte header, 50-byte texture slots, 7 vertex layouts (six observed plus one client-supported), 40-byte subsets) is **identical** between `header12_suffix6_sl304` and `header12_suffix11_sl72`. Only the set of shipped files and occasional texture assets differ between client versions.

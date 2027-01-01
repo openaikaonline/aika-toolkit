@@ -19,20 +19,22 @@ All profile matching in `aika-profile` is **data-driven** via TOML files in `pro
 | Skeleton Hierarchy | `.bon` | `8 B` `(i32 parent_id, i32 bone_id)` pairs | Identical across all generations. |
 | Skeletal Animation | `.an2` | `u32 LE = 2` (`28 B/key`) & `u32 LE = 3` (`40 B/key`) | Both v2 and v3 already coexisted in 2010 builds. |
 | Terrain Map Sector | `.akm` | `zone_tag_len = 3`, `"z01"`/`"Z01"`, `197,208 B` fixed | The first byte is the zone-tag length prefix, not a format version. Only total sector count grows across expansions (80 -> 177). |
-| Terrain Grids | `.hgt` / `.att` / `.clr` | `256 x 256 x u16` (`131,072 B`) | World `.hgt` is `4 B + 4096 x 4096 x u16`. |
+| Terrain Grids | `.hgt` / `.att` / `.clr` | `256 x 256 x 16-bit` (`131,072 B`) | `.hgt` stores signed `i16` samples; world `.hgt` is `4 B + 4096 x 4096 x i16`. |
 | Global NavMesh | `.nvi` | `u32 LE = 7777` (`61 1E 00 00`) | Outer group count grows with map expansions (73 -> 146). |
 | Compiled Shaders | `Shader/*.bin` | `01 01 FE FF` (`vs_1_1`), `01 01 FF FF` (`ps_1_1`) | Some builds also include `.vsh`/`.psh` source files. |
 | Audio Streams | `Sound/*.bin`, `bgm/*.mp3` | `ID3`, MPEG sync, `RIFF/WAVE` | Standard audio streams. |
 
-### 1.2 Formats That Vary Across Client Generations `[CONFIRMED]`
+### 1.2 Formats That Vary Across Client Generations
 
-| Profile ID (`profiles/*.toml`) | Era / Generation | 12B Regional Table Header | `ItemList<N>.bin` (Slots x Record B) | `SkillData<N>.bin` (Slots x Record B) | `SL.bin` (Slots x Record B) | `BoneAniList.bin` / `AniTable.bin` |
-| :--- | :--- | :---: | :--- | :--- | :--- | :--- |
-| **`noheader_item448_skel160`** | Early 2010 | None | `12,288 x 448 B` or `452 B` + 4B | `8,192 x 672 B` or `676 B` + 4B | `154 x 72 B` (`11,088 B`) | `160` skeletons / `900` slots/skel |
-| **`noheader_item464_skel160`** | 2011–2014 | None | `15,360` or `20,480 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
-| **`header12_skel160_sl72`** | Mid-era (~2018) | Present (`12 B`) | `26,000 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
-| **`header12_suffix11_sl72`** | Modern (compact SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 72 B` (`16,128 B`) | `260` skeletons / `1,440`–`1,540` slots/skel |
-| **`header12_suffix6_sl304`** | Modern (extended SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 304 B` (`68,096 B`) | `260` skeletons / `1,740` slots/skel |
+| Profile ID (`profiles/*.toml`) | Profile status | Era / Generation | 12B Regional Table Header | `ItemList<N>.bin` (Slots x Record B) | `SkillData<N>.bin` (Slots x Record B) | `SL.bin` (Slots x Record B) | `BoneAniList.bin` / `AniTable.bin` |
+| :--- | :---: | :--- | :---: | :--- | :--- | :--- | :--- |
+| **`noheader_item448_skel160`** | `[HYPOTHESIS]` | Early 2010 (proposed) | None | `12,288 x 448 B` or `452 B` + 4B | `8,192 x 672 B` or `676 B` + 4B | `154 x 72 B` (`11,088 B`) | `160` skeletons / `900` slots/skel |
+| **`noheader_item464_skel160`** | `[HYPOTHESIS]` | 2011–2014 (proposed) | None | `15,360` or `20,480 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
+| **`header12_skel160_sl72`** | `[HYPOTHESIS]` | Mid-era, ~2018 (proposed) | Present (`12 B`) | `26,000 x 464 B` + 4B | `12,000 x 716 B` + 4B | `224 x 72 B` (`16,128 B`) | `160` skeletons / `900` slots/skel |
+| **`header12_suffix11_sl72`** | `[CONFIRMED]` | Modern (compact SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 72 B` (`16,128 B`) | `260` skeletons / `1,520`–`1,540` slots/skel |
+| **`header12_suffix6_sl304`** | `[CONFIRMED]` | Modern (extended SL) | Present (`12 B`) | `31,000 x 464 B` + 4B | `12,000 x 720 B` + 4B | `224 x 304 B` (`68,096 B`) | `260` skeletons / `1,740` slots/skel |
+
+`[HYPOTHESIS]` rows are profile combinations whose complete signature has not been observed in one shipped client. See the [generated profile reference](PROFILES.md) for each profile's current status and notes.
 
 ---
 
@@ -40,4 +42,4 @@ All profile matching in `aika-profile` is **data-driven** via TOML files in `pro
 
 Built-in profiles live in `profiles/*.toml` (embedded with `include_str!`, plus optional runtime `extra_profiles_dir` in `aika.toml`). See [profiles/README.md](../profiles/README.md) for the full schema and [docs/PROFILES.md](PROFILES.md) for the generated profile reference.
 
-Detection computes a weighted score per concrete profile from `[[detect.signature]]` entries (`file_exists`, `dir_exists`, `file_size`, `file_size_multiple_of`, `magic_at`, `table_header_tag`, `ini_key`, `file_count`). The highest-scoring profile with `score >= min_score` wins; ties or scores below `min_score` report `unknown profile` and require `--profile <id>`.
+Detection computes a weighted score per concrete profile from `[[detect.signature]]` entries (`file_exists`, `dir_exists`, `file_size`, `file_size_multiple_of`, `magic_at`, `table_header_tag`, `ini_key`, `file_count`). The highest-scoring profile with `score >= min_score` wins; ties report an ambiguous result and scores below `min_score` report an unknown profile. Both require `--profile <id>`.

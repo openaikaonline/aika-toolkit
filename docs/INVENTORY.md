@@ -5,6 +5,7 @@ Use this historical inventory to find which types of files were observed in the 
 Read-only structural inventory of Aika Online client asset directories, using generic `<client>/...` paths.
 
 Confidence labels:
+
 - **`[CONFIRMED]`**: verified directly against official client files.
 - **`[HYPOTHESIS: <source>]`**: structural layout derived from format research, awaiting full Rust parser validation.
 - **`[UNKNOWN]`**: internal layout not yet determined.
@@ -28,7 +29,7 @@ Confidence labels:
 | `<client>/Effect/` | `.ms3` | ~610 | `282 .. 205,878` | `u32 LE = 2222` (`AE 08 00 00`) | `5.86` (`3.59..7.51`) | **Unencrypted** `[CONFIRMED]`: effect 3D geometry. |
 | `<client>/Effect/` | `.bin` | 20 | `264 .. 25,234,000` | Raw binary tables (`An2Info.bin`, `PartEffect.bin`, `EffectMeshList.bin`, etc.) | `1.50` (`0.05..4.14`) | **Unencrypted (raw)** `[CONFIRMED]`: path catalogs and particle/effect parameter tables (validated against the client parsers). |
 | `<client>/Env/` | `.akm` | ~176 | `197,208` (fixed) | `03 7A 30 31` (`tag_len=3, "z01"`) / `03 5A 30 31` (`tag_len=3, "Z01"`) | `2.10` (`0.00..4.04`) | **Unencrypted** `[CONFIRMED]`: fixed-size terrain sector definitions (`197,208 B`). |
-| `<client>/Env/` | `.hgt` | ~177 | `131,072` & `33,554,436` | Sector `256x256xu16` or world `u32=1 + 4096x4096xu16` | `4.84` (`0.00..6.47`) | **Unencrypted** `[CONFIRMED]`: 16-bit little-endian heightmaps. |
+| `<client>/Env/` | `.hgt` | ~177 | `131,072` & `33,554,436` | Sector `256x256xi16` or world `u32=1 + 4096x4096xi16` | `4.84` (`0.00..6.47`) | **Unencrypted** `[CONFIRMED]`: signed 16-bit little-endian heightmaps. |
 | `<client>/Env/` | `.att` / `.clr` | ~176 / ~152 | `131,072` (fixed) | `256x256xu16` attribute bitmasks / packed 16-bit color grids | `1.16` / `5.06` | **Unencrypted** `[CONFIRMED]`. |
 | `<client>/Env/` | `.dat` | ~177 | `2 .. 33,554,432` | `AttributeS01.dat` (`4096x4096xu16`) + sector object lists (`u8 sector_x + u8 sector_y + N*40B`) | `5.05` (`0.40..6.77`) | **Unencrypted** `[CONFIRMED]`: the two header bytes are sector coordinates, not a record count; `N = (size - 2) / 40`. |
 | `<client>/Env/` | `.nvi` | 1 | `9,675,802` | `u32 LE = 7777` (`61 1E 00 00`) | `6.61` | **Unencrypted** `[CONFIRMED]`: `NaviMeshData.nvi` global navigation mesh. |
@@ -37,7 +38,7 @@ Confidence labels:
 | `<client>/Texture/` | `.jit` | ~6,900 | `28 .. 16,777,246` | `JT31`, `JT33`, `JT35`, `JT20` | `5.56` (`1.88..7.63`) | **Unencrypted** `[CONFIRMED]`: character, mob, weapon, and prop textures. |
 | `<client>/Texture/` | `.bin` | 1 | `1,820,000` | ASCII `texture\...` (`MeshTextureList.bin`) | `1.11` | **Unencrypted (raw)** `[CONFIRMED]`: indexed `.jit` path table. |
 | `<client>/Shader/` | `.bin` | 65 | `88 .. 1,332` | `01 01 FE FF` (`vs_1_1`: 56) & `01 01 FF FF` (`ps_1_1`: 9) | `3.52` (`2.65..4.54`) | **Unencrypted** `[CONFIRMED]`: compiled Direct3D 9 Shader Model 1.1 bytecode (some builds also ship `.vsh`/`.psh` assembly source). |
-| `<client>/UI/` | `.jit` | ~205 | `1,036 .. 8,388,638` | `JT35`, `JT33`, `JT20`, `JT31`, `JT41` | `3.70` (`0.00..7.25`) | **Unencrypted** `[CONFIRMED]`: UI sheets, loading screens, and `ItemIcons*.jit` atlases. |
+| `<client>/UI/` | `.jit` | ~205 | `1,036 .. 8,388,638` | `JT35`, `JT45`, `JT33`, `JT20`, `JT31`, `JT41` | `3.70` (`0.00..7.25`) | **Unencrypted** `[CONFIRMED]`: UI sheets, loading screens, and `ItemIcons*.jit` atlases. |
 | `<client>/UI/` | `.bin` | ~190–249 | `1 .. 60,257,520` | Mixed raw tables vs obfuscated tables ($H \approx 7.99$) | `3.05` (`0.00..8.00`) | **Mixed `[CONFIRMED]`**: most UI tables are raw; ~24 tables (`PI`, `SetItem`, `Quest`, `Dialog`, `Recipe*`, `Reinforce*`, `MakeItems`, `MN`, `curse`, etc.) use positional ciphers. |
 | `<client>/UI/` | `.dat` / `.cur` / `.ani` | ~30 | `2 .. 67,646` | Plain text (`RRGGBB text`), `YPoint.dat` / `YPointL.dat`, Windows cursors (`RIFF/ACON`) | `3.34..4.16` | **Unencrypted** `[CONFIRMED]`. |
 | `<client>/Sound/` | `.bin` | ~2,325–2,436 | `4 .. 4,000,737` | `ID3`, MPEG sync (`FF FB`/`FF FA`), `RIFF/WAVE` | `7.44` (`5.64..7.95`) | **Unencrypted** `[CONFIRMED]`: standard MP3/WAV audio streams with `.bin` extension. |

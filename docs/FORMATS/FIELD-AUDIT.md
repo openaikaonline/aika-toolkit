@@ -1,9 +1,12 @@
 # Field Audit — every struct and every Aika-sourced field
+
 Audit date: 2027-01-01. This is a historical snapshot, not a current proof of complete field coverage. The later `MobEffectRecord` and subsequent documentation changes are not included in its counts or per-field verdicts.
 
 Since that snapshot, the names `class_requirement`, `skin_index`, `tint_id`, `use_direction` (mesh effects), `sky_texture_id`, and `equipment_slot_mask` have been corrected in the Rust API. Table and effect JSON preserve the previous names as compatibility aliases where applicable. The historical tables below retain their original names and verdicts.
 At the time of this audit, the workspace had **179 structs**: **91 format structs** that decode Aika client bytes (591 fields, including six private `Cursor` helper fields) and **88 derived structs** in the IR, profile and converters (519 fields, mostly tool configuration/output). The tables below list the structs in that snapshot. Each listed format field has a verdict; the derived structs are classified as mirrors of Aika data or as tool/config/output types.
+
 ## Verdicts
+
 - **C** — confirmed: offset, width/type and stated meaning agree with the client parser/runtime, a shipped source template, the server reference definitions, or a real-data invariant.
 - **FIX** — corrected in this audit (the field is now C).
 - **W** — wrong or misleading name/type/semantic grouping. The offset and usually the width are real, but the current JSON name should not be relied on. Where a rename was not applied, the proposed correction is listed below; the code carries a warning in its doc comment and the format docs carry the corrected meaning.
@@ -12,18 +15,20 @@ At the time of this audit, the workspace had **179 structs**: **91 format struct
 Method: read the current Rust structs/parsers, the current-client decompile (`AIKA_3a75c968/AIKA.c`, with checks in the other four decompiled builds), the Delphi/C++ reference-server record definitions, the client's text-parser format strings/templates where shipped, and scans of the real `client-perf` asset tree (3,211 loose `.an2`, 12,186 `.jit`, 2,889 `.ms3`, 6,051 `.msh`, 174 sectors, all 12 table types). Real-asset golden hashes were not regenerated: the available client is a hybrid/`header12_suffix11_sl72` variant whose goldens are documented as awaiting an official refresh.
 
 ## Summary
+
 | Area | Structs | Fields | C | FIX | W | U | N/A |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Tabelas binárias (`table/parsers.rs`, `table/cipher.rs`) | 32 | 237 | 207 | 2 | 18 | 10 | 0 |
-| Efeitos visuais (`effects.rs`) | 14 | 132 | 97 | 12 | 8 | 15 | 0 |
-| Animação e esqueleto (`an2.rs`, `bon.rs`) | 9 | 41 | 40 | 1 | 0 | 0 | 0 |
-| Malhas (`ms3.rs`, `msh.rs`) | 12 | 65 | 50 | 5 | 0 | 6 | 4 |
-| Mapas (`map.rs`) | 12 | 60 | 45 | 0 | 4 | 9 | 2 |
-| Texturas, UI e BC7 (`jit.rs`, `ui.rs`, `bc7.rs`) | 12 | 56 | 44 | 2 | 0 | 10 | 0 |
+| Binary tables (`table/parsers.rs`, `table/cipher.rs`) | 32 | 237 | 207 | 2 | 18 | 10 | 0 |
+| Visual effects (`effects.rs`) | 14 | 132 | 97 | 12 | 8 | 15 | 0 |
+| Animation and skeleton (`an2.rs`, `bon.rs`) | 9 | 41 | 40 | 1 | 0 | 0 | 0 |
+| Meshes (`ms3.rs`, `msh.rs`) | 12 | 65 | 50 | 5 | 0 | 6 | 4 |
+| Maps (`map.rs`) | 12 | 60 | 45 | 0 | 4 | 9 | 2 |
+| Textures, UI, and BC7 (`jit.rs`, `ui.rs`, `bc7.rs`) | 12 | 56 | 44 | 2 | 0 | 10 | 0 |
 | **Format total** | **91** | **591** | **483** | **22** | **30** | **50** | **6** |
 | Derived structs (classified, not per-field Aika verdicts) | 88 | 519 | — | — | — | — | — |
 
 ## Corrections applied in this audit
+
 - `SkillData`: read `last_stand` safely with `rd_u32_opt`; accept 672/684/716/720-byte records (the previous 716-byte record path panicked; 672-byte profiles were rejected). Added a synthetic test for 672/716-byte records.
 - `ItemList`/`SkillData` docs and the item presentation pipeline: item `0x108` is the material-type index ("Tipo de Material"), `0x12E` is the client `SkinIndex`, `0x130..0x136`/`0x138..0x13E` are four equipment mesh/texture IDs, `0x144` is the `Conjunto` tint/appearance group (not the SetItem stat-set id), and `0x10C` is a full 32-bit use value (coupons store amounts). The JSON names were kept for compatibility and marked historical in the code/docs.
 - Effect records: the four `offset_xyz: [f32; 3]` fields were actually `lifetime_ms`, `cycle_ms`, `texture_cycle_ms` (`u32` each) in `MeshEffectRecord`, `BillEffectRecord`, `DecalEffectRecord`, `TailEffectRecord`; the exporter now emits `timing_ms` directly and no bogus `offset_xyz`. The PartEffect active-key filter now includes rotation, cycle-radius and flip-loop channels (no longer drops rotation-only keys).
@@ -34,7 +39,9 @@ Method: read the current Rust structs/parsers, the current-client decompile (`AI
 - `formats.akm.version` in profiles is now `formats.akm.zone_tag_len` (always 3; not a format version); the MSH/AKM probe labels were corrected, and the unsupported `JT43` probe claim was removed.
 
 ## Wrong/misleading field names (W) and proposed corrections
+
 Most are intentionally not renamed in this commit because the table JSON is consumed by the server item/skill presentation import; renaming those needs a coordinated server/runtime change. The doc comments and format docs already state the correct meaning.
+
 | Area | Struct.field | Proposed correction |
 |---|---|---|
 | tables | `ItemRecord.class_mask` | `class_requirement` (server class+rank composite); the separate u32 at 0x14C is now `equipment_slot_mask` (CLI alias `class_bitmask`) |
@@ -44,7 +51,7 @@ Most are intentionally not renamed in this commit because the table JSON is cons
 | tables | `ItemRecord.texture_variants_extra` | `texture_ids[1..4]` (remaining equipment texture IDs) |
 | tables | `ItemRecord.set_id` | `tint_id: u8` (Conjunto/appearance tint; not the SetItem stat-set id) |
 | tables | `BoneAniRecord.part_counts_preview` | clip count + per-animation header words, not per-part counts |
-| tables | `BoneAniRecord.speed_override_0x4ac` | model-state/flag dword; `ms_per_subframe` is unsupported |
+| tables | `BoneAniRecord.speed_override_0x4ac` | zero/nonzero action-timing flag; a numeric `ms_per_subframe` is unsupported |
 | tables | `AniTableEntry.flag` | displacement/knockback scalar (not a loop flag) |
 | tables | `SetItemRecord.bonus_proc_type` | raw `eff_slot[10]` + `unknown_2[8]`, not a proc enum |
 | tables | `MapAttCell.bgm_or_zone_id` | `map_or_zone_id: u16` (client reads a u16) |
@@ -69,7 +76,9 @@ Most are intentionally not renamed in this commit because the table JSON is cons
 | maps | `ZDatObject.color_flags` | two u16 water texture IDs (used only by water meshes 0x1452/0x1453) |
 
 ## Unproven fields (U)
+
 Layout/offset is confirmed in these cases; the semantic label or predicted value is not. Treat these names as tentative.
+
 | Area | Struct.field |
 |---|---|
 | tables | `ItemRecord.use_flag_0x104` |
@@ -124,8 +133,11 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | jit-ui | `UiWidgetRecord.inline_text` |
 
 ## Per-area field inventory
-### Tabelas binárias (`table/parsers.rs`, `table/cipher.rs`)
+
+### Binary tables (`table/parsers.rs`, `table/cipher.rs`)
+
 #### `TableMeta` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `table` | `String` | C |
@@ -139,6 +151,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `encoding_counts` | `BTreeMap<String, usize>` | C |
 
 #### `ItemRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -190,12 +203,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `can_sealed` | `u16` | C |
 
 #### `ItemListTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<ItemRecord>` | C |
 
 #### `SkillRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -262,12 +277,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `last_stand` | `u32` | C |
 
 #### `SkillDataTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<SkillRecord>` | C |
 
 #### `SlRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot` | `usize` | C |
@@ -281,12 +298,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `channel_type` | `i32` | FIX |
 
 #### `SlTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<SlRecord>` | C |
 
 #### `BoneAniRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `index` | `usize` | C |
@@ -298,6 +317,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `speed_override_0x4ac` | `u32` | W |
 
 #### `BoneAniListTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
@@ -305,6 +325,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `records` | `Vec<BoneAniRecord>` | C |
 
 #### `AniTableEntry` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `skeleton_index` | `usize` | C |
@@ -315,6 +336,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `an2_name` | `String` | C |
 
 #### `AniTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
@@ -323,18 +345,21 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `records` | `Vec<AniTableEntry>` | C |
 
 #### `ValidIndexSkeleton` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `skeleton_index` | `usize` | C |
 | `valid_indices` | `Vec<i32>` | U |
 
 #### `ValidIndexTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<ValidIndexSkeleton>` | C |
 
 #### `MeshListEntry` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -342,30 +367,35 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `path` | `String` | C |
 
 #### `MeshListTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<MeshListEntry>` | C |
 
 #### `MeshTextureEntry` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
 | `path` | `String` | C |
 
 #### `MeshTextureListTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<MeshTextureEntry>` | C |
 
 #### `Coord2D` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `x` | `u32` | C |
 | `y` | `u32` | C |
 
 #### `MobPosRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot` | `usize` | C |
@@ -374,12 +404,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `positions` | `Vec<Coord2D>` | C |
 
 #### `MobPosTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<MobPosRecord>` | C |
 
 #### `NpcPosRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot` | `usize` | C |
@@ -388,6 +420,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `y` | `u32` | C |
 
 #### `NpcPosTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
@@ -395,6 +428,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `records` | `Vec<NpcPosRecord>` | C |
 
 #### `An2InfoRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `index` | `usize` | C |
@@ -402,12 +436,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `trigger_params_preview` | `[i32; 4]` | U |
 
 #### `An2InfoTable` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `meta` | `TableMeta` | C |
 | `records` | `Vec<An2InfoRecord>` | C |
 
 #### `SetItemRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -423,6 +459,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `bonus_effect_values` | `[u16; 6]` | C |
 
 #### `PackItemRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -432,6 +469,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `enchant_max` | `[u8; 15]` | C |
 
 #### `RandItemRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -443,11 +481,13 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `announce_flags` | `[u16; 15]` | U |
 
 #### `ZoneConnectCell` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `(tuple field)` | `pub u8` | FIX |
 
 #### `MapAttCell` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `unk_f32_0x00` | `f32` | U |
@@ -456,6 +496,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `bgm_or_zone_id` | `u32` | W |
 
 #### `SetitemEffectRecord` — crates/aika-formats/src/table/parsers.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -470,6 +511,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `mesh_attach_bones` | `[u8; 4]` | W |
 
 #### `DecryptedContainer` — crates/aika-formats/src/table/cipher.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header` | `Vec<u8>` | C |
@@ -481,6 +523,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `roundtrip_ok` | `bool` | C |
 
 #### `TableContainerSpec` — crates/aika-formats/src/table/cipher.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header_len` | `usize` | C |
@@ -490,14 +533,17 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `checksum_start_k` | `usize` | C |
 | `policy` | `ChecksumPolicy` | C |
 
-### Efeitos visuais (`effects.rs`)
+### Visual effects (`effects.rs`)
+
 #### `EffectPathEntry` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
 | `path` | `String` | C |
 
 #### `MeshEffectKeyframe` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `time` | `f32` | C |
@@ -505,6 +551,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `channels` | `[f32; 12]` | C |
 
 #### `MeshEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -526,6 +573,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `keyframes` | `Vec<MeshEffectKeyframe>` | C |
 
 #### `BillEffectKeyframe` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `time` | `f32` | C |
@@ -533,6 +581,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `channels` | `[f32; 7]` | C |
 
 #### `BillEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -554,6 +603,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `tail_bytes_0x15a` | `[u8; 4]` | C |
 
 #### `DecalEffectKeyframe` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `time` | `f32` | C |
@@ -561,6 +611,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `channels` | `[f32; 4]` | C |
 
 #### `DecalEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -581,6 +632,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `tail_flags_0xfc` | `[u8; 3]` | C |
 
 #### `TailEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -600,6 +652,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `key_colors_argb` | `Vec<u32>` | C |
 
 #### `ParticleKeyframe` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `time` | `f32` | C |
@@ -611,12 +664,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `flip_loop_wave` | `f32` | C |
 
 #### `ParticleTrack` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `track_index` | `u8` | C |
 | `keyframes` | `Vec<ParticleKeyframe>` | C |
 
 #### `ParticleEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -652,6 +707,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `tracks` | `Vec<ParticleTrack>` | C |
 
 #### `SkillEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -660,6 +716,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `raw_u32_head` | `[u32; 4]` | W |
 
 #### `ContainEffectChild` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot` | `u8` | C |
@@ -671,6 +728,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `color_argb` | `u32` | C |
 
 #### `ContainEffectRecord` — crates/aika-formats/src/effects.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
@@ -679,14 +737,17 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `cycle_ms` | `u32` | U |
 | `children` | `Vec<ContainEffectChild>` | C |
 
-### Animação e esqueleto (`an2.rs`, `bon.rs`)
+### Animation and skeleton (`an2.rs`, `bon.rs`)
+
 #### `An2HeaderEvent` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `frame` | `u32` | C |
 | `flags` | `u8` | C |
 
 #### `An2TrailWindow` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot` | `u8` | C |
@@ -696,6 +757,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `trail1_end` | `u8` | C |
 
 #### `An2Header` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `version` | `u32` | C |
@@ -707,6 +769,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `trail_windows` | `Vec<An2TrailWindow>` | C |
 
 #### `An2Key` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `scale` | `[f32; 3]` | C |
@@ -714,6 +777,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `rotation_xyzw` | `[f32; 4]` | C |
 
 #### `An2File` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header` | `An2Header` | C |
@@ -721,6 +785,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `normalized_quat_count` | `usize` | C |
 
 #### `An2ChunkSkeletonInfo` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `slot_index` | `usize` | C |
@@ -732,6 +797,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `scale_bytes` | `u32` | C |
 
 #### `An2ChunkSummary` — crates/aika-formats/src/an2.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `total_slots` | `usize` | C |
@@ -744,6 +810,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `skeletons` | `Vec<An2ChunkSkeletonInfo>` | C |
 
 #### `BonEntry` — crates/aika-formats/src/bon.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `raw_parent_id` | `i32` | C |
@@ -751,14 +818,17 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `parent_index` | `Option<usize>` | C |
 
 #### `BonFile` — crates/aika-formats/src/bon.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `bones` | `Vec<BonEntry>` | C |
 | `root_indices` | `Vec<usize>` | C |
 | `has_self_parent_root` | `bool` | C |
 
-### Malhas (`ms3.rs`, `msh.rs`)
+### Meshes (`ms3.rs`, `msh.rs`)
+
 #### `Ms3Header` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `magic` | `u32` | C |
@@ -770,6 +840,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `vertex_flags` | `u32` | C |
 
 #### `Ms3TextureGroup` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `declared_count` | `u32` | C |
@@ -777,12 +848,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `textures` | `Vec<String>` | C |
 
 #### `Ms3BoundingBox` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `min` | `[f32; 3]` | C |
 | `max` | `[f32; 3]` | C |
 
 #### `Ms3Vertex` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `position` | `[f32; 3]` | C |
@@ -792,6 +865,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `lightmap_uv` | `Option<[f32; 2]>` | FIX |
 
 #### `Ms3Subset` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `texture_index` | `u16` | C |
@@ -802,6 +876,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `bbox` | `Ms3BoundingBox` | C |
 
 #### `Ms3Chunk` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `chunk_type` | `u16` | C |
@@ -817,6 +892,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `empty_bbox` | `Option<Ms3BoundingBox>` | U |
 
 #### `Ms3File` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header` | `Ms3Header` | C |
@@ -826,12 +902,14 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `is_empty_placeholder` | `bool` | U |
 
 #### `Cursor` — crates/aika-formats/src/ms3.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `data` | `&'a [u8]` | N/A |
 | `pos` | `usize` | N/A |
 
 #### `MshHeader` — crates/aika-formats/src/msh.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `version` | `u32` | C |
@@ -845,6 +923,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `index_count` | `u32` | C |
 
 #### `MshVertex` — crates/aika-formats/src/msh.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `position` | `[f32; 3]` | C |
@@ -854,6 +933,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `weights` | `[f32; 4]` | C |
 
 #### `MshFile` — crates/aika-formats/src/msh.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header` | `MshHeader` | C |
@@ -866,19 +946,23 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `normalized_weight_count` | `usize` | C |
 
 #### `Cursor` — crates/aika-formats/src/msh.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `data` | `&'a [u8]` | N/A |
 | `pos` | `usize` | N/A |
 
-### Mapas (`map.rs`)
+### Maps (`map.rs`)
+
 #### `Cursor` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `data` | `&'a [u8]` | N/A |
 | `pos` | `usize` | N/A |
 
 #### `HgtFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `width` | `usize` | C |
@@ -887,6 +971,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `heights` | `Vec<i16>` | C |
 
 #### `AttFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `width` | `usize` | C |
@@ -894,6 +979,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `cells` | `Vec<u16>` | C |
 
 #### `ClrFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `width` | `usize` | U |
@@ -901,6 +987,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `rgb565` | `Vec<u16>` | U |
 
 #### `AkmTileCell` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `layer0_tile_id` | `u16` | C |
@@ -913,6 +1000,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `pad_0x09` | `u8` | U |
 
 #### `AkmEnvironmentFooter` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `fog_color` | `[u8; 4]` | C |
@@ -928,6 +1016,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `tail_floats` | `[f32; 4]` | U |
 
 #### `AkmFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `zone_tag_len` | `u8` | C |
@@ -940,6 +1029,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `tail_floats` | `[f32; 4]` | U |
 
 #### `ZDatObject` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `mesh_id` | `u32` | C |
@@ -952,6 +1042,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `scale_y` | `f32` | C |
 
 #### `ZDatFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `sector_x` | `u8` | C |
@@ -959,11 +1050,13 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `objects` | `Vec<ZDatObject>` | C |
 
 #### `SclFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `scales` | `Vec<[f32; 2]>` | C |
 
 #### `NviCell` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `sector_x` | `u32` | C |
@@ -974,14 +1067,17 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `triangles` | `Vec<[u16; 3]>` | C |
 
 #### `NviFile` — crates/aika-formats/src/map.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `magic` | `u32` | C |
 | `sector_groups` | `u32` | C |
 | `cells` | `Vec<NviCell>` | C |
 
-### Texturas, UI e BC7 (`jit.rs`, `ui.rs`, `bc7.rs`)
+### Textures, UI, and BC7 (`jit.rs`, `ui.rs`, `bc7.rs`)
+
 #### `JitHeader` — crates/aika-formats/src/jit.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `variant` | `JitVariant` | C |
@@ -994,18 +1090,21 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `dxgi_format` | `Option<u32>` | C |
 
 #### `DecodedJit` — crates/aika-formats/src/jit.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `header` | `JitHeader` | C |
 | `rgba` | `Vec<u8>` | C |
 
 #### `UiTextureEntry` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
 | `path` | `String` | C |
 
 #### `TextureSetFrame` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `texture_index` | `i32` | C |
@@ -1017,24 +1116,28 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `offset_y` | `i32` | C |
 
 #### `TextureSet` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `i32` | C |
 | `frames` | `Vec<TextureSetFrame>` | C |
 
 #### `StrDefEntry` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `usize` | C |
 | `text` | `String` | C |
 
 #### `ColoredTextLine` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `color_hex` | `String` | FIX |
 | `text` | `String` | C |
 
 #### `YPointNode` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `id` | `i32` | C |
@@ -1042,6 +1145,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `y` | `i32` | C |
 
 #### `YPointLink` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `link_id` | `i32` | C |
@@ -1049,6 +1153,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `to_id` | `i32` | C |
 
 #### `UiWidgetRecord` — crates/aika-formats/src/ui.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `offset` | `usize` | C |
@@ -1065,6 +1170,7 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `inline_text` | `Option<String>` | U |
 
 #### `ModeInfo` — crates/aika-formats/src/bc7.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `ns` | `usize` | C |
@@ -1079,15 +1185,17 @@ Layout/offset is confirmed in these cases; the semantic label or predicted value
 | `ib2` | `usize` | C |
 
 #### `BitReader` — crates/aika-formats/src/bc7.rs
+
 | Field | Type | Status |
 |---|---|---|
 | `lo` | `u64` | C |
 | `hi` | `u64` | C |
 | `pos` | `usize` | C |
 
-
 ## Derived structs (88)
+
 These are not Aika file fields in the sense above: they are IR mirrors, profile schema, or tool configuration/output/report types. The per-struct classification and notes from the derived audit are summarized here; field names/types of the 34 Aika-derived schemas were checked against the format structs and docs.
+
 | File | Structs | Classification |
 |---|---:|---|
 | `crates/aika-formats/src/lib.rs` | 1 | asset probe (tool output) |
@@ -1135,6 +1243,7 @@ These are not Aika file fields in the sense above: they are IR mirrors, profile 
 - `crates/aika-inspect/src/main.rs`: `Cli`, `GroupStats`
 
 ## Testing/verification state
+
 - `cargo test --workspace` (no game assets) passes after the fixes.
 - `cargo test -p aika-formats --lib` passes (39 tests at this commit).
 - Real-data scans run during the audit: all 12 table types, 3,211 loose `.an2` (exact size invariant), 12,186 `.jit`, 2,889 `.ms3` (exact EOF/indices), 6,051 `.msh` (exact size/skinning), 174 sectors (`.hgt`/`.akm`/`.att`/`.clr`/`.zdat`), and all effect tables. Details are in the working audit notes and the client function/data checks summarized above.

@@ -67,7 +67,7 @@ aika-convert mesh --help
 aika-convert character --help
 ```
 
-To inventory the client without converting it, run `aika-convert assets`. To preserve every traversed regular file, use `aika-convert assets --copy-all` with an output directory outside the client tree. An inventory or raw copy is not the same as a structured export; see [extraction coverage](EXTRACTION-COVERAGE.md).
+To inventory the client without converting it, run `aika-convert assets`. To preserve every traversed regular file, use `aika-convert assets --copy-all` with an output directory disjoint from the asset root (neither inside it nor an ancestor of it). An inventory or raw copy is not the same as a structured export; see [extraction coverage](EXTRACTION-COVERAGE.md).
 
 ## 4. Opening in Blender
 

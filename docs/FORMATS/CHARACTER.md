@@ -9,7 +9,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 ## 1. Skeleton -> `.bon` -> `.msh` -> `.jit` Chain `[CONFIRMED]`
 
 1. **`Ani/BoneAniList.bin` -> `<client>/Ani/<skeleton_name>.bon`**:
-   - Active skeleton entries (`152` in `header12_suffix6_sl304`, `151` in `header12_suffix11_sl72`) resolve **`152 / 152` (`100.0%`)** directly to `<client>/Ani/<skeleton_name>.bon`.
+   - Active skeleton entries resolve directly to `<client>/Ani/<skeleton_name>.bon`: **`152 / 152` (`100.0%`)** in `header12_suffix6_sl304` and **`151 / 151` (`100.0%`)** in `header12_suffix11_sl72`.
    - Skeleton prefixes:
      - `CH01..CH06`: 6 playable classes (Warrior, Crusader, Sniper, Dual Gunner, Night Magician, Cleric; 6–8 equipment part slots each: `CH02` has no `06`, and `CH04` has no `05`/`06`).
      - `PR01..PR03`: Prans (fairy companions).
@@ -19,7 +19,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 2. **Skeleton -> `<client>/Mesh/<SKEL><PART><MODEL><LOD>.msh`**:
    - Standard 10-character naming rule:
      - `<SKEL>` (4 chars): skeleton prefix (e.g. `CH01`, `MT01`, `PR01`).
-     - `<PART>` (2 digits): body/equipment part slot (`01..08` for `CH01..CH06`: `01` = Face, `02` = Hair/Head, `03` = Hair/Helm, `04` = Chest/Armor, `05` = Gloves, `06` = Pants/Boots, `07` = Boots/Lower, `08` = Cape/Extra).
+     - `<PART>` (2 digits): body/equipment part slot (`01..08` for `CH01..CH06`: `01` = Face, `02` = Hair/Head, `03` = Hair/Helm, `04` = Chest/Armor, `05`/`06` = Pants/Skirt lower-body parts, `07` = Gloves/Gauntlets, `08` = Boots).
      - `<MODEL>` (2 digits): visual model variant (`01..99`).
      - `<LOD>` (2 digits): `01` = highest detail (LOD 0), `02` = LOD 1, `03` = LOD 2.
 3. **`.msh` -> `<client>/Texture/<stem>.jit`**:
@@ -33,6 +33,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 `ItemList.skin_index` (`offset 0x12E`) only overlaps `16 / 110` IDs in `Objects/MeshList.bin` coincidentally; it instead indexes character/equipment `<client>/Mesh/*.msh` files via `Ani/BoneAniList.bin`.
 
 **Empirical test on `header12_suffix6_sl304` (`ItemList6.bin`, `18,921` active items)**:
+
 - **Items with `skin_index > 0`**: `890` items total.
 - **Resolution rule (`[CONFIRMED]`)**: `skin_index` is a **1-based index into `Ani/BoneAniList.bin`** (`BoneAniList[skin_index - 1].skeleton_name`), combined with `item_type` (`0` = Face -> part `01`, `1` = Hair -> part `03`/`02`, `9` = Mount, `10` = Pran, `1000+` = Mob/NPC weapon) and `mesh_id_variant` (`0x130`):
   - **Resolved to existing `<client>/Mesh/*.msh`**: **`860 / 890` (`96.6%`)**.

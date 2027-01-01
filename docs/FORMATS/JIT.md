@@ -26,20 +26,25 @@ Every `.jit` file begins with a 4-byte ASCII magic (`"JT.."`). No encryption or 
 
 ## 2. Detailed Binary Layouts
 
-### 2.1 BCn Variants (`JT31`, `JT41`, `JT33`, `JT35`) `[CONFIRMED]`
+### 2.1 BCn Variants (`JT31`, `JT41`, `JT33`, `JT35`, `JT45`) `[CONFIRMED]`
 
 ```text
 Offset  Size     Type      Field
-0x00    4 B      [u8; 4]   magic ("JT31", "JT41", "JT33", or "JT35")
+0x00    4 B      [u8; 4]   magic ("JT31", "JT41", "JT33", "JT35", or "JT45")
 0x04    4 B      u32 LE    width  (pixels; non-multiple-of-4 values exist, e.g. 1x1, 2x2, 2x256; 500x500 is a multiple of 4)
 0x08    4 B      u32 LE    height (pixels)
 0x0C    N B      [u8; N]   row-major BC1/BC2/BC3 blocks (mip0 followed by optional mipmap levels)
 ```
 
 - **Mip0 byte size**:
-  $$\text{blocks\_w} = \max\left(1, \lceil \text{width} / 4 \rceil\right), \quad \text{blocks\_h} = \max\left(1, \lceil \text{height} / 4 \rceil\right)$$
-  $$\text{mip0\_bytes} = \text{blocks\_w} \times \text{blocks\_h} \times \text{block\_bytes}$$
-  where `block_bytes = 8` for `JT31`/`JT41` and `16` for `JT33`/`JT35`.
+
+  ```text
+  blocks_w   = max(1, ceil(width / 4))
+  blocks_h   = max(1, ceil(height / 4))
+  mip0_bytes = blocks_w * blocks_h * block_bytes
+  ```
+
+  `block_bytes` is `8` for `JT31`/`JT41` and `16` for `JT33`/`JT35`/`JT45`.
 - **Mipmaps**: ~1,700+ files per client store extra mip levels immediately after `mip0`. Across 100% of `JT31`/`JT41`/`JT33`/`JT35` files tested in official modern clients, `payload.len() >= mip0_bytes` (zero truncated BCn payloads).
 - **Pure-Rust BC1/BC2/BC3 decoding**:
   - **RGB565 expansion**: exact top-bit replication (`r8 = (r5 << 3) | (r5 >> 2)`, `g8 = (g6 << 2) | (g6 >> 4)`, `b8 = (b5 << 3) | (b5 >> 2)`).
@@ -47,7 +52,7 @@ Offset  Size     Type      Field
     - `c0_raw > c1_raw`: 4-color opaque mode (`c0`, `c1`, `(2*c0 + c1)/3`, `(c0 + 2*c1)/3`, `A = 255`).
     - `c0_raw <= c1_raw`: 3-color + 1-bit alpha mode (`c0`, `c1`, `(c0 + c1)/2`, `RGBA(0, 0, 0, 0)`).
   - **BC2 (`JT33`)**: 8 B explicit 4-bit alpha (`a8 = (a4 << 4) | a4`) + 8 B 4-color RGB block.
-  - **BC3 (`JT35`)**: 2 B (`a0`, `a1`) + 6 B (16 x 3-bit indices LE) using 8-level (`a0 > a1`, divisor 7) or 6-level + `0`/`255` (`a0 <= a1`, divisor 5) interpolation + 8 B 4-color RGB block.
+  - **BC3 (`JT35`, `JT45`)**: 2 B (`a0`, `a1`) + 6 B (16 x 3-bit indices LE) using 8-level (`a0 > a1`, divisor 7) or 6-level + `0`/`255` (`a0 <= a1`, divisor 5) interpolation + 8 B 4-color RGB block.
 - **`JT31` vs `JT41` `[CONFIRMED]`**: identical BC1 payloads; `JT41` requests non-power-of-two single-mip texture loading with a black color key (used on `<client>/UI/1024load.jit`, `1600load.jit`, `1920load.jit` so loading screens are not resized to power-of-two dimensions).
 
 ### 2.2 TGA Variant (`JT20`) `[CONFIRMED]`
@@ -87,6 +92,7 @@ Offset  Size     Type      Field
   ```bash
   AIKA_CLIENT_DIR=/path/to/your/client cargo test --workspace --features real-assets
   ```
+- **JT45**: BC3 alias verified by a synthetic decoder test; it is not included in the 50 golden hashes above.
 - **Observed decode success rates across two full official modern clients**:
   - **`JT31`, `JT41`, `JT33`, `JT35`, `JT20`**: **100.00%** across all valid files (`12,059 / 12,059` in client A; `12,107 / 12,107` in client B).
   - **Overall (including the 2 `JT30` BC7 files and 1 corrupt `JT3\0` file per client)**: **99.99%** (`12,061 / 12,062` and `12,109 / 12,110`); only the corrupt `JT3\0` file fails.
