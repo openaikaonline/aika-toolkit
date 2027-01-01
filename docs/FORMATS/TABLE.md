@@ -54,7 +54,13 @@ $$\text{sum32} = \left( \sum_{j=0}^{N-1} \sum_{k=\text{start\_k}}^{R-1} \left( j
 
 - `ItemList*.bin`: `checksum_start_k = 192` (`0xC0`) `[CONFIRMED]`
 - `SkillData*.bin`: `checksum_start_k = 72` (`0x48`) `[CONFIRMED]`
-- `UI/SetItem.bin`: `checksum_start_k = 64` (`0x40`) `[CONFIRMED]` (`0` B header, `1,024 × 216` B records, `bin_key_1`)
+- `UI/SetItem.bin`: `checksum_start_k = 64` (`0x40`) `[CONFIRMED]` (`0` B header, 216-byte records, `bin_key_1`); the slot count varies by client and is derived from the file size.
+
+The `table` command exports `set_item`, `pack_item`, `rand_item`, `map_att`,
+`zone_connect`, and `setitem_effect` as JSON. `table all` includes these files
+when present. SetItem checksum failures are rejected unless `--warn-checksum`
+is selected. MapAtt and ZoneConnect currently resolve the `01` grid only;
+unknown fields retain their historical labels and semantics remain unverified.
 
 ---
 

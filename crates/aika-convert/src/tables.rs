@@ -1,11 +1,18 @@
 //! Table conversion (`aika-convert table`), JSON serialization, and cross-reference validation.
 
 use crate::ConvertError;
+use aika_formats::table::parsers::{
+    parse_map_att, parse_pack_item_records, parse_rand_item_records, parse_set_item_records,
+    parse_setitem_effect_records, parse_zone_connect,
+};
 use aika_formats::table::{
     parse_an2_info, parse_ani_table, parse_bone_ani_list, parse_item_list,
     parse_item_list_with_policy, parse_mesh_list, parse_mesh_texture_list, parse_mob_pos,
     parse_npc_pos, parse_skill_data, parse_skill_data_with_policy, parse_sl, parse_valid_index,
     ChecksumPolicy, ItemListTable, ItemRecord, TableMeta,
+};
+use aika_formats::table::{
+    unwrap_table_container_with_policy, ChecksumKind, CipherKind, TableContainerSpec,
 };
 use aika_profile::VersionProfile;
 use serde::Serialize;
@@ -40,10 +47,35 @@ pub enum TableKind {
     NpcPos,
     /// Animation information table.
     An2Info,
+    /// Pack item table.
+    PackItem,
+    /// Random item table.
+    RandItem,
+    /// Map attributes.
+    MapAtt,
+    /// Zone connection cells.
+    ZoneConnect,
+    /// Set item visual effects.
+    SetitemEffect,
+    /// Item set bonuses.
+    SetItem,
 }
 
 impl TableKind {
-    /// All 12 supported tables in priority order.
+    /// Whether this table may be absent from a client during `table all`.
+    pub fn is_optional(self) -> bool {
+        matches!(
+            self,
+            Self::PackItem
+                | Self::RandItem
+                | Self::MapAtt
+                | Self::ZoneConnect
+                | Self::SetitemEffect
+                | Self::SetItem
+        )
+    }
+
+    /// Supported tables in priority order.
     pub const ALL: &'static [TableKind] = &[
         TableKind::ItemList,
         TableKind::BoneAniList,
@@ -57,6 +89,12 @@ impl TableKind {
         TableKind::MobPos,
         TableKind::NpcPos,
         TableKind::An2Info,
+        TableKind::PackItem,
+        TableKind::RandItem,
+        TableKind::MapAtt,
+        TableKind::ZoneConnect,
+        TableKind::SetitemEffect,
+        TableKind::SetItem,
     ];
 
     pub fn canonical_name(self) -> &'static str {
@@ -73,6 +111,12 @@ impl TableKind {
             TableKind::MobPos => "mob_pos",
             TableKind::NpcPos => "npc_pos",
             TableKind::An2Info => "an2_info",
+            TableKind::PackItem => "pack_item",
+            TableKind::RandItem => "rand_item",
+            TableKind::MapAtt => "map_att",
+            TableKind::ZoneConnect => "zone_connect",
+            TableKind::SetitemEffect => "setitem_effect",
+            TableKind::SetItem => "set_item",
         }
     }
 
@@ -91,6 +135,12 @@ impl TableKind {
             "mob_pos" => Some(TableKind::MobPos),
             "npc_pos" => Some(TableKind::NpcPos),
             "an2_info" => Some(TableKind::An2Info),
+            "pack_item" => Some(TableKind::PackItem),
+            "rand_item" => Some(TableKind::RandItem),
+            "map_att" => Some(TableKind::MapAtt),
+            "zone_connect" => Some(TableKind::ZoneConnect),
+            "setitem_effect" => Some(TableKind::SetitemEffect),
+            "set_item" => Some(TableKind::SetItem),
             _ => None,
         }
     }
@@ -111,6 +161,12 @@ impl TableKind {
             TableKind::MobPos => PathBuf::from("UI/MobPos.bin"),
             TableKind::NpcPos => PathBuf::from("UI/npcpos.bin"),
             TableKind::An2Info => PathBuf::from("Effect/An2Info.bin"),
+            TableKind::PackItem => PathBuf::from("UI/PackItem.bin"),
+            TableKind::RandItem => PathBuf::from("UI/RandItem.bin"),
+            TableKind::MapAtt => PathBuf::from("Env/MapAtt01.bin"),
+            TableKind::ZoneConnect => PathBuf::from("Env/ZoneConnect01.bin"),
+            TableKind::SetitemEffect => PathBuf::from("Effect/SetitemEffect.bin"),
+            TableKind::SetItem => PathBuf::from("UI/SetItem.bin"),
         }
     }
 
@@ -240,7 +296,85 @@ pub fn export_table_json(
             let meta = t.meta.clone();
             Ok((meta, serialize_json(&t)))
         }
+        TableKind::PackItem => export_fixed(kind, raw, 90, parse_pack_item_records),
+        TableKind::RandItem => export_fixed(kind, raw, 180, parse_rand_item_records),
+        TableKind::MapAtt => export_fixed(kind, raw, 16, parse_map_att),
+        TableKind::ZoneConnect => export_fixed(kind, raw, 1, parse_zone_connect),
+        TableKind::SetitemEffect => export_fixed(kind, raw, 84, parse_setitem_effect_records),
+        TableKind::SetItem => export_set_item(raw, source_path, ChecksumPolicy::Required),
     }
+}
+
+#[derive(Serialize)]
+struct FixedTable<T> {
+    meta: TableMeta,
+    records: Vec<T>,
+}
+
+fn export_fixed<T: Serialize>(
+    kind: TableKind,
+    raw: &[u8],
+    stride: usize,
+    parse: fn(&[u8]) -> Vec<T>,
+) -> Result<(TableMeta, Vec<u8>), ConvertError> {
+    if !raw.len().is_multiple_of(stride) {
+        return Err(ConvertError::InvalidArgument(format!(
+            "{} has {} bytes, not a multiple of {stride}",
+            kind.canonical_name(),
+            raw.len()
+        )));
+    }
+    if matches!(kind, TableKind::MapAtt | TableKind::ZoneConnect) && raw.len() != stride * 256 {
+        return Err(ConvertError::InvalidArgument(format!(
+            "{} must contain 256 cells",
+            kind.canonical_name()
+        )));
+    }
+    let records = parse(raw);
+    let meta = TableMeta {
+        table: kind.canonical_name().into(),
+        total_slots: raw.len() / stride,
+        active_records: records.len(),
+        record_size: stride,
+        checksum_ok: true,
+        roundtrip_ok: true,
+        ..Default::default()
+    };
+    let json = serialize_json(&FixedTable {
+        meta: meta.clone(),
+        records,
+    });
+    Ok((meta, json))
+}
+
+fn export_set_item(
+    raw: &[u8],
+    path: &Path,
+    policy: ChecksumPolicy,
+) -> Result<(TableMeta, Vec<u8>), ConvertError> {
+    let spec = TableContainerSpec::new(0, 216, CipherKind::BinKey1, ChecksumKind::Sum32, 64)
+        .with_policy(policy);
+    let container =
+        unwrap_table_container_with_policy(raw, spec).map_err(|source| ConvertError::Table {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    let records = parse_set_item_records(&container.plain_body);
+    let meta = TableMeta {
+        table: "set_item".into(),
+        total_slots: container.record_count,
+        active_records: records.len(),
+        record_size: 216,
+        checksum_hex: container.stored_checksum.map(|v| format!("0x{v:08X}")),
+        checksum_ok: container.stored_checksum == container.computed_checksum,
+        roundtrip_ok: container.roundtrip_ok,
+        ..Default::default()
+    };
+    let json = serialize_json(&FixedTable {
+        meta: meta.clone(),
+        records,
+    });
+    Ok((meta, json))
 }
 
 /// Like [`export_table_json`] but item/skill tables accept a mismatching
@@ -257,6 +391,7 @@ pub fn export_table_json_with_policy(
         source,
     };
     match kind {
+        TableKind::SetItem => export_set_item(raw, source_path, policy),
         TableKind::ItemList => {
             let table = parse_item_list_with_policy(raw, profile, policy).map_err(wrap_err)?;
             let meta = table.meta.clone();

@@ -696,6 +696,9 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                     let rel = kind.resolve_path(&resolved.path, &profile);
                     let full =
                         aika_profile::asset_layout::resolve(&resolved.path, &rel.to_string_lossy());
+                    if kind.is_optional() && !full.exists() {
+                        continue;
+                    }
                     let raw = fs::read(&full).map_err(|source| ConvertError::Io {
                         path: full.clone(),
                         source,

@@ -40,12 +40,11 @@ These table outputs are registered and propagate failures. The decoded fields
 do not represent every source byte, and other inputs classified `effect` do not
 necessarily have an independent export. See [EFFECTS.md](FORMATS/EFFECTS.md).
 
-The `aika-formats` library contains parsers such as `parse_set_item_records`,
-`parse_pack_item_records`, `parse_rand_item_records`, `parse_map_att`,
-`parse_zone_connect` and `parse_setitem_effect_records`. Their existence does
-not imply that `aika-convert table all` exports them: that command iterates the
-12 `TableKind::ALL` entries. Some data are used by other commands; check the
-actual command and output path before relying on a particular export.
+`table all` also exports SetItem, PackItem, RandItem, MapAtt01, ZoneConnect01
+and SetitemEffect when present. Fixed-size tables reject truncated records;
+map and zone grids must contain 256 cells. These exports use existing parsers,
+which omit empty set/item/effect slots and do not establish meanings for every
+field. Other files and version-specific variants may still lack exporters.
 
 ## Known field and scene limits
 
