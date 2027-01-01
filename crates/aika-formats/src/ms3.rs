@@ -2,7 +2,8 @@
 //!
 //! Supports all observed vertex layout combinations across client versions:
 //! - Indexed-position streams (`vertex_flags = 0x0` and `0x10000`, with or without lightmap UVs)
-//! - Split-stream direct position+normal + UV streams (`vertex_flags = 0x1`, with or without lightmap UVs)
+//! - Split-stream direct position+normal + UV streams (`vertex_flags = 0x1` with or
+//!   without lightmap UVs, and `0x10001` with diffuse color)
 //! - Multi-subset meshes (`40`-byte subset records with per-subset AABBs)
 //! - Multi-chunk meshes (`mesh_count >= 1`) and 0-vertex effect placeholders.
 //!
@@ -38,6 +39,8 @@ pub enum Ms3Error {
     },
     #[error("unsupported MS3 vertex_flags 0x{flags:X} at offset 0x{offset:X}")]
     UnsupportedVertexFlags { offset: usize, flags: u32 },
+    #[error("unsupported MS3 chunk_type {value} at offset 0x{offset:X} (expected 0)")]
+    UnsupportedChunkType { offset: usize, value: u16 },
     #[error("invalid position index {index} at offset 0x{offset:X} (position count {limit})")]
     InvalidPositionIndex {
         offset: usize,
@@ -62,14 +65,16 @@ pub enum Ms3VertexFormat {
     PosUv,
     /// `vertex_flags = 0x0, has_lightmap = 1`: indexed positions + `20 B/vert (pos_idx, u, v, lu, lv)`.
     PosUvLightmap,
-    /// `vertex_flags = 0x10000, has_lightmap = 0`: indexed positions + `16 B/vert (pos_idx, bgra, u, v)`.
+    /// `vertex_flags = 0x10000, has_lightmap = 0`: indexed positions + `16 B/vert (pos_idx, u, v, bgra)`.
     PosColorUv,
-    /// `vertex_flags = 0x10000, has_lightmap = 1`: indexed positions + `24 B/vert (pos_idx, bgra, u, v, lu, lv)`.
+    /// `vertex_flags = 0x10000, has_lightmap = 1`: indexed positions + `24 B/vert (pos_idx, u, v, lu, lv, bgra)`.
     PosColorUvLightmap,
     /// `vertex_flags = 0x1, has_lightmap = 0`: direct `24 B/vert (pos, normal)` + `8 B/vert (u, v)`.
     PosNormalUv,
     /// `vertex_flags = 0x1, has_lightmap = 1`: direct `24 B/vert (pos, normal)` + `16 B/vert (u, v, lu, lv)`.
     PosNormalUvLightmap,
+    /// `vertex_flags = 0x10001, has_lightmap = 0`: direct `24 B/vert (pos, normal)` + `12 B/vert (u, v, bgra)`.
+    PosNormalColorUv,
 }
 
 impl Ms3VertexFormat {
@@ -81,6 +86,7 @@ impl Ms3VertexFormat {
             (0x1_0000, true) => Some(Self::PosColorUvLightmap),
             (0x1, false) => Some(Self::PosNormalUv),
             (0x1, true) => Some(Self::PosNormalUvLightmap),
+            (0x1_0001, false) => Some(Self::PosNormalColorUv),
             _ => None,
         }
     }
@@ -93,6 +99,7 @@ impl Ms3VertexFormat {
             Self::PosColorUvLightmap => "pos_color_uv_lightmap",
             Self::PosNormalUv => "pos_normal_uv",
             Self::PosNormalUvLightmap => "pos_normal_uv_lightmap",
+            Self::PosNormalColorUv => "pos_normal_color_uv",
         }
     }
 }
@@ -327,9 +334,18 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
     let chunk_count = mesh_count.max(1) as usize;
     let mut chunks = Vec::with_capacity(chunk_count.min(cur.remaining() / 34));
     let mut is_empty_placeholder = false;
+    let last_texture_group_declared_zero = texture_groups
+        .last()
+        .is_some_and(|group| group.declared_count == 0);
 
     for _ in 0..chunk_count {
         let chunk_type = cur.read_u16()?;
+        if chunk_type != 0 {
+            return Err(Ms3Error::UnsupportedChunkType {
+                offset: cur.pos - 2,
+                value: chunk_type,
+            });
+        }
         let position_count = cur.read_u32()?;
         let vertex_count = cur.read_u32()?;
         let triangle_count = cur.read_u32()?;
@@ -339,7 +355,9 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
 
         let mut vertices = Vec::with_capacity((vertex_count as usize).min(cur.remaining() / 24));
         match vertex_format {
-            Ms3VertexFormat::PosNormalUv | Ms3VertexFormat::PosNormalUvLightmap => {
+            Ms3VertexFormat::PosNormalUv
+            | Ms3VertexFormat::PosNormalUvLightmap
+            | Ms3VertexFormat::PosNormalColorUv => {
                 let mut pos_nrm =
                     Vec::with_capacity((vertex_count as usize).min(cur.remaining() / 24));
                 for _ in 0..vertex_count {
@@ -352,6 +370,7 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
                     pos_nrm.push(([px, py, pz], [nx, ny, nz]));
                 }
                 let has_lm = matches!(vertex_format, Ms3VertexFormat::PosNormalUvLightmap);
+                let has_color = matches!(vertex_format, Ms3VertexFormat::PosNormalColorUv);
                 for (position, normal) in pos_nrm {
                     let u = cur.read_f32()?;
                     let v = cur.read_f32()?;
@@ -360,10 +379,17 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
                     } else {
                         None
                     };
+                    let color_rgba = if has_color {
+                        // D3DCOLOR is BGRA in little-endian memory.
+                        let b = cur.take(4)?;
+                        Some([b[2], b[1], b[0], b[3]])
+                    } else {
+                        None
+                    };
                     vertices.push(Ms3Vertex {
                         position,
                         normal: Some(normal),
-                        color_rgba: None,
+                        color_rgba,
                         uv: [u, v],
                         lightmap_uv,
                     });
@@ -397,17 +423,17 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
                                 index: pos_idx,
                                 limit: positions.len(),
                             })?;
-                    let color_rgba = if has_color {
-                        // D3DCOLOR is BGRA in little-endian memory.
-                        let b = cur.take(4)?;
-                        Some([b[2], b[1], b[0], b[3]])
-                    } else {
-                        None
-                    };
                     let u = cur.read_f32()?;
                     let v = cur.read_f32()?;
                     let lightmap_uv = if has_lm {
                         Some([cur.read_f32()?, cur.read_f32()?])
+                    } else {
+                        None
+                    };
+                    let color_rgba = if has_color {
+                        // D3DCOLOR is BGRA in little-endian memory; the client reads it after the UVs.
+                        let b = cur.take(4)?;
+                        Some([b[2], b[1], b[0], b[3]])
                     } else {
                         None
                     };
@@ -443,8 +469,9 @@ fn parse_ms3_inner(data: &[u8], expected_magic: u32) -> Result<Ms3File, Ms3Error
             triangles.push([i0, i1, i2]);
         }
 
-        // Degenerate 0-vertex effect placeholders store a 24-byte AABB with no subset count.
-        if vertex_count == 0 && cur.remaining() == 24 {
+        // The client reads a 24-byte AABB instead of a subset count when the chunk
+        // is a placeholder: normal_count == -1 or the last texture group declares 0.
+        if normal_count == u32::MAX || last_texture_group_declared_zero {
             let bbox = cur.read_bbox()?;
             is_empty_placeholder = true;
             chunks.push(Ms3Chunk {
@@ -549,7 +576,7 @@ mod tests {
             for w in [3u32, 3, 1, 0, 0, 0, 0, 0] {
                 b.extend_from_slice(&w.to_le_bytes());
             }
-            if vertex_flags == 0x1 {
+            if vertex_flags == 0x1 || vertex_flags == 0x1_0001 {
                 for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
                     for f in p {
                         b.extend_from_slice(&f.to_le_bytes());
@@ -565,6 +592,9 @@ mod tests {
                         b.extend_from_slice(&0.5f32.to_le_bytes());
                         b.extend_from_slice(&0.5f32.to_le_bytes());
                     }
+                    if vertex_flags == 0x1_0001 {
+                        b.extend_from_slice(&[0x11, 0x22, 0x33, 0xFF]);
+                    }
                 }
             } else {
                 for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
@@ -574,15 +604,15 @@ mod tests {
                 }
                 for (i, uv) in [[0.0f32, 0.0], [1.0, 0.0], [0.0, 1.0]].iter().enumerate() {
                     b.extend_from_slice(&(i as u32).to_le_bytes());
-                    if vertex_flags == 0x1_0000 {
-                        // BGRA = (0x11, 0x22, 0x33, 0xFF) -> RGBA = (0x33, 0x22, 0x11, 0xFF)
-                        b.extend_from_slice(&[0x11, 0x22, 0x33, 0xFF]);
-                    }
                     b.extend_from_slice(&uv[0].to_le_bytes());
                     b.extend_from_slice(&uv[1].to_le_bytes());
                     if has_lightmap != 0 {
                         b.extend_from_slice(&0.25f32.to_le_bytes());
                         b.extend_from_slice(&0.75f32.to_le_bytes());
+                    }
+                    if vertex_flags == 0x1_0000 {
+                        // BGRA = (0x11, 0x22, 0x33, 0xFF) -> RGBA = (0x33, 0x22, 0x11, 0xFF)
+                        b.extend_from_slice(&[0x11, 0x22, 0x33, 0xFF]);
                     }
                 }
             }
@@ -611,6 +641,7 @@ mod tests {
             (0x1_0000, 1, 1, Ms3VertexFormat::PosColorUvLightmap),
             (0x1, 0, 1, Ms3VertexFormat::PosNormalUv),
             (0x1, 1, 1, Ms3VertexFormat::PosNormalUvLightmap),
+            (0x1_0001, 0, 1, Ms3VertexFormat::PosNormalColorUv),
         ];
         for (flags, lm, chunks, expected_fmt) in cases {
             let raw = build_synthetic_ms3(flags, lm, chunks);
@@ -618,13 +649,13 @@ mod tests {
             assert_eq!(parsed.vertex_format, expected_fmt);
             assert_eq!(parsed.chunks.len(), chunks as usize);
             assert_eq!(parsed.primary_textures(), &["sample_diff.dds"]);
-            if flags == 0x1_0000 {
+            if flags == 0x1_0000 || flags == 0x1_0001 {
                 assert_eq!(
                     parsed.chunks[0].vertices[0].color_rgba,
                     Some([0x33, 0x22, 0x11, 0xFF])
                 );
             }
-            if flags == 0x1 {
+            if flags == 0x1 || flags == 0x1_0001 {
                 assert_eq!(parsed.chunks[0].vertices[0].normal, Some([0.0, 0.0, 1.0]));
             }
         }

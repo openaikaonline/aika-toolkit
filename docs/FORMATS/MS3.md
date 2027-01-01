@@ -56,18 +56,19 @@ Two storage paradigms are used depending on `vertex_flags`:
    - First: `position_count x [f32; 3]` raw positions (`12` B each).
    - Second: `vertex_count` interleaved vertex records referencing `pos_idx: u32` into the position table.
 
-2. **Split-Stream Direct Layouts (`vertex_flags = 0x1`)**:
+2. **Split-Stream Direct Layouts (`vertex_flags = 0x1` or `0x10001`)**:
    - First: `vertex_count x ([f32; 3] pos, [f32; 3] normal)` (`24` B each).
-   - Second: `vertex_count` UV records (`8` B or `16` B each).
+   - Second: `vertex_count` UV records (`8` B or `16` B each); `0x10001` uses `12` B `(u, v, bgra)`.
 
 | Variant Name | `vertex_flags` | `has_lightmap` | Stream Layout | Bytes / Vertex | Observed Count (Client A / B) |
 | :--- | :---: | :---: | :--- | ---: | :---: |
 | `pos_uv` | `0x0` | `0` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v)` | 12 B (+pos) | 126 / 120 |
 | `pos_uv_lightmap` | `0x0` | `1` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v, f32 lu, f32 lv)` | 20 B (+pos) | 921 / 924 |
-| `pos_color_uv` | `0x10000` | `0` | `npos*12` + `nvert * (u32 pos_idx, u32 bgra, f32 u, f32 v)` | 16 B (+pos) | 419 / 430 |
-| `pos_color_uv_lightmap` | `0x10000` | `1` | `npos*12` + `nvert * (u32 pos_idx, u32 bgra, f32 u, f32 v, f32 lu, f32 lv)` | 24 B (+pos) | 137 / 137 |
+| `pos_color_uv` | `0x10000` | `0` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v, u32 bgra)` | 16 B (+pos) | 419 / 430 |
+| `pos_color_uv_lightmap` | `0x10000` | `1` | `npos*12` + `nvert * (u32 pos_idx, f32 u, f32 v, f32 lu, f32 lv, u32 bgra)` | 24 B (+pos) | 137 / 137 |
 | `pos_normal_uv` | `0x1` | `0` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v)` | 32 B | 1,273 / 1,248 |
 | `pos_normal_uv_lightmap` | `0x1` | `1` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v, f32 lu, f32 lv)` | 40 B | 3 / 3 |
+| `pos_normal_color_uv` | `0x10001` | `0` | `nvert * (pos[3], nrm[3])` + `nvert * (f32 u, f32 v, u32 bgra)` | 36 B | 0 / 0 (client-supported) |
 
 Vertex colors (`bgra`) are stored in Direct3D 9 `D3DCOLOR` byte order (`[B, G, R, A]` in little-endian memory) and swizzled to `[R, G, B, A]` for glTF `COLOR_0`.
 
