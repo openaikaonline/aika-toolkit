@@ -2,15 +2,15 @@
 //! consolidated animation cache (`Ani/An2Chunk.bin`).
 //!
 //! Layout (`[CONFIRMED]` on 100% of files across both official clients):
-//! - `.an2` header: `76` bytes (`19 x u32`): `version` (`2` or `3`), `skeleton_bone_count`,
+//! - `.an2` header: `76` bytes (`19 x u32`): `version` (`2` or `3`), `total_node_count`,
 //!   `num_frames`, `animated_bone_count`, `event_count`, and `14` event/metadata words.
 //! - `.an2` keyframes: `num_frames * animated_bone_count` frame-major records:
 //!   - v2 (`28 B`): `translation[3]`, `rotation_xyzw[4]` (scale = `[1, 1, 1]`).
 //!   - v3 (`40 B`): `scale[3]`, `translation[3]`, `rotation_xyzw[4]`.
-//! - `An2Chunk.bin`: `skeleton_capacity` sequential skeleton blocks, each with a `22,544`-byte
+//! - `An2Chunk.bin`: `skeleton_capacity` sequential skeleton blocks, each with a `22,540`-byte
 //!   header (`u32 bone_count`, `u32 frames[256]`, event tables, `u32 trans_bytes @22532`,
-//!   `u32 scale_bytes @22536`, `u32 unk_0x580C @22540`) followed by split-stream payload
-//!   (`trans_bytes + (trans_bytes / 12) * 16 + scale_bytes`).
+//!   `u32 scale_bytes @22536`) followed by split-stream payload
+//!   (`scale stream`, `trans stream`, `u32 rot_bytes`, `rot stream`).
 //!
 //! No `unwrap()`, no `unsafe`. All errors carry byte offsets.
 
@@ -21,8 +21,9 @@ use thiserror::Error;
 /// Fixed `.an2` header size (`19 x u32 = 76` bytes).
 pub const AN2_HEADER_SIZE: usize = 76;
 
-/// Fixed per-skeleton header size in `Ani/An2Chunk.bin`.
-pub const AN2_CHUNK_SKEL_HEADER_SIZE: usize = 22_544;
+/// Fixed per-skeleton header size in `Ani/An2Chunk.bin` (before the scale/trans
+/// streams and the stored rotation-stream length).
+pub const AN2_CHUNK_SKEL_HEADER_SIZE: usize = 22_540;
 
 /// Default animation playback frame rate (`30.0` FPS, standard Direct3D / 3ds Max sampling).
 pub const AN2_DEFAULT_FPS: f32 = 30.0;
@@ -43,6 +44,12 @@ pub enum An2Error {
     TrailingBytes { offset: usize, remaining: usize },
     #[error("invalid An2Chunk.bin trans_bytes={trans_bytes} at offset 0x{offset:X} (must be multiple of 12)")]
     InvalidChunkAlignment { offset: usize, trans_bytes: u32 },
+    #[error("invalid An2Chunk.bin rotation stream length {stored} at offset 0x{offset:X} (expected {expected})")]
+    InvalidChunkRotationLength {
+        offset: usize,
+        stored: u32,
+        expected: u32,
+    },
 }
 
 /// One packed 5-byte animation event record at `.an2` header offset `0x14..0x3C`
@@ -69,7 +76,9 @@ pub struct An2TrailWindow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct An2Header {
     pub version: u32,
-    pub skeleton_bone_count: u32,
+    /// Per-clip total node count (keyed bones plus helper nodes), not a rig-wide
+    /// skeleton bone count; the client reads and discards this word.
+    pub total_node_count: u32,
     pub num_frames: u32,
     pub animated_bone_count: u32,
     pub event_count: u32,
@@ -101,7 +110,10 @@ impl An2File {
     /// Returns the keyframe sample for `(frame, bone)`.
     pub fn key(&self, frame: usize, bone: usize) -> Option<&An2Key> {
         let nb = self.header.animated_bone_count as usize;
-        self.keys.get(frame * nb + bone)
+        if frame >= self.header.num_frames as usize || bone >= nb {
+            return None;
+        }
+        self.keys.get(frame.checked_mul(nb)?.checked_add(bone)?)
     }
 
     /// Extracts event trigger frames (`<= num_frames`) from the packed 5-byte header events.
@@ -177,7 +189,7 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
             found: version,
         });
     }
-    let skeleton_bone_count = rd_u32(data, 4)?;
+    let total_node_count = rd_u32(data, 4)?;
     let num_frames = rd_u32(data, 8)?;
     let animated_bone_count = rd_u32(data, 12)?;
     let event_count = rd_u32(data, 16)?;
@@ -208,7 +220,7 @@ fn parse_an2_inner(data: &[u8], allowed_versions: &[u32]) -> Result<An2File, An2
 
     let header = An2Header {
         version,
-        skeleton_bone_count,
+        total_node_count,
         num_frames,
         animated_bone_count,
         event_count,
@@ -379,26 +391,48 @@ pub fn parse_an2_chunk_summary(data: &[u8]) -> Result<An2ChunkSummary, An2Error>
                     need: usize::MAX,
                     len: data.len(),
                 })?;
-        let payload = (trans_bytes as usize)
-            .checked_add(rot_bytes)
+        let rot_length_offset = off
+            .checked_add(AN2_CHUNK_SKEL_HEADER_SIZE)
             .and_then(|v| v.checked_add(scale_bytes as usize))
+            .and_then(|v| v.checked_add(trans_bytes as usize))
             .ok_or(An2Error::UnexpectedEof {
                 offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
                 need: usize::MAX,
                 len: data.len(),
             })?;
+        if rot_length_offset
+            .checked_add(4)
+            .is_none_or(|v| v > data.len())
+        {
+            return Err(An2Error::UnexpectedEof {
+                offset: rot_length_offset,
+                need: 4,
+                len: data.len(),
+            });
+        }
+        let stored_rot_bytes = rd_u32(data, rot_length_offset)?;
+        if stored_rot_bytes != rot_bytes as u32 {
+            return Err(An2Error::InvalidChunkRotationLength {
+                offset: rot_length_offset,
+                stored: stored_rot_bytes,
+                expected: rot_bytes as u32,
+            });
+        }
         let next_off = off
             .checked_add(AN2_CHUNK_SKEL_HEADER_SIZE)
-            .and_then(|v| v.checked_add(payload))
+            .and_then(|v| v.checked_add(scale_bytes as usize))
+            .and_then(|v| v.checked_add(trans_bytes as usize))
+            .and_then(|v| v.checked_add(4))
+            .and_then(|v| v.checked_add(stored_rot_bytes as usize))
             .ok_or(An2Error::UnexpectedEof {
                 offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
-                need: payload,
+                need: 4,
                 len: data.len(),
             })?;
         if next_off > data.len() {
             return Err(An2Error::UnexpectedEof {
                 offset: off + AN2_CHUNK_SKEL_HEADER_SIZE,
-                need: payload,
+                need: stored_rot_bytes as usize,
                 len: data.len(),
             });
         }
@@ -509,15 +543,19 @@ mod tests {
                 }]
             );
             assert_eq!(parsed.key(0, 0).expect("k0").scale, [1.0, 1.0, 1.0]);
+            assert!(parsed.key(0, 3).is_none());
+            assert!(parsed.key(4, 0).is_none());
         }
     }
 
     #[test]
     fn parses_synthetic_an2_chunk_and_rejects_bad_an2() {
-        let mut chunk = vec![0u8; AN2_CHUNK_SKEL_HEADER_SIZE + 2 * 3 * 28];
+        let mut chunk = vec![0u8; AN2_CHUNK_SKEL_HEADER_SIZE + 2 * 3 * 28 + 4];
         chunk[0..4].copy_from_slice(&2u32.to_le_bytes());
         chunk[4..8].copy_from_slice(&3u32.to_le_bytes());
         chunk[22_532..22_536].copy_from_slice(&(2u32 * 3 * 12).to_le_bytes());
+        chunk[22_540 + 2 * 3 * 12..22_544 + 2 * 3 * 12]
+            .copy_from_slice(&(2u32 * 3 * 16).to_le_bytes());
         let sum = parse_an2_chunk_summary(&chunk).expect("valid chunk");
         assert_eq!(sum.active_skeletons, 1);
         assert_eq!(sum.total_clips, 1);

@@ -13,7 +13,7 @@ Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` 
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | `2` (`28 B/key`, no scale) or `3` (`40 B/key`, with scale), checked against `profile.formats.an2.versions`. |
-| `0x04` | `u32` | `skeleton_bone_count` | `[CONFIRMED]` | Total bone/helper count of the authored rig (may exceed `.bon` count, e.g. `76` vs `68` on `CH01`). |
+| `0x04` | `u32` | `total_node_count` | `[CONFIRMED]` | Per-clip total node count (keyed bones plus helper nodes), not a rig-wide skeleton bone count. The client reads and discards this word; the same skeleton varies per clip (e.g. `CH01` stores `76` and `68`). |
 | `0x08` | `u32` | `num_frames` | `[CONFIRMED]` | Number of uniformly sampled frames (`30.0` FPS default, configurable via `--fps` with optional per-skeleton speed override from `BoneAniList + 0x4AC`). |
 | `0x0C` | `u32` | `animated_bone_count` | `[CONFIRMED]` | Number of keyframed bones (`0..animated_bone_count - 1`), matching the owning `.bon` bone count (`68` on `CH01`). |
 | `0x10` | `u32` | `event_count` | `[CONFIRMED]` | Number of active animation events (`0..=8`; `644` clips / `828` events in Client A and `674` clips / `857` events in Client B). |
@@ -72,8 +72,10 @@ Verified mathematically (`S * R(q) * S == R([-qx, -qy, qz, qw])`), via rest-pose
 | `0x4804` | `4,096` B | `trail_windows[256][4]` | `[CONFIRMED]` | Per-clip weapon-trail windows (`256 × 4 × 4` B). |
 | `0x5804` (`22,532`) | `4` B | `trans_bytes` | `[CONFIRMED]` | Byte size of split-stream translations (`bone_count * sum(frames) * 12`). |
 | `0x5808` (`22,536`) | `4` B | `scale_bytes` | `[CONFIRMED]` | Byte size of split-stream scales (`0` for v2 skeletons; equals `trans_bytes` for v3 skeletons). |
-| `0x580C` (`22,540`) | `4` B | `unk_0x580C` | `[CONFIRMED-UNUSED]` | Per-slot header word: `0` in v2 slots and float-like `1.0` for v3 slots; the purpose is not resolved. The header is `22,544` B (`0x5810`). |
-| `0x5810` (`22,544`) | payload | `keyframe_streams` | `[CONFIRMED]` | Optional `scale_stream` (`scale_bytes` when v3), then `trans_stream` (`trans_bytes`), then `rot_stream` (`(trans_bytes / 12) * 16` bytes). There is no `rot_bytes: u32` prefix inside the payload. |
+| `0x580C` (`22,540`) | payload | `scale_stream` | `[CONFIRMED]` | Optional scale stream (`scale_bytes` B; v3 only). The header is `22,540` B (`0x580C`); the first payload word is not an unknown header word. |
+| after `scale_stream` | payload | `trans_stream` | `[CONFIRMED]` | Translation stream (`trans_bytes` B). |
+| after `trans_stream` | `4` B | `rot_bytes` | `[CONFIRMED]` | Stored rotation-stream length, equal to `(trans_bytes / 12) * 16` on all checked slots. |
+| after `rot_bytes` | payload | `rot_stream` | `[CONFIRMED]` | Rotation stream (`rot_bytes` B). |
 
 ---
 
