@@ -14,7 +14,7 @@
 
 - **`UI/strdef<suffix>.bin`** (`396,288` B): `3,096 × 128 B` CP1252 null-terminated strings (`2,565` active in Client A, `2,559` in Client B). Exported verbatim to `strdef.json` without translation.
 - **`UI/UITextureList.bin`** (`66,560` B): `256 × 260 B` (`MAX_PATH`) UI texture references (`169` active in A, `166` in B).
-- **`UI/CharInfo01..06.dat`, `UI/Story.dat`**: CP1252 text lines prefixed with 6-digit hex RGB colors (`RRGGBB text`); the separator may be a tab. `Story.dat` includes an empty `AAAAAA` line. Both files exist in both clients.
+- **`UI/CharInfo01..06.dat`, `UI/Story.dat`**: CP1252 text lines prefixed with 6-digit hex RGB colors followed by a single space (`RRGGBB text`). The client creates an entry only when the 6-digit hex prefix and the space at byte 6 are present; other lines are ignored rather than given a default color. `Story.dat` includes an empty `AAAAAA` line. Both files exist in both clients.
 - **`UI/YPoint.dat` & `UI/YPointL.dat`**: `u32 count` + `count × 12 B` `(i32, i32, i32)` world-map waypoint nodes and links (`453` and `614` entries in the reference client).
 
 ## 3. UI Scene Layouts (`UI/LoginScene*.bin`, `SelCharScene*.bin`, `FieldScene*.bin`) `[CONFIRMED]`

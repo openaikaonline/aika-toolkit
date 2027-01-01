@@ -247,11 +247,6 @@ pub fn parse_colored_text_dat_with_profile(
                 color_hex: s[..6].to_string(),
                 text: s[7..].to_string(),
             });
-        } else {
-            out.push(ColoredTextLine {
-                color_hex: "FFFFFF".to_string(),
-                text: s.to_string(),
-            });
         }
     }
     (out, counts)
@@ -507,7 +502,8 @@ mod tests {
         assert_eq!(parsed[0].id, 1);
         assert_eq!(parsed[0].text, "Hello");
 
-        let lines = parse_colored_text_dat(b"AAFFAA Warrior\r\nFFFFFF Line 2\n");
+        let lines =
+            parse_colored_text_dat(b"AAFFAA Warrior\r\nFFFFFF Line 2\nnot a colored line\n");
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].color_hex, "AAFFAA");
         assert_eq!(lines[0].text, "Warrior");
