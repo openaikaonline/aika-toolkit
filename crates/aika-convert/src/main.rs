@@ -377,8 +377,7 @@ enum Commands {
         dry_run: bool,
     },
 
-    /// Build a 100% coverage report for the asset tree and optionally preserve
-    /// files that no decoder currently handles byte-for-byte.
+    /// Inventory the asset tree and optionally preserve source files byte-for-byte.
     Assets {
         /// Output directory (default: `<output_dir>/assets/`).
         #[arg(short, long)]
@@ -387,6 +386,10 @@ enum Commands {
         /// Copy `raw`/`source` files to `<out>/raw/` preserving their paths.
         #[arg(long)]
         copy_raw: bool,
+
+        /// Copy every regular source file to `<out>/raw/`, including metadata.
+        #[arg(long)]
+        copy_all: bool,
 
         /// Also copy metadata files (`desktop.ini`, `vssver.scc`).
         #[arg(long)]
@@ -1841,6 +1844,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
         Commands::Assets {
             out,
             copy_raw,
+            copy_all,
             copy_metadata,
         } => {
             let resolved = resolve_client(
@@ -1849,11 +1853,12 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 cli.config.as_deref(),
             )?;
             let out = out.unwrap_or_else(|| base_output_dir(Some(&resolved)).join("assets"));
-            let rep = aika_convert::assets::export_asset_coverage(
+            let rep = aika_convert::assets::export_asset_coverage_with_copy_all(
                 &resolved.path,
                 &out,
                 copy_raw,
                 copy_metadata,
+                copy_all,
             )?;
             let report_path = out.join("assets-coverage.json");
             write_json(&report_path, &rep)?;
@@ -1862,7 +1867,7 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
             rep.total_files, rep.total_bytes, rep.by_handler, rep.by_action, rep.unclassified
         );
             println!("Report: {}", report_path.display());
-            if copy_raw {
+            if copy_raw || copy_all || copy_metadata {
                 println!("Raw copies: {}", out.join("raw").display());
             }
             Ok(())

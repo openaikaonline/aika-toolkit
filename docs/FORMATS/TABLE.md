@@ -107,7 +107,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x120` | `u32` | `price_gold` | `[OUT-OF-SCOPE]` | Server-structured gold price |
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price (server struct name: `SellPrince`) |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price (server struct name: `Null_0`) |
-| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is the unparsed u32 at `0x14C`. The JSON name is historical |
+| `0x12C` | `u16` | `class_mask` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is exported as `class_bitmask` at `0x14C`. The JSON name is historical |
 | `0x12E` | `u16` | `mesh_id_equip` | `[CONFIRMED]` | Client `SkinIndex` (1-based; the client stores `value - 1` as the actor skin index and reports "Wrong SkinIndex" when negative). It is not a mesh id and not `Objects/MeshList.bin`; the JSON name is historical |
 | `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | First of four equipment mesh ids at `0x130..0x136`; the client selects them per equipment/body part |
 | `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Remaining equipment mesh ids (`0x132`, `0x134`, `0x136`) |
@@ -118,6 +118,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x144` | `u16` | `set_id` | `[CONFIRMED]` | `Conjunto`/appearance group (0..255); the client reads the low byte as an equipment color/tint in the actor model and as a gate for the special-effect tooltip. It is not the stat-set id indexed by `UI/SetItem.bin` |
 | `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
+| `0x14C` | `u32` | `class_bitmask` | `[CONFIRMED]` | Client class bitmask; distinct from the historical `class_mask` composite at `0x12C` |
 | `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
 | `0x166` | `u16` | `atk_fis` | `[CONFIRMED]` | Physical attack (`ATKFis`) |
 | `0x168` | `u16` | `def_fis` | `[CONFIRMED]` | Physical defense (`DefFis`) |

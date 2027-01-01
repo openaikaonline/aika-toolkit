@@ -1463,6 +1463,7 @@ mod tests {
             buy_price: 0,
             sell_price: 0,
             class_mask,
+            class_bitmask: 0,
             mesh_id_equip: 0,
             mesh_id_variant: mv,
             mesh_variants_extra: [0; 3],

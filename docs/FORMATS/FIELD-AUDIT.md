@@ -35,7 +35,7 @@ Method: read the current Rust structs/parsers, the current-client decompile (`AI
 Most are intentionally not renamed in this commit because the table JSON is consumed by the server item/skill presentation import; renaming those needs a coordinated server/runtime change. The doc comments and format docs already state the correct meaning.
 | Area | Struct.field | Proposed correction |
 |---|---|---|
-| tables | `ItemRecord.class_mask` | `class_requirement` (server class+rank composite); the real class bitmask is the unparsed u32 at 0x14C |
+| tables | `ItemRecord.class_mask` | `class_requirement` (server class+rank composite); the separate u32 bitmask at 0x14C is now exported as `class_bitmask` |
 | tables | `ItemRecord.mesh_id_equip` | `skin_index` (1-based client SkinIndex) |
 | tables | `ItemRecord.mesh_id_variant` | `mesh_ids[0]` (first of four equipment mesh IDs) |
 | tables | `ItemRecord.mesh_variants_extra` | `mesh_ids[1..4]` (remaining equipment mesh IDs) |

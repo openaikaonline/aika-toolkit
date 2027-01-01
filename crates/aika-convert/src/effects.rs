@@ -902,35 +902,54 @@ pub fn export_effect_samples(
         "mob_effects.json",
         parse_mob_effects,
     )?;
-    // Also export full structured JSON tables for DecalEffect, TailEffect, and PartEffect.
-    if let Ok(raw) = fs::read(eff.join("DecalEffect.bin")) {
-        if let Ok(recs) = parse_decal_effects(&raw) {
-            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
-                let _ = fs::write(out_dir.join("decal_effects.json"), jt);
-            }
-        }
-    }
-    if let Ok(raw) = fs::read(eff.join("TailEffect.bin")) {
-        if let Ok(recs) = parse_tail_effects(&raw) {
-            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
-                let _ = fs::write(out_dir.join("tail_effects.json"), jt);
-            }
-        }
-    }
-    if let Ok(raw) = fs::read(eff.join("PartEffect.bin")) {
-        if let Ok(recs) = parse_part_effects(&raw) {
-            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
-                let _ = fs::write(out_dir.join("part_effects.json"), jt);
-            }
-        }
-    }
-    if let Ok(raw) = fs::read(eff.join("SkillEffect.bin")) {
-        if let Ok(recs) = parse_skill_effects(&raw) {
-            if let Ok(jt) = serde_json::to_string_pretty(&recs) {
-                let _ = fs::write(out_dir.join("skill_effects.json"), jt);
-            }
-        }
-    }
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "MeshEffects.bin",
+        "mesh_effects.json",
+        parse_mesh_effects,
+    )?;
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "BillEffect.bin",
+        "bill_effects.json",
+        parse_bill_effects,
+    )?;
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "DecalEffect.bin",
+        "decal_effects.json",
+        parse_decal_effects,
+    )?;
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "TailEffect.bin",
+        "tail_effects.json",
+        parse_tail_effects,
+    )?;
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "PartEffect.bin",
+        "part_effects.json",
+        parse_part_effects,
+    )?;
+    export_effect_table(
+        &eff,
+        out_dir,
+        &mut manifest,
+        "SkillEffect.bin",
+        "skill_effects.json",
+        parse_skill_effects,
+    )?;
 
     if !manifest.entries().is_empty() {
         write_manifest_json(&manifest, out_dir)?;

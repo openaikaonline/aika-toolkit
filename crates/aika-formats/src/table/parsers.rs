@@ -120,8 +120,7 @@ pub struct ItemRecord {
     /// Gold sell price confirmed in the client UI (server struct name: `Null_0`).
     pub sell_price: u32,
     /// Server `Classe` composite at 0x12C (class tens plus rank units), not a
-    /// bitmask; the client compares `value / 10` with the player's class. The
-    /// real class bitmask is the u32 at 0x14C, which is not decoded yet.
+    /// bitmask; the client compares `value / 10` with the player's class.
     pub class_mask: u16,
     /// Client `SkinIndex` at 0x12E (1-based; the client stores
     /// `value - 1` as the actor skin index). It is not a
@@ -147,6 +146,8 @@ pub struct ItemRecord {
     pub expires: bool,
     /// Stored minimum level.
     pub min_level: u16,
+    /// Client class bitmask stored at offset `0x14C`, distinct from `class_mask`.
+    pub class_bitmask: u32,
     /// Stored duration value; its unit and interpretation are not established here.
     pub duration: u32,
     /// Stored physical attack value.
@@ -274,6 +275,7 @@ pub fn parse_item_list_with_policy(
             set_id: rd_u16(rec, 0x144),
             expires: rd_u8(rec, 0x148) != 0,
             min_level: rd_u16(rec, 0x14A),
+            class_bitmask: rd_u32(rec, 0x14C),
             duration: rd_u32(rec, 0x150),
             atk_fis: rd_u16(rec, 0x166),
             def_fis: rd_u16(rec, 0x168),
@@ -1667,6 +1669,28 @@ pub fn parse_setitem_effect_records(raw: &[u8]) -> Vec<SetitemEffectRecord> {
 #[cfg(test)]
 mod extra_bin_tests {
     use super::*;
+
+    #[test]
+    fn item_class_bitmask_is_distinct_from_the_historical_class_composite() {
+        let registry = aika_profile::ProfileRegistry::load_builtins().unwrap();
+        let mut profile = registry.get("header12_suffix6_sl304").unwrap().clone();
+        profile.table_container.header_len = 0;
+        profile.tables.item_list.cipher = "none".into();
+        profile.tables.item_list.checksum = "none".into();
+        for record_size in [448, 464] {
+            profile.tables.item_list.record_size = record_size;
+            let mut raw = vec![0u8; record_size * 2];
+            let rec = &mut raw[record_size..];
+            rec[0] = b'A';
+            rec[0x12c..0x12e].copy_from_slice(&0x1234u16.to_le_bytes());
+            rec[0x14c..0x150].copy_from_slice(&0x8765_4321u32.to_le_bytes());
+            let table = parse_item_list(&raw, &profile).unwrap();
+            assert_eq!(table.records.len(), 1);
+            assert_eq!(table.records[0].id, 1);
+            assert_eq!(table.records[0].class_mask, 0x1234);
+            assert_eq!(table.records[0].class_bitmask, 0x8765_4321);
+        }
+    }
 
     #[test]
     fn parses_map_names_and_tree_scales() {

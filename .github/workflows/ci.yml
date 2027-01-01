@@ -76,6 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Check for personal local paths
+        run: |
+          python3 tools/check_local_paths.py
+          python3 -m unittest discover -s tests -p 'test_local_paths.py'
       - name: Check relative markdown links
         run: |
           python3 - <<'PY'

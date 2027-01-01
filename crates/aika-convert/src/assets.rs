@@ -197,7 +197,41 @@ pub fn export_asset_coverage(
     copy_raw: bool,
     copy_metadata: bool,
 ) -> Result<AssetCoverageReport, crate::ConvertError> {
+    export_asset_coverage_with_copy_all(client_dir, out_dir, copy_raw, copy_metadata, false)
+}
+
+/// Builds a coverage report and optionally preserves every regular source file.
+///
+/// When `copy_all` is enabled, the output and resolved asset roots must be
+/// disjoint. This prevents generated files from overlapping source data.
+pub fn export_asset_coverage_with_copy_all(
+    client_dir: &Path,
+    out_dir: &Path,
+    copy_raw: bool,
+    copy_metadata: bool,
+    copy_all: bool,
+) -> Result<AssetCoverageReport, crate::ConvertError> {
     let asset_root = aika_profile::asset_layout::asset_root(client_dir);
+    if copy_all {
+        fs::create_dir_all(out_dir).map_err(|source| crate::ConvertError::Io {
+            path: out_dir.to_path_buf(),
+            source,
+        })?;
+        let source_root =
+            fs::canonicalize(&asset_root).map_err(|source| crate::ConvertError::Io {
+                path: asset_root.clone(),
+                source,
+            })?;
+        let output_root = fs::canonicalize(out_dir).map_err(|source| crate::ConvertError::Io {
+            path: out_dir.to_path_buf(),
+            source,
+        })?;
+        if output_root.starts_with(&source_root) || source_root.starts_with(&output_root) {
+            return Err(crate::ConvertError::InvalidArgument(
+                "--copy-all requires disjoint output and asset roots".into(),
+            ));
+        }
+    }
     let mut files = Vec::new();
     walk(&asset_root, &mut files).map_err(|source| crate::ConvertError::Io {
         path: asset_root.clone(),
@@ -235,8 +269,9 @@ pub fn export_asset_coverage(
         total_bytes += size;
         *by_handler.entry(handler.to_string()).or_insert(0) += 1;
         *by_action.entry(action.to_string()).or_insert(0) += 1;
-        if (action == "copy" && copy_raw) || (action == "skip" && copy_metadata) {
-            let dst = out_dir.join("raw").join(&rel);
+        if copy_all || (action == "copy" && copy_raw) || (action == "skip" && copy_metadata) {
+            let relative_path = path.strip_prefix(&asset_root).unwrap_or(path);
+            let dst = out_dir.join("raw").join(relative_path);
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent).map_err(|source| crate::ConvertError::Io {
                     path: parent.to_path_buf(),
@@ -272,6 +307,71 @@ pub fn export_asset_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_all_preserves_every_classification_and_rejects_overlapping_roots() {
+        let base = std::env::temp_dir().join(format!("aika-assets-all-{}", std::process::id()));
+        fs::create_dir(&base).unwrap();
+        for (layout, prefix) in [("original", ""), ("alternative", "Assets/")] {
+            let client = base.join(layout);
+            let asset_root = if prefix.is_empty() {
+                client.clone()
+            } else {
+                client.join("Assets")
+            };
+            let out = base.join(format!("{layout}-out"));
+            let fixtures: [(&str, &[u8]); 5] = [
+                (
+                    if prefix.is_empty() {
+                        "Sound/unknown.bin"
+                    } else {
+                        "Sounds/unknown.bin"
+                    },
+                    b"not audio",
+                ),
+                (
+                    if prefix.is_empty() {
+                        "Effect/EffectEdge.bin"
+                    } else {
+                        "Effects/EffectEdge.bin"
+                    },
+                    b"effect",
+                ),
+                ("UI/SomeScene.bin", b"scene"),
+                ("UI/desktop.ini", b"metadata"),
+                ("Other/raw.bin", b"raw"),
+            ];
+            for (relative, bytes) in fixtures {
+                let path = asset_root.join(relative);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, bytes).unwrap();
+            }
+            let report =
+                export_asset_coverage_with_copy_all(&client, &out, false, false, true).unwrap();
+            assert_eq!(report.total_files, fixtures.len());
+            for (relative, bytes) in fixtures {
+                let entry = report.entries.iter().find(|e| e.path == relative).unwrap();
+                let copied = fs::read(out.join("raw").join(relative)).unwrap();
+                assert_eq!(copied, bytes);
+                assert_eq!(entry.sha256, sha256_hex(&copied));
+            }
+            assert!(matches!(
+                export_asset_coverage_with_copy_all(
+                    &client,
+                    &asset_root.join("out"),
+                    false,
+                    false,
+                    true
+                ),
+                Err(crate::ConvertError::InvalidArgument(_))
+            ));
+            assert!(matches!(
+                export_asset_coverage_with_copy_all(&client, &base, false, false, true),
+                Err(crate::ConvertError::InvalidArgument(_))
+            ));
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn mob_effect_classification_is_case_insensitive_and_folder_specific() {

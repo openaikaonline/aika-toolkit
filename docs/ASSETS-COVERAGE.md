@@ -41,6 +41,10 @@ aika-convert assets --client-dir <AikaClient> -o out/assets
 # report + byte-exact preservation of files that no decoder handles yet
 aika-convert assets --client-dir <AikaClient> -o out/assets --copy-raw
 
+# preserve every traversed regular file, regardless of classification
+# choose an output directory disjoint from the asset root
+aika-convert assets --client-dir <AikaClient> -o out/assets --copy-all
+
 # standalone textures are decoded by the texture command/pipeline
 aika-convert texture <AikaClient>/Assets/Environment/<file>.dds -o out/textures
 aika-convert texture <AikaClient>/Assets/UI/<file>.tga -o out/textures
@@ -62,13 +66,18 @@ Only `copy` entries are copied by `--copy-raw`, so a file classified as
 uses it as input. See [Extraction coverage audit](EXTRACTION-COVERAGE.md) for
 reproduced examples and current command limitations.
 
+`--copy-all` instead preserves every regular file traversed under `<out>/raw/`,
+including metadata and files classified `convert` or `inventory`. The output
+and asset roots must be disjoint. Symbolic links are not traversed. This is a
+byte-preserving copy, not structured decoding or semantic field coverage.
+
 For both `Effect/MobEffect.bin` and `Assets/Effects/MobEffect.bin`, the report
 lists handler `effect`, command `effects` and action `convert`. The `--copy-raw`
 pass skips this table. Run `aika-convert effects` to write `mob_effects.json`.
 
 ### Verified result on the reference AikaClient (before MobEffect support)
 
-`--client-dir C:\Users\ramon\Projects\Aika\Current\AikaClient`:
+Reference installation supplied through `--client-dir <client-root>`:
 
 - **28,536 files**, **3,173,630,695 bytes**, **0 unclassified**
 - Actions: **27,929 convert**, **65 inventory**, **538 copy**, **4 skip**

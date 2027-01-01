@@ -8,7 +8,7 @@ Summary of all supported asset formats, coverage across both official reference 
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
 | Index / Legend | [README.md](FORMATS/README.md) | — | 1 | 1 | 1 | 2 | — |
 | Textures (`.jit`: BC1/2/3/7, `JT45`, TGA) | [JIT.md](FORMATS/JIT.md) | `12,061/12,062` & `12,109/12,110` (`100%` valid; `1` corrupt `JT3\0`) | 14 | 0 | 0 | 0 | Synthetic unit + proptest + `golden_jit` + `golden_effects_ui` |
-| Encrypted Tables (`.bin`) | [TABLE.md](FORMATS/TABLE.md) | `100%` checksum & round-trip across 12 tables | 125 | 7 | 36 | 2 | Synthetic unit + proptest + `golden_tables` |
+| Encrypted Tables (`.bin`) | [TABLE.md](FORMATS/TABLE.md) | `100%` checksum & round-trip across 12 tables | 126 | 7 | 36 | 2 | Synthetic unit + proptest + `golden_tables` |
 | Static Meshes (`.MS3`) | [MS3.md](FORMATS/MS3.md) | `2,879/2,879` & `2,862/2,862` (`100%`) | 29 | 1 | 0 | 1 | Synthetic unit + proptest + `golden_ms3` + Khronos + Blender |
 | Skeletons (`.bon`) | [BON.md](FORMATS/BON.md) | `152/152` & `154/154` (`100%`) | 4 | 0 | 0 | 0 | Synthetic unit + proptest + `golden_msh` |
 | Skinned Meshes (`.msh`) | [MSH.md](FORMATS/MSH.md) | `5,937/5,937` & `5,951/5,951` (`100%`, `0` bind-pose errors) | 16 | 0 | 0 | 0 | Synthetic unit + proptest + `golden_msh` + Khronos + Blender |
@@ -20,4 +20,4 @@ Summary of all supported asset formats, coverage across both official reference 
 | Visual Effects (`Effect/*.bin`) | [EFFECTS.md](FORMATS/EFFECTS.md) | `100%` structural parse across `MeshEffects` (624 B), `BillEffect` (352 B), `DecalEffect` (256 B), `TailEffect` (932 B), `PartEffect` (6,820 B), `SkillEffect` (88 B). `MobEffect` (52 B) verified on five distinct samples. | 61 | 0 | 0 | 4 | Synthetic unit + proptest + `mob_effects` + `golden_effects_ui` + Khronos + Blender |
 | UI, Icons, Strings, Audio | [UI.md](FORMATS/UI.md) | `100%` icon coverage (`17,325` / `15,978`), `strdef`, layouts, audio extraction | 6 | 1 | 0 | 0 | Synthetic unit + proptest + `golden_effects_ui` |
 | Runtime Pack (own format) | [RUNTIME-PACK.md](FORMATS/RUNTIME-PACK.md) | — | 0 | 0 | 0 | 0 | Pack tests in `aika-convert` |
-| **Total** | **14 docs** | **100% of valid supported assets** | **348** | **12** | **37** | **15** | **Asset-free CI + `real-assets` (`header12_suffix6_sl304` goldens current; `header12_suffix11_sl72` goldens await official client refresh)** |
+| **Total** | **14 docs** | **100% of valid supported assets** | **349** | **12** | **37** | **15** | **Asset-free CI + `real-assets` (`header12_suffix6_sl304` goldens current; `header12_suffix11_sl72` goldens await official client refresh)** |

@@ -15,6 +15,11 @@ command produced output. `--copy-raw` copies only entries classified `copy`;
 it does not copy entries classified `convert` or `inventory` as a fallback
 when conversion is incomplete or fails.
 
+Use `assets --copy-all` with a disjoint output directory to preserve every
+traversed regular file, including metadata and `convert` or `inventory` entries.
+Symbolic links are not traversed. The resulting raw copies preserve bytes but
+do not establish structured decoding or field semantics.
+
 This distinction was reproduced with three synthetic four-byte files:
 
 | Input | Inventory action and command | Observed result |
@@ -29,12 +34,11 @@ raw bytes when `--copy-raw` succeeds, but is not thereby decoded.
 
 ## Effects and tables
 
-`effects` exports a bounded number of resolved mesh/billboard samples, plus
-full-table JSON for specific effect families. It does not write a complete
-independent export for every input classified `effect`. The full-table JSON
-attempts for Decal, Tail, Part and Skill currently ignore parse, serialization,
-and write failures and are not manifest entries. Contain and Mob exports
-propagate errors and are registered. See [EFFECTS.md](FORMATS/EFFECTS.md).
+`effects` exports a bounded number of resolved mesh/billboard samples and
+full-table JSON for Mesh, Bill, Decal, Tail, Part, Skill, Contain and Mob.
+These table outputs are registered and propagate failures. The decoded fields
+do not represent every source byte, and other inputs classified `effect` do not
+necessarily have an independent export. See [EFFECTS.md](FORMATS/EFFECTS.md).
 
 The `aika-formats` library contains parsers such as `parse_set_item_records`,
 `parse_pack_item_records`, `parse_rand_item_records`, `parse_map_att`,
@@ -46,7 +50,7 @@ actual command and output path before relying on a particular export.
 ## Known field and scene limits
 
 - `ItemRecord.class_mask` is a historical name for a class/rank composite;
-  the documented client class bitmask at `0x14C` is not currently decoded.
+  the distinct client bitmask at `0x14C` is exported as `class_bitmask`.
 - Several set-item and mesh-effect fields have historical names that do not
   match their documented source meaning. Their names remain part of the JSON
   interface; consult [FIELD-AUDIT.md](FORMATS/FIELD-AUDIT.md) before interpreting

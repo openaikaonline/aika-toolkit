@@ -171,17 +171,19 @@ Playback remains outside its scope.
 
 ## 4. glTF 2.0 Export & Approximations
 
-- **MeshEffects and BillEffect**: the command exports up to `--limit` resolved
+- **MeshEffects and BillEffect**: the command exports all nonempty parsed rows
+  to `mesh_effects.json` and `bill_effects.json`, and up to `--limit` resolved
   samples as `.glb` plus JSON sidecars. The sidecar fields are `kind`, `id`,
   mesh and texture IDs and paths, `blend_mode`, `cull_distance`,
   `keyframe_count`, `timing_ms`, `keyframes`, and `approximation_note`.
   Mesh samples use resolved `.MS3` geometry; billboard samples use a textured
   quad. Runtime billboarding and blending behavior are approximations.
-- **PartEffect / TailEffect / DecalEffect / SkillEffect**: when their source
-  table parses successfully, the command attempts to write structured JSON.
-  These four writes are not registered in the manifest and currently suppress
-  parse, serialization, and write failures. `ContainEffect` and `MobEffect`
-  use a separate manifest-aware writer and propagate errors.
+- **PartEffect / TailEffect / DecalEffect / SkillEffect / ContainEffect /
+  MobEffect**: nonempty parsed rows are written to their respective structured
+  JSON files. All eight table exports are registered in the manifest and
+  propagate read, parse, serialization, and write errors. Missing input tables
+  are skipped. JSON includes the fields currently decoded by each parser; it
+  is not a byte-for-byte representation of unparsed data.
 - `--limit 0` disables sample GLBs and their sidecars, not the full-table JSON
-  attempts. Classification as `effect / effects / convert` does not mean that
+  exports. Classification as `effect / effects / convert` does not mean that
   every table is independently exported; see [extraction coverage](../EXTRACTION-COVERAGE.md).
