@@ -5,7 +5,7 @@ Claude Code also reads `CLAUDE.md`, which points here.
 
 ## Project
 
-Profile-driven, open-source Rust toolkit (`aika-inspect`, `aika-convert`) that inspects and converts Aika Online client assets into open formats (PNG, glTF 2.0 `.glb`, JSON). **Unofficial** and unaffiliated with the game's publisher or developers. It contains **zero game files, binaries, textures, meshes, or copyrighted data**; never commit game assets. Users point the tools at their own client installation. Anti-cheat, protection bypasses, and cracks are out of scope.
+Profile-driven, open-source Rust toolkit (`aika-inspect`, `aika-convert`) that inspects and converts Aika Online client assets into open formats (PNG, glTF 2.0 `.glb`, JSON). **Unofficial** and unaffiliated with the game's publisher or developers. It contains no source game client files, binaries, original textures, or meshes. The preview images under `docs/images/` are renders of game artwork and remain the property of their respective owners; never commit source game assets. Users point the tools at their own client installation. Anti-cheat, protection bypasses, and cracks are out of scope.
 
 ## Stack
 
@@ -47,7 +47,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 - UV: **no V-flip**.
 - Animation keys at 30 FPS, `LINEAR`; bone matrix and animation-key transforms are documented there.
 - Terrain heights: `world_y = raw_i16 * 0.1`, `+Y` up.
-- Asset-derived user-visible names use `aika_formats::naming::to_snake_case`; preserve originals in glTF `extras.source_name` and `manifest.json`. Fixed report names (`assets-coverage.json`, `aika-pack.json`) and `--copy-all` raw paths are exceptions.
+- Asset-derived user-visible names use `aika_formats::naming::to_snake_case`; preserve originals in glTF extras and `manifest.json` where the exporter provides them. Fixed report names (`assets-coverage.json`, `aika-pack.json`) and `--copy-all` raw paths are exceptions.
 - Exported JSON/text: UTF-8 without BOM, LF line endings.
 - Document every new format under `docs/FORMATS/` with evidence, not assumptions.
 
@@ -58,7 +58,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 3. Parsers must stay safe and total: no `unsafe`, return typed errors with file/offset context, never panic on malformed input.
 4. Tests must not depend on game files; use synthetic fixtures.
 5. Run the full command list above.
-6. Never commit secrets or game assets.
+6. Never commit secrets or source game assets; only reviewed documentation previews may be checked in.
 
 ## Key docs
 
