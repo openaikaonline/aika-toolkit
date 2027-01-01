@@ -2,14 +2,14 @@
 
 The toolkit reads both client layouts without copying or rewriting the client:
 
-- **Legacy**: `Ani/`, `Texture/`, `Mesh/`, `Effect/`, `Env/`, `Sound/`, `bgm/`, `Shader/`, `Objects/`, `UI/` at the client root.
-- **Current**: everything under `Assets/`, with the folders renamed by the distribution.
+- **Original**: `Ani/`, `Texture/`, `Mesh/`, `Effect/`, `Env/`, `Sound/`, `bgm/`, `Shader/`, `Objects/`, `UI/` at the client root.
+- **Alternative**: everything under `Assets/`, with the folders renamed by the distribution.
 
 `--client-dir` may point to the client root (the folder containing `Assets/`)
 or directly to the `Assets/` folder. Every path lookup resolves to
-`Assets/<target>` when present and falls back to the legacy folder otherwise.
+`Assets/<target>` when present and falls back to the Original folder otherwise.
 
-| Legacy folder | Current folder under `Assets/` |
+| Original folder | Alternative folder under `Assets/` |
 | :--- | :--- |
 | `Ani` | `Animations` |
 | `bgm` | `Music` |
@@ -28,7 +28,7 @@ identified from `Assets/Animations/AniTable.bin`, `BoneAniList.bin`,
 `An2Chunk.bin` and `ValidIndex.bin`; the current AikaClient resolves to
 `header12_suffix11_sl72`. `--profile` remains available as an explicit override.
 
-## Commands on the current layout
+## Commands on the Alternative layout
 
 ```powershell
 # all commands accept the client root or the Assets folder directly
@@ -54,7 +54,7 @@ by `--copy-raw` under `<out>/raw/` and metadata (`vssver.scc`, `desktop.ini`) is
 skipped unless `--copy-metadata` is passed. The report is deterministic and
 always accounts for every file: `total_files = convert + inventory + copy + skip`.
 
-### Verified result on the current AikaClient
+### Verified result on the reference AikaClient
 
 `--client-dir C:\Users\ramon\Projects\Aika\Current\AikaClient`:
 
@@ -79,7 +79,7 @@ decoders.
 
 ## Tests
 
-- `asset_layout` unit tests cover relocated, legacy and direct-`Assets` roots.
+- `asset_layout` unit tests cover Original and Alternative folders, Alternative files and direct-`Assets` roots.
 - `standalone_texture_tests` cover DDS DXT5, TGA and `.jit_old`.
 - The `assets` module test verifies `total = convert + inventory + copy + skip`
   and raw-copy behavior.
@@ -88,7 +88,7 @@ decoders.
 - Real-data checks: 2,742 Environment images decoded (2,736 `.jit` + 6 `.dds`)
   and 224 UI images decoded (217 `.jit` + 6 `.tga` + 1 `.jit_old`) with zero
   failures; all 18 effect tables parsed and one effect exported from the
-  current `Assets/` tree.
+  Alternative `Assets/` tree.
 
 ## Limitations
 

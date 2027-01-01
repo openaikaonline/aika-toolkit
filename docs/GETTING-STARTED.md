@@ -29,7 +29,7 @@ aika-convert --version
 
 `aika-toolkit` has **no built-in default path**. Provide your client root using any of the following (in precedence order):
 
-1. CLI flag: `--client-dir /path/to/your/client` (the client root or the current `Assets/` folder both work)
+1. CLI flag: `--client-dir /path/to/your/client` (the Original client root or the Alternative `Assets/` folder both work)
 2. Environment variable: `AIKA_CLIENT_DIR=/path/to/your/client`
 3. Local config file: copy `aika.example.toml` to `aika.toml` (git-ignored) and edit `[[client]]`:
 
@@ -49,9 +49,9 @@ Verify profile detection before converting:
 aika-inspect profile
 ```
 
-The current distribution stores assets under `Assets/` (`Animations`, `Textures`,
+The Alternative layout stores assets under `Assets/` (`Animations`, `Textures`,
 `Meshes`, `Effects`, `Environment`, `Sounds`, `Music`, `Shaders`, `Objects`, `UI`).
-The toolkit resolves those folders automatically and falls back to the legacy
+The toolkit resolves those folders automatically and falls back to the Original
 top-level layout; asset-only clients are detected from the animation tables even
 when the old `Nation`/`SL`/`ItemList` files are absent. See
 [ASSETS-COVERAGE.md](ASSETS-COVERAGE.md).

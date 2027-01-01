@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - `aika-convert assets`: deterministic per-file coverage report for the asset tree (handler, command, action, size, SHA-256) and optional byte-exact preservation of raw-handled files with `--copy-raw`.
-- Support for the current `Assets/` folder layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the legacy top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
+- Support for the Alternative `Assets/` layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the Original top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
 - Standalone `.dds` (DXT1/3/5 and DX10 BC7), `.tga` and `.jit_old` textures are accepted by `aika-convert texture` and the texture batch pipeline.
 
 ### Changed
@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Map export now applies the generic client's uniform `+0x20` scale to placed objects; `.att` bit 12 is exposed as `FISHING_ALLOWED` (the client's fishing-permission bit).
 
 ### Fixed
-- `aika-convert mesh`, `map`, `effects`, `ui`, `audio`, `animation`, `skin-audit`, `an2-audit`, table and asset lookups now resolve relocated `Assets/` folders instead of assuming legacy root paths.
+- `aika-convert mesh`, `map`, `effects`, `ui`, `audio`, `animation`, `skin-audit`, `an2-audit`, table and asset lookups now resolve Alternative `Assets/` folders instead of assuming Original root paths.
 - Corrected the `.ms3` diffuse-color vertex stream order (`pos_idx, u, v[, lu, lv], bgra`) for FVF `0x142`/`0x242`, added the client-supported `0x152` layout, and matched the client placeholder/chunk-type rules.
 - Fixed `.an2` `An2Chunk.bin` slot header size (22,540 B), validated the stored rotation-stream length, and bounds-checked `An2File::key`.
 - Fixed short `.jit` TGA tails to use the literal `TRUEVISION-XFILE.\0` footer prefix, and stopped UI colored-text parsing from inventing white entries for lines the client ignores.

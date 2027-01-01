@@ -22,7 +22,7 @@ A profile-driven, open-source Rust toolkit (`aika-inspect` and `aika-convert`) f
 | **World Maps** | `.hgt`, `.akm`, `.att`, `.clr`, `z*.dat`, `z*.scl`, `NaviMeshData.nvi` | `glTF 2.0` (`.glb`) + `PNG` + `JSON` | `100%` of sectors, baked splats (`--tile-px`), procedural `GR*` grass |
 | **Visual Effects** | `Effect/*.bin` (`Mesh`, `Bill`, `Decal`, `Tail`, `Part`, `Skill`) | `JSON` + `glTF 2.0` (`.glb`) | `100%` structural decode + curve exports |
 | **UI & Audio** | `ItemIcons*.jit`, `strdef*.bin`, UI scenes, `Sound/*.bin` | `PNG`, `JSON`, `MP3`/`WAV` | `100%` item icon coverage (`17,325` / `15,978`) |
-| **Client layouts & coverage** | Legacy top-level folders or the current `Assets/` tree | coverage JSON + raw copies | `100%` classified (`28,536 / 28,536` files in the current client; opaque files byte-preserved) |
+| **Client layouts & coverage** | Original top-level folders or the Alternative `Assets/` tree | coverage JSON + raw copies | `100%` classified (`28,536 / 28,536` files in the reference client; opaque files byte-preserved) |
 
 ## Install
 

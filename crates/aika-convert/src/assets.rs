@@ -1,10 +1,10 @@
 //! 100% asset-tree coverage report and raw-asset preservation.
 //!
-//! The current client keeps all game files under `Assets/` (the legacy layout
-//! uses top-level folders). This module walks the resolved asset root, assigns
-//! every file to a decoder/handler or to the raw-copy pass, hashes it, and
-//! writes `assets-coverage.json`. With `copy_raw`, files that no decoder
-//! currently handles are copied byte-for-byte under `<out>/raw/`.
+//! The Original layout keeps assets in top-level folders; the Alternative
+//! layout keeps all game files under `Assets/`. This module walks the resolved
+//! asset root, assigns every file to a decoder/handler or to the raw-copy pass,
+//! hashes it, and writes `assets-coverage.json`. With `copy_raw`, files that no
+//! decoder currently handles are copied byte-for-byte under `<out>/raw/`.
 
 use crate::pack::sha256_hex;
 use serde::Serialize;

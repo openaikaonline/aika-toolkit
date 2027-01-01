@@ -1,16 +1,16 @@
 //! Resolution of Aika client assets in both supported on-disk layouts.
 //!
-//! Older clients keep assets in top-level folders (`Ani/`, `Mesh/`, `Texture/`,
-//! `Effect/`, ...). The current distribution moves them under `Assets/` and
-//! renames some folders (`Ani` -> `Animations`, `Texture` -> `Textures`, ...).
-//! Tools resolve a legacy folder or path to the relocated file when present and
-//! otherwise keep the legacy location, so both layouts work without copying or
-//! rewriting the client.
+//! The **Original** layout keeps assets in top-level folders (`Ani/`, `Mesh/`,
+//! `Texture/`, `Effect/`, ...). The **Alternative** layout moves them under
+//! `Assets/` and renames some folders (`Ani` -> `Animations`, `Texture` ->
+//! `Textures`, ...). Tools resolve an Original folder or path to the Alternative
+//! file when present and otherwise keep the Original location, so both layouts
+//! work without copying or rewriting the client.
 
 use std::path::{Path, PathBuf};
 
-/// Legacy top-level folder -> folder under `Assets/`.
-pub const LEGACY_ROOTS: &[(&str, &str)] = &[
+/// Original top-level folder -> Alternative folder under `Assets/`.
+pub const ORIGINAL_ROOTS: &[(&str, &str)] = &[
     ("Ani", "Animations"),
     ("bgm", "Music"),
     ("Effect", "Effects"),
@@ -24,40 +24,42 @@ pub const LEGACY_ROOTS: &[(&str, &str)] = &[
 ];
 
 fn target_for(name: &str) -> Option<&'static str> {
-    LEGACY_ROOTS
+    ORIGINAL_ROOTS
         .iter()
-        .find(|(legacy, _)| name.eq_ignore_ascii_case(legacy))
+        .find(|(original, _)| name.eq_ignore_ascii_case(original))
         .map(|(_, target)| *target)
 }
 
 /// Returns `base/Assets` when that directory exists; otherwise `base` itself
-/// (a legacy client root or a direct `Assets` directory supplied by the user).
+/// (an Original-layout client root or a direct `Assets` directory supplied by
+/// the user).
 #[must_use]
 pub fn asset_root(base: &Path) -> PathBuf {
-    let relocated = base.join("Assets");
-    if relocated.is_dir() {
-        relocated
+    let alternative = base.join("Assets");
+    if alternative.is_dir() {
+        alternative
     } else {
         base.to_path_buf()
     }
 }
 
-/// Resolves a legacy top-level asset folder (`Ani`, `Texture`, `Effect`, ...)
-/// to `Assets/<target>` when present, falling back to `base/<legacy>`.
+/// Resolves an Original-layout top-level asset folder (`Ani`, `Texture`,
+/// `Effect`, ...) to `Assets/<target>` when present, falling back to
+/// `base/<original>`.
 #[must_use]
-pub fn dir(base: &Path, legacy: &str) -> PathBuf {
+pub fn dir(base: &Path, original: &str) -> PathBuf {
     let root = asset_root(base);
-    if let Some(target) = target_for(legacy) {
-        let relocated = root.join(target);
-        if relocated.is_dir() {
-            return relocated;
+    if let Some(target) = target_for(original) {
+        let alternative = root.join(target);
+        if alternative.is_dir() {
+            return alternative;
         }
     }
-    base.join(legacy)
+    base.join(original)
 }
 
-/// Resolves a legacy relative asset path (e.g. `Ani/BoneAniList.bin` or
-/// `Effect/MeshEffects.bin`) to the relocated path when it exists.
+/// Resolves an Original-layout relative asset path (e.g. `Ani/BoneAniList.bin`
+/// or `Effect/MeshEffects.bin`) to the Alternative path when it exists.
 #[must_use]
 pub fn resolve(base: &Path, relative: &str) -> PathBuf {
     let normalized = relative.replace('\\', "/");
@@ -97,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_relocated_and_legacy_dirs() {
+    fn resolves_original_and_alternative_dirs() {
         let base = temp("dirs");
         fs::create_dir_all(base.join("Assets").join("Animations")).unwrap();
         fs::create_dir_all(base.join("Ani")).unwrap();
@@ -107,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_relocated_file_and_direct_assets_root() {
+    fn resolves_alternative_file_and_direct_assets_root() {
         let base = temp("file");
         let anim = base.join("Assets").join("Animations");
         fs::create_dir_all(&anim).unwrap();
