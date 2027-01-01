@@ -54,7 +54,11 @@ by `--copy-raw` under `<out>/raw/` and metadata (`vssver.scc`, `desktop.ini`) is
 skipped unless `--copy-metadata` is passed. The report is deterministic and
 always accounts for every file: `total_files = convert + inventory + copy + skip`.
 
-### Verified result on the reference AikaClient
+For both `Effect/MobEffect.bin` and `Assets/Effects/MobEffect.bin`, the report
+lists handler `effect`, command `effects` and action `convert`. The `--copy-raw`
+pass skips this table. Run `aika-convert effects` to write `mob_effects.json`.
+
+### Verified result on the reference AikaClient (before MobEffect support)
 
 `--client-dir C:\Users\ramon\Projects\Aika\Current\AikaClient`:
 
@@ -81,8 +85,8 @@ decoders.
 
 - `asset_layout` unit tests cover Original and Alternative folders, Alternative files and direct-`Assets` roots.
 - `standalone_texture_tests` cover DDS DXT5, TGA and `.jit_old`.
-- The `assets` module test verifies `total = convert + inventory + copy + skip`
-  and raw-copy behavior.
+- The `assets` module tests verify `total = convert + inventory + copy + skip`
+  and raw-copy behavior, including MobEffect classification in both layouts.
 - `cargo test --workspace`, `cargo fmt --all -- --check` and
   `cargo clippy --workspace --all-targets -- -D warnings` pass.
 - Real-data checks: 2,742 Environment images decoded (2,736 `.jit` + 6 `.dds`)

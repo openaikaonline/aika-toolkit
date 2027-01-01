@@ -66,6 +66,7 @@ fn is_known_effect_bin(name: &str) -> bool {
             | "taileffect.bin"
             | "parteffect.bin"
             | "skilleffect.bin"
+            | "mobeffect.bin"
             | "containeffect.bin"
             | "effectedge.bin"
             | "an2info.bin"
@@ -257,6 +258,48 @@ pub fn export_asset_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mob_effect_classification_is_case_insensitive_and_folder_specific() {
+        assert_eq!(
+            classify("Effects", "BIN", "MOBEFFECT.BIN"),
+            ("effect", "effects", "convert")
+        );
+        assert_eq!(
+            classify("Other", "bin", "MobEffect.bin"),
+            ("raw", "raw", "copy")
+        );
+    }
+
+    #[test]
+    fn mob_effect_is_excluded_from_raw_copies_in_both_layouts() {
+        let base = std::env::temp_dir().join(format!("aika-mob-assets-{}", std::process::id()));
+        fs::create_dir(&base).unwrap();
+        for (layout, folder, relative) in [
+            ("Original", "Effect", "Effect"),
+            ("Alternative", "Assets/Effects", "Effects"),
+        ] {
+            let client = base.join(layout);
+            let effects = client.join(folder);
+            let out = base.join(format!("{layout}-out"));
+            fs::create_dir_all(&effects).unwrap();
+            fs::write(effects.join("MobEffect.bin"), [0u8; 52]).unwrap();
+            fs::write(effects.join("unknown.bin"), b"raw").unwrap();
+
+            let report = export_asset_coverage(&client, &out, true, false).unwrap();
+            let raw = out.join("raw").join(relative);
+            let path = format!("{relative}/MobEffect.bin");
+            let mob = report.entries.iter().find(|e| e.path == path).unwrap();
+            assert_eq!(mob.handler, "effect");
+            assert_eq!(mob.command, "effects");
+            assert_eq!(mob.action, "convert");
+            assert_eq!(report.by_action.get("convert"), Some(&1));
+            assert_eq!(report.by_action.get("copy"), Some(&1));
+            assert!(!raw.join("MobEffect.bin").exists());
+            assert_eq!(fs::read(raw.join("unknown.bin")).unwrap(), b"raw");
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn accounts_for_every_file_and_copies_raw() {

@@ -1762,6 +1762,10 @@ fn run(cli: Cli) -> Result<(), ConvertError> {
                 audit.jt3_null_corrupt
             );
             println!(
+                "  MobEffect: SkillEffect links resolved={}/{}",
+                audit.mob_effect_links_resolved, audit.mob_effect_links_total
+            );
+            println!(
                 "  ContainEffect: child links resolved={}/{}, unknown type={}",
                 audit.contain_effect_links_resolved,
                 audit.contain_effect_links_total,

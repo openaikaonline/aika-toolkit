@@ -115,6 +115,51 @@ For each slot `i` from 0 to 15, pair the byte at `0x06 + i` with the little-endi
 
 In `skill_effects.json`, `effect_types` contains 16 numeric bytes and `effect_ids` now contains 16 values. Both arrays preserve slot order, including zeros and unknown tags. Readers of the previous eight-element array should regenerate their exports. The old read at `0x10` included six bytes of tags and only the first five IDs. The `id` and `raw_u32_head` fields are unchanged.
 
+## 2.3. `MobEffect.bin` records
+
+[CONFIRMED] Each row occupies 52 bytes. The zero-based row index is the mob name ID.
+Five distinct samples each contain 4,096 slots (212,992 bytes). The same length also fits
+3,328 blocks of 64 bytes, so divisibility alone cannot distinguish the two strides.
+
+[CONFIRMED] The client table writer stores 16 little-endian words, one byte and four
+aligned floats. The first four source columns (index, name, face and skin type) are
+absent from the record. The field names below follow the source CSV.
+
+| Offset | Stored as | JSON field | Source |
+|---:|---|---|---|
+| 0 | 4 pairs of 16-bit words | `animation_effects` | `Ani1Effect1` through `Ani4Effect2`, in pair order |
+| 16 | 4 × 16-bit word | `idle_times` | `IdleTime1` through `IdleTime4` |
+| 24 | 2 × `i16` | `visual_effect_ids` | `Veffect1`, `Veffect2` |
+| 28 | 16-bit word | `blade` | `Blade` |
+| 30 | 16-bit word | `die_effect` | `DieEffect` |
+| 32 | `i8` | `scale_type` | `ScaleType` |
+| 33 | 3 bytes | Omitted | Alignment |
+| 36 | `f32` | `v_scale` | `Vscale` |
+| 40 | `f32` | `offset_scale` | `OffsetScale` |
+| 44 | `f32` | `pf_scale` | `PFScale` |
+| 48 | `f32` | `dam_scale` | `DamScale` |
+
+[CONFIRMED] When building the binary from CSV, the writer replaces zero in the first
+slot of each animation pair with 16 and zero in each scale with 1.0. Applying these
+defaults reproduced all 2,493 source rows byte for byte in three samples. In the other
+two, only one row differed, in `v_scale`. The binary parser preserves stored zeros
+and maps non-finite floats to zero.
+
+[UNKNOWN] The signedness of the remaining words and the playback rules for animation,
+idle, blade and death fields are unverified. The parser exports these words as raw
+`u16` values. It does not interpret the scale modes.
+
+[CONFIRMED] The client reads both visual IDs as signed words and starts positive IDs
+through `SkillEffect.bin`. All 3,366 positive slots across the five samples point to
+nonempty skill rows.
+
+The `effects` command exports every nonempty row to `mob_effects.json` with its original
+`id`, even with `--limit 0`. The manifest maps `MobEffect.bin` to this file as an `effect`.
+The audit counts each positive visual slot in `mob_effect_links_total`, including repeats.
+Only a nonempty `SkillEffect.bin` row at that index contributes to `mob_effect_links_resolved`.
+Missing or malformed skill tables leave these links unresolved. The audit checks row presence only.
+Playback remains outside its scope.
+
 ## 3. Special Effect Textures (`JT30` BC7 & `JT3\0` Corrupt) `[CONFIRMED]`
 
 - **`JT30` (`Effect/S_DecalValhallaCircle.jit` & `Effect/STextures/S_DecalValhallaCircle.jit`, `87,440` B)**:

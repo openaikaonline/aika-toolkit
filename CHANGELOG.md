@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed `.an2` `An2Chunk.bin` slot header size (22,540 B), validated the stored rotation-stream length, and bounds-checked `An2File::key`.
 - Fixed short `.jit` TGA tails to use the literal `TRUEVISION-XFILE.\0` footer prefix, and stopped UI colored-text parsing from inventing white entries for lines the client ignores.
 - Fixed `.akm/.att/.zdat` helper semantics (`is_walkable`, runtime dynamic bit 9, `ZoneConnectCell` 2-bit values) and corrected the table/field documentation. `SkillData` now safely parses 672/684/716/720-byte records.
+- Corrected the `MobEffect.bin` audit stride from 64 to 52 bytes. The effects command now exports `mob_effects.json` with a manifest entry and checks positive visual links against `SkillEffect.bin`. Rust callers constructing `ClientEffectAuditReport` literals must supply the new `mob_effect_links_total` and `mob_effect_links_resolved` counters or use `..Default::default()`.
 - Corrected the `.akm` environment footer (`env_id: u16` + `weather_kind: u8`), `.att` bit semantics, `CData.bin` regional-key/checksum documentation, `ItemList`/`SkillData` checksum start offsets, `.an2` event/histogram/`An2Chunk` header facts, `.jit` `JT3\0` error and overall decode counts, `.MS3` value ranges, `.msh` metadata/t1 notes, character/item-armor resolution denominators, UI scene/audio notes, and the three profile hypotheses. `STATUS.md` tag totals were recalculated from the documents.
 
 ## [0.1.0] - 2026-12-28
