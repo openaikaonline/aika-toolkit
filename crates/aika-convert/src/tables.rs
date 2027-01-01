@@ -410,6 +410,7 @@ struct CompatibleItemRecord<'a> {
     #[serde(flatten)]
     item: &'a ItemRecord,
     class_mask: u16,
+    class_bitmask: u32,
     mesh_id_equip: u16,
     set_id: u16,
 }
@@ -427,6 +428,7 @@ fn serialize_item_table(table: &ItemListTable) -> Vec<u8> {
         .map(|item| CompatibleItemRecord {
             item,
             class_mask: item.class_requirement,
+            class_bitmask: item.equipment_slot_mask,
             mesh_id_equip: item.skin_index,
             set_id: item.tint_id,
         })

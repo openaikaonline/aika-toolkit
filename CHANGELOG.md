@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Export full parsed MeshEffects and BillEffect tables and register all eight effect-table JSON exports. `assets --copy-all` preserves traversed regular files regardless of inventory classification.
-- Export the ItemList class bitmask at `0x14C` as `class_bitmask`; Rust callers constructing `ItemRecord` literals must supply the new field.
+- Export the ItemList equipment slot mask at `0x14C` as `equipment_slot_mask`. Rust callers must rename `ItemRecord.class_bitmask` to `equipment_slot_mask`. The table CLI keeps `class_bitmask` as a JSON alias.
 - Export the SetItem, PackItem, RandItem, MapAtt01, ZoneConnect01, and SetitemEffect tables through `aika-convert table` and `table all`; fixed-layout exporters reject truncated records and validate the 256-cell map and zone grids.
 - `aika-convert assets`: deterministic per-file coverage report for the asset tree (handler, command, action, size, SHA-256) and optional byte-exact preservation of raw-handled files with `--copy-raw`.
 - Support for the Alternative `Assets/` layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the Original top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
