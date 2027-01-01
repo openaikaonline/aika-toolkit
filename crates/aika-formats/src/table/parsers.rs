@@ -756,9 +756,10 @@ pub struct BoneAniRecord {
     /// First 8 u32 words at `0x8C`; word 0 is the `.an2` clip count and the
     /// following words are per-animation header data, not per-part counts.
     pub part_counts_preview: [i32; 8],
-    /// Metadata dword at `0x4AC`: the low u16 is used as an actor model-state
-    /// ID and the dword as a flag; the earlier `ms_per_subframe` meaning is
-    /// not supported by the inspected client paths.
+    /// Metadata dword at `0x4AC`. In the five inspected client builds the
+    /// record field is read only as a zero/nonzero action-timing flag:
+    /// a nonzero value scales a computed timer by `0.6` for the parameter
+    /// range `5..=8`. It is not a numeric `ms_per_subframe` value.
     pub speed_override_0x4ac: u32,
 }
 

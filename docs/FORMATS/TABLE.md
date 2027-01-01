@@ -168,7 +168,7 @@ Tables that decode text through the profile encoding (`ItemList`, `SkillData`, a
 | `0x084` | `i32` | `part_count` | `[CONFIRMED]` | Number of attachable mesh part categories (checked with `bone_count` during `.msh` loading) |
 | `0x088` | `i32` | `reserved_ptr_0x88` | `[CONFIRMED-UNUSED]` | Runtime `.bon` buffer pointer slot (overwritten with heap pointer at load time) |
 | `0x08C` | `[i32; 8]` | `part_counts_preview` | `[CONFIRMED]` | First 8 u32 words of the per-skeleton header; word 0 is the `.an2` clip count and following words are per-animation header data, not per-part counts |
-| `0x4AC` | `u32` | `speed_override_0x4ac` | `[CONFIRMED]` | Metadata dword; the low u16 is used as an actor model-state ID and the dword as a flag. The historical `ms_per_subframe` meaning is not supported by the inspected client paths |
+| `0x4AC` | `u32` | `speed_override_0x4ac` | `[CONFIRMED]` | Metadata dword. In the five inspected client builds the record field is read only as a zero/nonzero action-timing flag: a nonzero value scales a computed timer by `0.6` for the parameter range `5..=8`. It is not a numeric `ms_per_subframe` value; the historical field name is kept for JSON compatibility |
 
 ---
 

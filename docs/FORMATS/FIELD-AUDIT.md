@@ -51,7 +51,7 @@ Most are intentionally not renamed in this commit because the table JSON is cons
 | tables | `ItemRecord.texture_variants_extra` | `texture_ids[1..4]` (remaining equipment texture IDs) |
 | tables | `ItemRecord.set_id` | `tint_id: u8` (Conjunto/appearance tint; not the SetItem stat-set id) |
 | tables | `BoneAniRecord.part_counts_preview` | clip count + per-animation header words, not per-part counts |
-| tables | `BoneAniRecord.speed_override_0x4ac` | model-state/flag dword; `ms_per_subframe` is unsupported |
+| tables | `BoneAniRecord.speed_override_0x4ac` | zero/nonzero action-timing flag; a numeric `ms_per_subframe` is unsupported |
 | tables | `AniTableEntry.flag` | displacement/knockback scalar (not a loop flag) |
 | tables | `SetItemRecord.bonus_proc_type` | raw `eff_slot[10]` + `unknown_2[8]`, not a proc enum |
 | tables | `MapAttCell.bgm_or_zone_id` | `map_or_zone_id: u16` (client reads a u16) |
