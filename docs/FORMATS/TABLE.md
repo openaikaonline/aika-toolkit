@@ -214,6 +214,9 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x094` | `i32` | `learn_skill_point` | `[CONFIRMED]` | Skill points required (`SkillPoints`) |
 | `0x098` | `i32` | `learn_price` | `[CONFIRMED]` | Gold cost to learn (`LearnCosts`) |
 | `0x09C` | `i32` | `class_id` | `[CONFIRMED]` | Owning class ID (`Classe`) |
+| `0x0A0` | `u32` | `item_id` | `[CONFIRMED]` | ItemList index (0..30999) shown in the skill tooltip; paired with `item_value` (client formats an ItemList entry in the tooltip, e.g. Time of Experience/War skills) |
+| `0x0A4` | `u32` | `item_value` | `[CONFIRMED]` | Numeric argument paired with `item_id` when formatting the tooltip line |
+| `0x0A8` | `u32` | `skill_mode` | `[CONFIRMED]` | Client behavior selector: `0` normal, `4` channeled skill (the action bar repeats the attack packet every `projectile_speed` ms while the key is held; all 80 Darkness Swarm / Storm ranks), `5` timed event skills (Time of Experience / Time of War) |
 | `0x0AC` | `i32` | `mp_cost` | `[CONFIRMED]` | Mana cost (`MP`) |
 | `0x0B0` | `u32` | `facion_cost` | `[OUT-OF-SCOPE]` | Faction cost (`Facion`) |
 | `0x0B4` | `u32` | `pre_cooldown` | `[OUT-OF-SCOPE]` | Pre-cooldown (`PreCooldown`) |
@@ -229,22 +232,44 @@ String fields are decoded from null-terminated Windows-1252 (`CP1252`) byte buff
 | `0x0DC` | `u32` | `aggressive` | `[OUT-OF-SCOPE]` | Aggressive flag (`Agressive`) |
 | `0x0E0` | `u32` | `buff_debuff` | `[OUT-OF-SCOPE]` | Buff/debuff kind (`BuffDebuff`) |
 | `0x0E4` | `i32` | `attribute` | `[OUT-OF-SCOPE]` | Attribute selector |
+| `0x0E8` | `u32` | `reserved_0xe8` | `[CONFIRMED-UNUSED]` | First dword of `Unk_2`; never read by the client |
+| `0x0EC` | `u32` | `condition_effect_id` | `[CONFIRMED]` | Second dword of `Unk_2`; compared with the player's active effect counts in the client skill-usable gate (`0xF4`/`0x2A` require the effect, `0xEC` restricts class states) |
+| `0x0F0` | `u32` | `reserved_0xf0` | `[CONFIRMED-UNUSED]` | Third dword of `Unk_2`; never read by the client |
+| `0x0F4` | `u32` | `reserved_0xf4` | `[CONFIRMED-UNUSED]` | Fourth dword of `Unk_2`; never read by the client |
 | `0x0F8` | `u32` | `damage` | `[OUT-OF-SCOPE]` | Base damage |
 | `0x0FC` | `u32` | `additional_damage` | `[OUT-OF-SCOPE]` | Additional damage (`Adicional`) |
+| `0x100` | `u32` | `reserved_0x100` | `[CONFIRMED-UNUSED]` | `Unk_4`; never read by the client (only hashed with the table) |
 | `0x104..0x110` | `[i32; 4]` | `effect_ids` | `[CONFIRMED]` | Skill effect IDs (`EF`) |
 | `0x114..0x120` | `[i32; 4]` | `effect_values` | `[CONFIRMED]` | Skill effect values (`EFV`) |
 | `0x124` | `u32` | `duration` | `[CONFIRMED]` | Duration |
 | `0x128..0x130` | `[u32; 3]` | `passive_effect_ids` | `[CONFIRMED]` | Passive effect IDs (`EFP0..2`) |
 | `0x134..0x13C` | `[i32; 3]` | `passive_effect_values` | `[CONFIRMED]` | Passive effect values (`EFVP0..2`) |
 | `0x140` | `i32` | `cast_time_ms` | `[CONFIRMED]` | Cast time (`CastTime`) |
-| `0x144` | `i32` | `impact_delay_ms` | `[OUT-OF-SCOPE]` | First dword of the 20-byte block at `0x144` |
-| `0x148` | `i32` | `projectile_speed` | `[OUT-OF-SCOPE]` | Second dword of the 20-byte block at `0x144` |
+| `0x144` | `i32` | `impact_delay_ms` | `[OUT-OF-SCOPE]` | First dword of `Unk_6`; added to the cast/effect timing (client uses `cast_time + impact_delay` as an effect timer) |
+| `0x148` | `i32` | `projectile_speed` | `[OUT-OF-SCOPE]` | Second dword of `Unk_6`; projectile travel speed and, for channeled skills (`skill_mode == 4`), the repeat interval in milliseconds |
+| `0x14C` | `u32` | `action_id` | `[CONFIRMED]` | Third dword of `Unk_6`; caster action/motion id passed to the client actor helper when the skill starts (0 = none) |
+| `0x150` | `u32` | `action_mode` | `[CONFIRMED]` | Fourth dword of `Unk_6`; mode checked by the client for 0/3/4/5/6 (Basic attack 0, Darkness Swarm 2, Chaos Blaze 3) |
+| `0x154` | `u32` | `action_id_2` | `[CONFIRMED]` | Fifth dword of `Unk_6`; secondary caster action/motion id (5 on every basic attack; 48 on Darkness Swarm) |
 | `0x158` | `u32` | `self_animation` | `[OUT-OF-SCOPE]` | Self animation |
 | `0x15C` | `u32` | `target_animation` | `[OUT-OF-SCOPE]` | Target animation |
-| `0x164` | `i32` | `effect_id` | `[OUT-OF-SCOPE]` | `Anim` in the server struct |
-| `0x168` | `i32` | `target_effect_id` | `[OUT-OF-SCOPE]` | First dword of the 68-byte block at `0x168` |
-| `0x198` | `i32` | `buff_effect_id` | `[OUT-OF-SCOPE]` | Dword at `0x198` inside the 68-byte block at `0x168` |
+| `0x160` | `u32` | `cast_effect_id` | `[CONFIRMED]` | `Unk_7`; visual effect id played on the caster when the skill starts and stopped when it is cancelled (Darkness Swarm 570, Chaos Blaze 562) |
+| `0x164` | `i32` | `effect_id` | `[OUT-OF-SCOPE]` | `Anim` in the server struct; visual effect id used by the delayed-hit branch |
+| `0x168` | `i32` | `target_effect_id` | `[OUT-OF-SCOPE]` | First dword of `Unk_8`; visual effect id played on the hit via the target effect helper (Darkness Swarm 572, Chaos Blaze 538) |
+| `0x16C` | `u32` | `effect_id_2` | `[CONFIRMED]` | Second dword of `Unk_8`; visual effect id used by the special target-type / model paths (0 = unused) |
+| `0x170` | `u32` | `effect_id_3` | `[CONFIRMED]` | Third dword of `Unk_8`; visual effect id played by the final branch of the skill handler (0 = unused) |
+| `0x174` | `u32` | `sound_id` | `[CONFIRMED]` | Fourth dword of `Unk_8`; FSOUND sample id played on skill use (Darkness Swarm 1603, Chaos Blaze 1602) |
+| `0x178` | `u32` | `sound_id_2` | `[CONFIRMED]` | Fifth dword of `Unk_8`; FSOUND sample id played with the `effect_id` hit |
+| `0x17C` | `u32` | `sound_id_3` | `[CONFIRMED]` | Sixth dword of `Unk_8`; FSOUND sample id played with the `target_effect_id` hit |
+| `0x180` | `u32` | `sound_mode` | `[CONFIRMED]` | Seventh dword of `Unk_8`: `0` allows a random sound variant, `1` = single sound, `2` = other client mode |
+| `0x184` | `[u32; 4]` | `sound_variant_ids` | `[CONFIRMED]` | Eighth through eleventh dwords of `Unk_8`; four random sound variant ids selected when `sound_mode == 0` |
+| `0x194` | `u32` | `model_state_id` | `[CONFIRMED]` | Twelfth dword of `Unk_8`; written to the actor model state helper as value + 0x3D (0 = none) |
+| `0x198` | `i32` | `buff_effect_id` | `[OUT-OF-SCOPE]` | Thirteenth dword of `Unk_8`; persistent/buff visual effect id played and stopped by the effect system |
+| `0x19C` | `u32` | `special_effect_id` | `[CONFIRMED]` | Fourteenth dword of `Unk_8`; effect id used by target types 11..14 when a target object exists (Darkness Swarm 535) |
+| `0x1A0` | `u32` | `reserved_0x1a0` | `[CONFIRMED-UNUSED]` | Fifteenth dword of `Unk_8`; never read by the client |
+| `0x1A4` | `u32` | `camera_shake` | `[CONFIRMED]` | Sixteenth dword of `Unk_8`; camera shake amplitude encoded as two decimal digits: units = X, tens = Y (`0` = no shake) |
+| `0x1A8` | `u32` | `camera_shake_duration_ms` | `[CONFIRMED]` | Seventeenth dword of `Unk_8`; camera shake duration in milliseconds (client defaults to 200 when 0) |
 | `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text (256 bytes on 684 B records) |
+| `0x2CC` | `u32` | `last_stand` | `[CONFIRMED]` | `UnkNew`; set to 1 only on the 16 Last Stand skills and checked by the client skill-usable gate |
 
 ---
 

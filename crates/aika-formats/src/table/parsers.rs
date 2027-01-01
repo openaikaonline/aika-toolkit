@@ -264,6 +264,13 @@ pub struct SkillRecord {
     pub learn_skill_point: i32,
     pub learn_price: i32,
     pub class_id: i32,
+    /// ItemList index shown in the skill tooltip (0 = none, 0xA0).
+    pub item_id: u32,
+    /// Numeric argument paired with the tooltip item reference (0xA4).
+    pub item_value: u32,
+    /// Client skill behavior selector: 4 = channeled/repeated attack packet,
+    /// 5 = timed event skill (0xA8).
+    pub skill_mode: u32,
     pub mp_cost: i32,
     pub facion_cost: u32,
     pub pre_cooldown: u32,
@@ -279,6 +286,10 @@ pub struct SkillRecord {
     pub aggressive: u32,
     pub buff_debuff: u32,
     pub attribute: i32,
+    /// Effect id compared with the player's active effects by the client
+    /// skill-usable gate (0xEC; 0xF4/0x2A require the effect, 0xEC restricts
+    /// class states).
+    pub condition_effect_id: u32,
     pub damage: u32,
     pub additional_damage: u32,
     pub effect_ids: [i32; 4],
@@ -289,13 +300,50 @@ pub struct SkillRecord {
     pub cast_time_ms: i32,
     pub impact_delay_ms: i32,
     pub projectile_speed: i32,
+    /// Caster action/motion id played when the skill starts (0x14C).
+    pub action_id: u32,
+    /// Client action mode checked for 0/3/4/5/6 (0x150).
+    pub action_mode: u32,
+    /// Secondary caster action/motion id, e.g. 5 on every basic attack (0x154).
+    pub action_id_2: u32,
     pub self_animation: u32,
     pub target_animation: u32,
+    /// Visual effect id played on skill start and stopped on cancellation (0x160).
+    pub cast_effect_id: u32,
     /// `Anim` in the server struct (animation id at 0x164).
     pub effect_id: i32,
+    /// Visual effect id resolved for the hit / delayed hit (0x168).
     pub target_effect_id: i32,
+    /// Visual effect id used by the special target-type paths (0x16C).
+    pub effect_id_2: u32,
+    /// Visual effect id played by the skill handler final branch (0x170).
+    pub effect_id_3: u32,
+    /// Cast/use sound id (FSOUND, 0x174).
+    pub sound_id: u32,
+    /// Sound id played with the effect_id hit (0x178).
+    pub sound_id_2: u32,
+    /// Sound id played with the target_effect_id hit (0x17C).
+    pub sound_id_3: u32,
+    /// Sound mode: 0 = a random sound variant is played, 1 = single sound,
+    /// 2 = other client-defined mode (0x180).
+    pub sound_mode: u32,
+    /// Four random sound variant ids, chosen when sound_mode is 0 (0x184..0x190).
+    pub sound_variant_ids: [u32; 4],
+    /// Model state id written by the client actor helper (0x194).
+    pub model_state_id: u32,
+    /// Persistent/buff visual effect id played and stopped by the effect system (0x198).
     pub buff_effect_id: i32,
+    /// Effect id used by target types 11..14 when a target object exists (0x19C).
+    pub special_effect_id: u32,
+    /// Camera shake amplitude encoded as two decimal digits: units = X,
+    /// tens = Y (0x1A4; 0 = no shake).
+    pub camera_shake: u32,
+    /// Camera shake duration in milliseconds (0x1A8; client defaults to 200).
+    pub camera_shake_duration_ms: u32,
     pub description: String,
+    /// Only set (1) on the 16 Last Stand skills; checked by the client
+    /// skill-usable gate (0x2CC).
+    pub last_stand: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -368,6 +416,9 @@ pub fn parse_skill_data_with_policy(
             learn_skill_point: rd_i32(rec, 148),
             learn_price: rd_i32(rec, 152),
             class_id: rd_i32(rec, 156),
+            item_id: rd_u32(rec, 160),
+            item_value: rd_u32(rec, 164),
+            skill_mode: rd_u32(rec, 168),
             mp_cost: rd_i32(rec, 172),
             facion_cost: rd_u32(rec, 176),
             pre_cooldown: rd_u32(rec, 180),
@@ -383,6 +434,7 @@ pub fn parse_skill_data_with_policy(
             aggressive: rd_u32(rec, 220),
             buff_debuff: rd_u32(rec, 224),
             attribute: rd_i32(rec, 228),
+            condition_effect_id: rd_u32(rec, 236),
             damage: rd_u32(rec, 248),
             additional_damage: rd_u32(rec, 252),
             effect_ids: [
@@ -403,12 +455,33 @@ pub fn parse_skill_data_with_policy(
             cast_time_ms: rd_i32(rec, 320),
             impact_delay_ms: rd_i32(rec, 324),
             projectile_speed: rd_i32(rec, 328),
+            action_id: rd_u32(rec, 332),
+            action_mode: rd_u32(rec, 336),
+            action_id_2: rd_u32(rec, 340),
             self_animation: rd_u32(rec, 344),
             target_animation: rd_u32(rec, 348),
+            cast_effect_id: rd_u32(rec, 352),
             effect_id: rd_i32(rec, 356),
             target_effect_id: rd_i32(rec, 360),
+            effect_id_2: rd_u32(rec, 364),
+            effect_id_3: rd_u32(rec, 368),
+            sound_id: rd_u32(rec, 372),
+            sound_id_2: rd_u32(rec, 376),
+            sound_id_3: rd_u32(rec, 380),
+            sound_mode: rd_u32(rec, 384),
+            sound_variant_ids: [
+                rd_u32(rec, 388),
+                rd_u32(rec, 392),
+                rd_u32(rec, 396),
+                rd_u32(rec, 400),
+            ],
+            model_state_id: rd_u32(rec, 404),
             buff_effect_id: rd_i32(rec, 408),
+            special_effect_id: rd_u32(rec, 412),
+            camera_shake: rd_u32(rec, 420),
+            camera_shake_duration_ms: rd_u32(rec, 424),
             description,
+            last_stand: rd_u32(rec, 716),
         });
     }
 

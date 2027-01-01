@@ -280,6 +280,28 @@ mod tests {
         plain[344..348].copy_from_slice(&9u32.to_le_bytes()); // self_animation
         plain[348..352].copy_from_slice(&26u32.to_le_bytes()); // target_animation
         plain[356..360].copy_from_slice(&209i32.to_le_bytes()); // effect_id
+        plain[160..164].copy_from_slice(&55u32.to_le_bytes()); // item_id
+        plain[164..168].copy_from_slice(&3u32.to_le_bytes()); // item_value
+        plain[168..172].copy_from_slice(&4u32.to_le_bytes()); // skill_mode
+        plain[236..240].copy_from_slice(&215u32.to_le_bytes()); // condition_effect_id
+        plain[332..336].copy_from_slice(&45u32.to_le_bytes()); // action_id
+        plain[336..340].copy_from_slice(&2u32.to_le_bytes()); // action_mode
+        plain[340..344].copy_from_slice(&48u32.to_le_bytes()); // action_id_2
+        plain[352..356].copy_from_slice(&570u32.to_le_bytes()); // cast_effect_id
+        plain[364..368].copy_from_slice(&7u32.to_le_bytes()); // effect_id_2
+        plain[368..372].copy_from_slice(&8u32.to_le_bytes()); // effect_id_3
+        plain[372..376].copy_from_slice(&1603u32.to_le_bytes()); // sound_id
+        plain[384..388].copy_from_slice(&1u32.to_le_bytes()); // sound_mode
+        for (index, value) in [1226u32, 1227, 1228, 1229].iter().enumerate() {
+            let off = 388 + index * 4;
+            plain[off..off + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        plain[404..408].copy_from_slice(&5u32.to_le_bytes()); // model_state_id
+        plain[408..412].copy_from_slice(&590u32.to_le_bytes()); // buff_effect_id
+        plain[412..416].copy_from_slice(&535u32.to_le_bytes()); // special_effect_id
+        plain[420..424].copy_from_slice(&12u32.to_le_bytes()); // camera_shake
+        plain[424..428].copy_from_slice(&800u32.to_le_bytes()); // camera_shake_duration_ms
+        plain[716..720].copy_from_slice(&1u32.to_le_bytes()); // last_stand
         plain[428..444].copy_from_slice(b"Test description");
 
         let csum = compute_sum32(&plain, 1, rec_size, prof.tables.skill_data.checksum_start_k);
@@ -330,6 +352,25 @@ mod tests {
         assert_eq!(record.self_animation, 9);
         assert_eq!(record.target_animation, 26);
         assert_eq!(record.effect_id, 209);
+        assert_eq!(record.item_id, 55);
+        assert_eq!(record.item_value, 3);
+        assert_eq!(record.skill_mode, 4);
+        assert_eq!(record.condition_effect_id, 215);
+        assert_eq!(record.action_id, 45);
+        assert_eq!(record.action_mode, 2);
+        assert_eq!(record.action_id_2, 48);
+        assert_eq!(record.cast_effect_id, 570);
+        assert_eq!(record.effect_id_2, 7);
+        assert_eq!(record.effect_id_3, 8);
+        assert_eq!(record.sound_id, 1603);
+        assert_eq!(record.sound_mode, 1);
+        assert_eq!(record.sound_variant_ids, [1226, 1227, 1228, 1229]);
+        assert_eq!(record.model_state_id, 5);
+        assert_eq!(record.buff_effect_id, 590);
+        assert_eq!(record.special_effect_id, 535);
+        assert_eq!(record.camera_shake, 12);
+        assert_eq!(record.camera_shake_duration_ms, 800);
+        assert_eq!(record.last_stand, 1);
         assert_eq!(record.description, "Test description");
     }
 
