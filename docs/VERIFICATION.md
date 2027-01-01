@@ -46,7 +46,7 @@ Verdict categories:
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
 | `.msh` header (`36` B = `9 × u32`) | `version == 2`, `fvf`, `vertex_stride`, `num_influences`, `bone_count`, `vertex_count`, `index_count` | Identical sequential reads and exact field order | **`MATCH`** |
-| `.msh` `unk_0x04` | Exporter rig metadata (`0`, `0xFFFFFFFF`, or other values; not simply `skeleton_slot`) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
+| `.msh` `reserved_0x04` (historically `unk_0x04`) | Exporter rig metadata (`0`, `0xFFFFFFFF`, or other values; not simply `skeleton_slot`) | Read into a 4-byte local and completely ignored by the client | **`NEW INFORMATION`** *(confirmed unused)* |
 | `.msh` `0x08` (`skeleton_slot`) | Skeleton node / part slot index | Checked `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`) | **`NEW INFORMATION`** |
 | `.msh` bone palette & buffers | `bone_count × 64` B IBMs, `bone_count × 4` B bone IDs, VB, `u16` IB | Identical | **`MATCH`** |
 | `.msh` `trailing_flags` byte 0 (`t0`) | `[HYPOTHESIS]` two-sided / cull flag | Non-zero `t0` sets `D3DRS_CULLMODE = D3DCULL_NONE` (double-sided) for the draw call and restores `D3DCULL_CCW` afterward | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
@@ -64,9 +64,9 @@ Verdict categories:
 | `.bon` layout | Flat array of `N × 8` B (`parent_id: i32`, `bone_id: i32`), `N = file_size / 8` | Identical | **`MATCH`** |
 | `.an2` header (`76` B) | `version` (`2`/`3`), `total_node_count`, `num_frames`, `animated_bone_count`, `event_count`, `8 × 5` B `(u32 frame, u8 flags)`, `4 × 4` B `trail_windows` | Identical byte-for-byte; `total_node_count` is read and ignored; `animated_bone_count` is checked `<= bon_bone_count` | **`MATCH`** |
 | `.an2` keyframes (v2 / v3) | v2 = `28` B (`trans[3]`, `quat_xyzw[4]`); v3 = `40` B (`scale[3]`, `trans[3]`, `quat_xyzw[4]`) | Identical | **`MATCH`** |
-| `.an2` playback FPS / time units | `30.0` FPS default, configurable via `--fps` | No FPS stored in `.an2`. Runtime computes `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per action/entity or `BoneAniList + 0x4AC`) and `frame = sub_frame / subframe_div` (typically `4`, `8`, or `16` sub-steps per keyframe). Typical `8..9 ms × 4` ≈ `28..31` FPS | **`NEW INFORMATION`** *(confirms runtime-driven speed)* |
-| `An2Chunk.bin` `unk_0x0404` (`21,504` B) | `[UNKNOWN]` event/metadata arrays | Exact breakdown: `event_counts[256]` (`1,024` B) + `events[256][8]` (`16,384` B, padded 8 B each) + `trail_windows[256][4]` (`4,096` B) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
-| `An2Chunk.bin` `unk_0x580C` & stream order | Per-slot header is `22,544` B (`0x5810`); `0x580C` is a header word (`0` for v2, float-like `1.0` for v3), not the payload start | Payload begins at `0x5810` and is `optional scale_stream (v3) + trans_stream + rot_stream ((trans_bytes/12)*16)`. There is no 4-byte `rot_bytes` prefix inside the payload; exact EOF holds across both clients. | **`MISMATCH`** *(docs fixed)* |
+| `.an2` playback FPS / time units | `30.0` FPS default, configurable via `--fps`; `BoneAniList + 0x4AC` remains a legacy fallback heuristic in the converter | No FPS stored in `.an2`. Runtime computes `sub_frame = elapsed_ms / ms_per_subframe` (fallback `16` ms, overridden per action/entity) and `frame = sub_frame / subframe_div` (typically `4`, `8`, or `16` sub-steps per keyframe). Typical `8..9 ms × 4` ≈ `28..31` FPS; the inspected client paths do not use `0x4AC` as a speed override | **`MISMATCH`** *(docs corrected; legacy converter heuristic still present)* |
+| `An2Chunk.bin` event tables (`0x0404..0x5804`, `21,504` B) | `event_counts[256]` (`1,024` B) + `events[256][8]` (`16,384` B, padded 8 B each) + `trail_windows[256][4]` (`4,096` B) | Identical layout and field order | **`MATCH`** |
+| `An2Chunk.bin` slot header & stream order | Per-slot header is `22,540` B (`0x580C`) through `scale_bytes @0x5808`; payload begins at `0x580C` with optional `scale_stream`, `trans_stream`, a stored 4-byte `rot_bytes` word, and `rot_stream` | Client reads the same layout; `rot_bytes == (trans_bytes / 12) * 16` on all checked slots, and exact EOF holds across both clients | **`MATCH`** |
 
 ---
 
@@ -74,7 +74,7 @@ Verdict categories:
 
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
-| `.akm` layout | `u8 name_len`, `name`, `(sector_x, sector_z)`, `128×128×10` B tiles, `129×129×2` B heights, `80` B env footer | Identical; client reads only `layer0` and `layer1` per 10-byte tile cell (confirming `pad_0x03`/`0x07`/`0x08`/`0x09` are unused padding) | **`MATCH`** |
+| `.akm` layout | `u8 name_len`, `name`, `(sector_x, sector_z)`, `128×128×10` B tiles, `129×129×2` B heights, `80` B env footer | Identical; client reads both tile layers plus the layer-1 `TTile` texture ID and UV sub-rect at `0x07`/`0x08`. Bytes `0x03` and `0x09` are unused padding | **`MATCH`** |
 | `.att` bit `0` (`0x0001`) | `BLOCKED` (`bit 0 == 0` is walkable) | Pathfinding, movement, and debug grid all treat `(att & 1) == 0` as walkable and `!= 0` as blocked | **`MATCH`** |
 | `.att` bit `2` (`0x0004`) | `TOWN_SAFE_ZONE` | Checked `(att & 4) != 0` for town-only actions | **`MATCH`** |
 | `.att` bit `4` (`0x0010`) | `DUNGEON_OR_INDOOR` | Weather renderer checks `(att & 0x10) == 0` before drawing rain/snow particles (sheltered/indoor no-weather zone) | **`NEW INFORMATION`** *(resolved to `[CONFIRMED]`)* |
@@ -95,11 +95,11 @@ Verdict categories:
 | Item | Our Value / Implementation | Client Behavior | Verdict |
 | :--- | :--- | :--- | :---: |
 | `.MS3` chunk header (`34` B) | `chunk_type == 0`, `position_count`, `vertex_count`, `triangle_count`, `normal_count`, `bounding_center[3]`, `reserved_0x1e` | Identical; non-zero `chunk_type` rejected, `reserved_0x1e` skipped (`+0x22`) | **`MATCH`** *(resolved `unk_pad`, `unk_0x0c`)* |
-| `MeshEffects.bin` (`624` B) | `64` B header (`cull_distance @0x2C`, `keyframe_count @0x30`, `offset_xyz @0x34..0x40`) + `14 × 40` B curves (`10` keys/block) | Identical (`%f, %X, %f × 12` per keyframe) | **`MISMATCH`** *(parser + docs fixed)* |
-| `BillEffect.bin` (`352` B) | `48` B header (`cull_distance @0x1C`, `keyframe_count @0x20`, `offset_xyz @0x24..0x30`) + `9 × 32` B curves (`8` keys/block) + `16` B tail | Identical (`%f, %X, %f × 7` per keyframe) | **`MISMATCH`** *(parser + docs fixed)* |
+| `MeshEffects.bin` (`624` B) | `64` B header (`cull_distance @0x2C`, `keyframe_count @0x30`, `lifetime_ms @0x34`, `cycle_ms @0x38`, `texture_cycle_ms @0x3C`) + `14 × 40` B curves (`10` keys/block) | Identical (`%f, %X, %f × 12` per keyframe) | **`MISMATCH`** *(parser + docs fixed; the former `offset_xyz` fields were timing words)* |
+| `BillEffect.bin` (`352` B) | `48` B header (`cull_distance @0x1C`, `keyframe_count @0x20`, `lifetime_ms @0x24`, `cycle_ms @0x28`, `texture_cycle_ms @0x2C`) + `9 × 32` B curves (`8` keys/block) + `16` B tail | Identical (`%f, %X, %f × 7` per keyframe) | **`MISMATCH`** *(parser + docs fixed; the former `offset_xyz` fields were timing words)* |
 | `DecalEffect.bin` (`256` B × `350`) | Previously `224` B × `400`; updated to `256` B × `350` (`60` B header + `6 × 32` B curves + `4` B tail) | Identical (`240` active in both clients) | **`MISMATCH`** *(parser + docs fixed)* |
 | `TailEffect.bin` (`932` B × `150`) | Previously `466` B × `300`; updated to `932` B × `150` (`44` B header + `12`-keyframe ribbon arrays) | Identical (`55` active in both clients) | **`MISMATCH`** *(parser + docs fixed)* |
-| `BoneAniList.bin` (`+0x88`, `+0x4AC`) | `reserved_ptr_0x88` (`[CONFIRMED-UNUSED]`), `speed_override_0x4ac` (`8` non-zero skeletons in both clients) | `+0x88` overwritten with heap pointer; `+0x4AC` overrides `ms_per_subframe` | **`NEW INFORMATION`** |
+| `BoneAniList.bin` (`+0x88`, `+0x4AC`) | `reserved_ptr_0x88` (`[CONFIRMED-UNUSED]`), `speed_override_0x4ac` (historical name; `8` non-zero skeletons in both clients) | `+0x88` is overwritten with a heap pointer; the low `u16` of `+0x4AC` supplies an actor model-state ID and the dword is used as a flag, not as `ms_per_subframe` | **`MISMATCH`** *(docs corrected; legacy converter heuristic still present)* |
 | `AniTable.bin` (`+0x02`) | Previously `variant_id`; updated to `sound_id: i16` | Passed directly to audio trigger | **`MISMATCH`** *(parser + docs fixed)* |
 | `Env/z01XXYY.scl` | `u32 count` + `count × [f32; 2]` `(scale_x, scale_z)` applied to water planes (`z011102.scl`: `2` entries) | Identical | **`NEW INFORMATION`** *(implemented)* |
 | `NaviMeshData.nvi` (`0x1E61`) | `magic = 7777`, `16×16` sectors × `8×8` subcells | Identical | **`MATCH`** |
