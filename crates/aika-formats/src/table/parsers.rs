@@ -146,8 +146,8 @@ pub struct ItemRecord {
     pub expires: bool,
     /// Stored minimum level.
     pub min_level: u16,
-    /// Client class bitmask stored at offset `0x14C`, distinct from `class_requirement`.
-    pub class_bitmask: u32,
+    /// Stored equipment slot mask at `0x14C`. Bit n corresponds to equipment slot n.
+    pub equipment_slot_mask: u32,
     /// Stored duration value; its unit and interpretation are not established here.
     pub duration: u32,
     /// Stored physical attack value.
@@ -275,7 +275,7 @@ pub fn parse_item_list_with_policy(
             tint_id: rd_u16(rec, 0x144),
             expires: rd_u8(rec, 0x148) != 0,
             min_level: rd_u16(rec, 0x14A),
-            class_bitmask: rd_u32(rec, 0x14C),
+            equipment_slot_mask: rd_u32(rec, 0x14C),
             duration: rd_u32(rec, 0x150),
             atk_fis: rd_u16(rec, 0x166),
             def_fis: rd_u16(rec, 0x168),
@@ -1697,7 +1697,7 @@ mod extra_bin_tests {
     use super::*;
 
     #[test]
-    fn item_class_bitmask_is_distinct_from_the_historical_class_composite() {
+    fn item_equipment_slot_mask_is_distinct_from_class_requirement() {
         let registry = aika_profile::ProfileRegistry::load_builtins().unwrap();
         let mut profile = registry.get("header12_suffix6_sl304").unwrap().clone();
         profile.table_container.header_len = 0;
@@ -1714,7 +1714,7 @@ mod extra_bin_tests {
             assert_eq!(table.records.len(), 1);
             assert_eq!(table.records[0].id, 1);
             assert_eq!(table.records[0].class_requirement, 0x1234);
-            assert_eq!(table.records[0].class_bitmask, 0x8765_4321);
+            assert_eq!(table.records[0].equipment_slot_mask, 0x8765_4321);
         }
     }
 

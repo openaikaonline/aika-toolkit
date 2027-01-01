@@ -115,7 +115,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x120` | `u32` | `price_gold` | `[OUT-OF-SCOPE]` | Server-structured gold price |
 | `0x124` | `u32` | `buy_price` | `[CONFIRMED]` | Gold buy price (server struct name: `SellPrince`) |
 | `0x128` | `u32` | `sell_price` | `[CONFIRMED]` | Gold sell price (server struct name: `Null_0`) |
-| `0x12C` | `u16` | `class_requirement` | `[CONFIRMED]` | Server `Classe` composite (class tens plus rank units), not a bitmask; the client compares `value / 10` with the player's class. The actual class bitmask is exported as `class_bitmask` at `0x14C`. The previous JSON name is retained as a compatibility alias |
+| `0x12C` | `u16` | `class_requirement` | `[CONFIRMED]` | Class and rank composite. The client compares the class using integer division by 10. The CLI retains `class_mask` as an alias for this value. |
 | `0x12E` | `u16` | `skin_index` | `[CONFIRMED]` | Client `SkinIndex` (1-based; the client stores `value - 1` as the actor skin index and reports "Wrong SkinIndex" when negative). It is not a mesh id or an `Objects/MeshList.bin` index; `mesh_id_equip` remains a JSON compatibility alias |
 | `0x130` | `u16` | `mesh_id_variant` | `[CONFIRMED]` | First of four equipment mesh ids at `0x130..0x136`; the client selects them per equipment/body part |
 | `0x132..0x136` | `[u16; 3]` | `mesh_variants_extra` | `[CONFIRMED]` | Remaining equipment mesh ids (`0x132`, `0x134`, `0x136`) |
@@ -126,7 +126,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x144` | `u16` | `tint_id` | `[CONFIRMED]` | Raw `Conjunto`/appearance group word; the client reads the low byte as an equipment color/tint and tooltip gate. It is not the stat-set id indexed by `UI/SetItem.bin`; `set_id` remains a JSON compatibility alias |
 | `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
-| `0x14C` | `u32` | `class_bitmask` | `[CONFIRMED]` | Client class bitmask; distinct from the `class_requirement` composite at `0x12C` |
+| `0x14C` | `u32` | `equipment_slot_mask` | `[CONFIRMED]` | Bit `n` corresponds to equipment slot `n`. The client tests the selected bit separately from the class requirement. The CLI retains `class_bitmask` as an alias for this word. |
 | `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
 | `0x166` | `u16` | `atk_fis` | `[CONFIRMED]` | Physical attack (`ATKFis`) |
 | `0x168` | `u16` | `def_fis` | `[CONFIRMED]` | Physical defense (`DefFis`) |
@@ -147,6 +147,20 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x1B8` | `u16` | `type_price_item` | `[OUT-OF-SCOPE]` | Alternative price type |
 | `0x1BA` | `u16` | `type_price_item_value` | `[OUT-OF-SCOPE]` | Alternative price value |
 | `0x1CC` | `u16` | `can_sealed` | `[OUT-OF-SCOPE]` | Sealing flag |
+
+**Equipment slots.** Two client checks test a single bit in the stored word.
+The item comparison tooltip gives an independent mapping from bits to slots.
+It compares the entire word with successive powers of two from `0x0004` to
+`0x8000`. On an exact match, it uses the corresponding slot (2 through 15)
+to look up the equipped item. The class check reads `0x12C` separately.
+
+Across three tables with 464-byte records, all 11,157 exported items of
+types 2 through 5 with a nonzero class requirement had exactly bit
+`item_type` set. Each sample also had three groups of model records sharing
+a nonzero `skin_index`. In each group, types 0, 1 and 2 all carried mask 1
+(slot 0). Types 50 and 52 both carried `0x8000` (slot 15). Read the full
+word directly. The exporter preserves zero and multi-bit values without
+inferring a slot from the item type.
 
 **Naming note**: client-confirmed names (`skin_index` at `0x12E`, `buy_price`/`sell_price` at `0x124`/`0x128`, `max_stack` at `0x142`) are kept for the client-side converters. The server record definition uses different labels for some of the same bytes (`MeshIDEquip` at `0x130`, `SellPrince` at `0x124`, `Null_0` at `0x128`, `Unk_1` at `0x142`). Bytes not listed above are padding or unidentified fields in the 464 B record.
 
