@@ -367,27 +367,37 @@ pub struct SkillRecord {
     pub unique_type: u32,
     /// Stored maximum number of targets.
     pub max_targets: u32,
-    /// Raw word at offset `0xCC`; its meaning is not established.
+    /// Stored cast distance (0xCC), before any weapon or target-specific adjustment.
+    pub cast_range: u32,
+    /// Legacy name for `cast_range`.
     pub unknown_0xcc: u32,
-    /// Stored range value.
+    /// Area radius (CSV `damageRange`, 0xD0), distinct from the cast distance.
+    pub area_radius: u32,
+    /// Legacy name for `area_radius`.
     pub range: u32,
-    /// Stored damage range value.
+    /// CSV `Success Rate` (0xD4). Values include 255, so keep the full word.
+    pub raw_success_rate: u32,
+    /// Legacy name for `raw_success_rate`.
     pub damage_range: u32,
-    /// Stored success-rate value.
+    /// CSV `aggressive` (0xD8). Observed values are 0 and 1.
+    pub aggressive_flag: u32,
+    /// Legacy name for `aggressive_flag`.
     pub success_rate: u32,
-    /// Stored aggression-related value.
+    /// Historical key at 0xDC. This word matches the CSV `attribute` column.
     pub aggressive: u32,
     /// Stored buff/debuff selector.
     pub buff_debuff: u32,
-    /// Stored skill attribute value.
+    /// Historical key at 0xE4. This word matches the signed CSV `Aggro Value`.
     pub attribute: i32,
-    /// Effect id compared with the player's active effects by the client
-    /// skill-usable gate (0xEC; 0xF4/0x2A require the effect, 0xEC restricts
-    /// class states).
+    /// Three instant effect types (0xEC..0xF8), in source slot order.
+    pub instant_effect_ids: [u32; 3],
+    /// Parallel raw values (0xF8..0x104). Keep values even when the type is zero.
+    pub instant_effect_values: [u32; 3],
+    /// Legacy name for `instant_effect_ids[0]`, also used in skill eligibility checks.
     pub condition_effect_id: u32,
-    /// Stored damage value.
+    /// Legacy name for `instant_effect_values[0]`.
     pub damage: u32,
-    /// Stored additional damage value.
+    /// Legacy name for `instant_effect_values[1]`.
     pub additional_damage: u32,
     /// Four stored effect identifiers.
     pub effect_ids: [i32; 4],
@@ -440,7 +450,9 @@ pub struct SkillRecord {
     pub model_state_id: u32,
     /// Persistent/buff visual effect id played and stopped by the effect system (0x198).
     pub buff_effect_id: i32,
-    /// Effect id used by target types 11..14 when a target object exists (0x19C).
+    /// Cursor index into EffectTextureList.bin (0x19C). Zero means no explicit cursor.
+    pub cursor_texture_id: u32,
+    /// Legacy name for `cursor_texture_id`.
     pub special_effect_id: u32,
     /// Camera shake amplitude encoded as two decimal digits: units = X,
     /// tens = Y (0x1A4; 0 = no shake).
@@ -515,6 +527,13 @@ pub fn parse_skill_data_with_policy(
         if !description.is_empty() {
             *encoding_counts.entry(enc_d.to_string()).or_insert(0) += 1;
         }
+        let cast_range = rd_u32(rec, 204);
+        let area_radius = rd_u32(rec, 208);
+        let raw_success_rate = rd_u32(rec, 212);
+        let aggressive_flag = rd_u32(rec, 216);
+        let instant_effect_ids = std::array::from_fn(|i| rd_u32(rec, 236 + 4 * i));
+        let instant_effect_values = std::array::from_fn(|i| rd_u32(rec, 248 + 4 * i));
+        let cursor_texture_id = rd_u32(rec, 412);
         records.push(SkillRecord {
             id,
             buff_group: rd_u32(rec, 0),
@@ -538,16 +557,22 @@ pub fn parse_skill_data_with_policy(
             target_type: rd_u32(rec, 192),
             unique_type: rd_u32(rec, 196),
             max_targets: rd_u32(rec, 200),
-            unknown_0xcc: rd_u32(rec, 204),
-            range: rd_u32(rec, 208),
-            damage_range: rd_u32(rec, 212),
-            success_rate: rd_u32(rec, 216),
+            cast_range,
+            unknown_0xcc: cast_range,
+            area_radius,
+            range: area_radius,
+            raw_success_rate,
+            damage_range: raw_success_rate,
+            aggressive_flag,
+            success_rate: aggressive_flag,
             aggressive: rd_u32(rec, 220),
             buff_debuff: rd_u32(rec, 224),
             attribute: rd_i32(rec, 228),
-            condition_effect_id: rd_u32(rec, 236),
-            damage: rd_u32(rec, 248),
-            additional_damage: rd_u32(rec, 252),
+            instant_effect_ids,
+            instant_effect_values,
+            condition_effect_id: instant_effect_ids[0],
+            damage: instant_effect_values[0],
+            additional_damage: instant_effect_values[1],
             effect_ids: [
                 rd_i32(rec, 260),
                 rd_i32(rec, 264),
@@ -588,7 +613,8 @@ pub fn parse_skill_data_with_policy(
             ],
             model_state_id: rd_u32(rec, 404),
             buff_effect_id: rd_i32(rec, 408),
-            special_effect_id: rd_u32(rec, 412),
+            cursor_texture_id,
+            special_effect_id: cursor_texture_id,
             camera_shake: rd_u32(rec, 420),
             camera_shake_duration_ms: rd_u32(rec, 424),
             description,

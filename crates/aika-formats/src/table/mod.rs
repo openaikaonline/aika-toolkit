@@ -282,10 +282,10 @@ mod tests {
         plain[196..200].copy_from_slice(&3u32.to_le_bytes()); // unique_type
         plain[200..204].copy_from_slice(&4u32.to_le_bytes()); // max_targets
         plain[204..208].copy_from_slice(&5u32.to_le_bytes()); // unknown_0xcc
-        plain[208..212].copy_from_slice(&200u32.to_le_bytes()); // range
-        plain[212..216].copy_from_slice(&300u32.to_le_bytes()); // damage_range
-        plain[216..220].copy_from_slice(&95u32.to_le_bytes()); // success_rate
-        plain[220..224].copy_from_slice(&1u32.to_le_bytes()); // aggressive
+        plain[208..212].copy_from_slice(&4u32.to_le_bytes()); // area_radius
+        plain[212..216].copy_from_slice(&73u32.to_le_bytes()); // raw_success_rate
+        plain[216..220].copy_from_slice(&1u32.to_le_bytes()); // aggressive_flag
+        plain[220..224].copy_from_slice(&7u32.to_le_bytes()); // legacy aggressive (CSV attribute)
         plain[224..228].copy_from_slice(&1u32.to_le_bytes()); // buff_debuff
         plain[228..232].copy_from_slice(&(-1i32).to_le_bytes()); // attribute
         plain[248..252].copy_from_slice(&123u32.to_le_bytes()); // damage
@@ -363,11 +363,15 @@ mod tests {
         assert_eq!(record.target_type, 1);
         assert_eq!(record.unique_type, 3);
         assert_eq!(record.max_targets, 4);
-        assert_eq!(record.unknown_0xcc, 5);
-        assert_eq!(record.range, 200);
-        assert_eq!(record.damage_range, 300);
-        assert_eq!(record.success_rate, 95);
-        assert_eq!(record.aggressive, 1);
+        assert_eq!(record.cast_range, 5);
+        assert_eq!(record.unknown_0xcc, record.cast_range);
+        assert_eq!(record.area_radius, 4);
+        assert_eq!(record.range, record.area_radius);
+        assert_eq!(record.raw_success_rate, 73);
+        assert_eq!(record.damage_range, record.raw_success_rate);
+        assert_eq!(record.aggressive_flag, 1);
+        assert_eq!(record.success_rate, record.aggressive_flag);
+        assert_eq!(record.aggressive, 7);
         assert_eq!(record.buff_debuff, 1);
         assert_eq!(record.attribute, -1);
         assert_eq!(record.damage, 123);
@@ -384,7 +388,9 @@ mod tests {
         assert_eq!(record.item_id, 55);
         assert_eq!(record.item_value, 3);
         assert_eq!(record.skill_mode, 4);
-        assert_eq!(record.condition_effect_id, 215);
+        assert_eq!(record.instant_effect_ids, [215, 0, 0]);
+        assert_eq!(record.instant_effect_values, [123, 45, 0]);
+        assert_eq!(record.condition_effect_id, record.instant_effect_ids[0]);
         assert_eq!(record.action_id, 45);
         assert_eq!(record.action_mode, 2);
         assert_eq!(record.action_id_2, 48);
@@ -396,7 +402,8 @@ mod tests {
         assert_eq!(record.sound_variant_ids, [1226, 1227, 1228, 1229]);
         assert_eq!(record.model_state_id, 5);
         assert_eq!(record.buff_effect_id, 590);
-        assert_eq!(record.special_effect_id, 535);
+        assert_eq!(record.cursor_texture_id, 535);
+        assert_eq!(record.special_effect_id, record.cursor_texture_id);
         assert_eq!(record.camera_shake, 12);
         assert_eq!(record.camera_shake_duration_ms, 800);
         assert_eq!(record.last_stand, 1);
