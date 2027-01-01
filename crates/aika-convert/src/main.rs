@@ -53,9 +53,9 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Convert a `.jit` texture file or directory of `.jit` files to PNG.
+    /// Convert a `.jit`, `.jit_old`, `.dds` or `.tga` texture file or directory to PNG.
     Texture {
-        /// Single `.jit` file or directory to convert (defaults to configured client dir).
+        /// Single texture file or directory to convert (defaults to configured client dir).
         input: Option<PathBuf>,
 
         /// Output PNG file or directory (default: `out/textures/`).

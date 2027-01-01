@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Support for the current `Assets/` folder layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the legacy top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
+- Standalone `.dds` (DXT1/3/5 and DX10 BC7), `.tga` and `.jit_old` textures are accepted by `aika-convert texture` and the texture batch pipeline.
 
 ### Changed
 - Added the field-level audit in `docs/FORMATS/FIELD-AUDIT.md` (91 format structs / 591 fields plus 88 derived structs) and marked historical/misleading field names in the format docs and code comments.

@@ -120,6 +120,9 @@ pub enum ConvertError {
         source: JitError,
     },
 
+    #[error("failed to decode texture {path}: {message}")]
+    StandaloneTexture { path: PathBuf, message: String },
+
     #[error("failed to encode PNG at {path}: {source}")]
     PngEncode {
         path: PathBuf,
@@ -195,10 +198,7 @@ pub fn decode_jit_file(path: &Path) -> Result<(JitHeader, TextureIr), ConvertErr
         path: path.to_path_buf(),
         source,
     })?;
-    let decoded = decode_jit(&bytes).map_err(|source| ConvertError::Jit {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let decoded = decode_texture_bytes(path, &bytes)?;
     let name = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -210,6 +210,84 @@ pub fn decode_jit_file(path: &Path) -> Result<(JitHeader, TextureIr), ConvertErr
         rgba8: decoded.rgba,
     };
     Ok((decoded.header, ir))
+}
+
+/// Decodes a `.jit`, `.jit_old`, standalone `.dds`, or standalone `.tga`
+/// texture. Standalone formats are wrapped in the equivalent `JT` container
+/// and decoded by the same BCn/TGA/BC7 implementations used for `.jit`.
+pub fn decode_texture_bytes(path: &Path, bytes: &[u8]) -> Result<DecodedJit, ConvertError> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let dds_wrapped = if bytes.starts_with(b"DDS ") || ext == "dds" {
+        Some(
+            wrap_dds(bytes).map_err(|message| ConvertError::StandaloneTexture {
+                path: path.to_path_buf(),
+                message,
+            })?,
+        )
+    } else {
+        None
+    };
+    let decoded = if let Some(wrapped) = dds_wrapped {
+        decode_jit(&wrapped)
+    } else if ext == "tga" && !bytes.starts_with(b"JT") {
+        let mut wrapped = Vec::with_capacity(bytes.len() + 4);
+        wrapped.extend_from_slice(b"JT20");
+        wrapped.extend_from_slice(bytes);
+        decode_jit(&wrapped)
+    } else {
+        decode_jit(bytes)
+    };
+    decoded.map_err(|source| ConvertError::Jit {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn wrap_dds(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.len() < 128 || !data.starts_with(b"DDS ") {
+        return Err("truncated DDS header".into());
+    }
+    let height = u32::from_le_bytes([data[12], data[13], data[14], data[15]]);
+    let width = u32::from_le_bytes([data[16], data[17], data[18], data[19]]);
+    let pixel_format_flags = u32::from_le_bytes([data[80], data[81], data[82], data[83]]);
+    let fourcc = &data[84..88];
+    let (tag, payload) = match fourcc {
+        b"DXT1" => (*b"JT31", &data[128..]),
+        b"DXT3" => (*b"JT33", &data[128..]),
+        b"DXT5" => (*b"JT35", &data[128..]),
+        b"DX10" => {
+            if data.len() < 148 {
+                return Err("truncated DDS DX10 header".into());
+            }
+            let dxgi = u32::from_le_bytes([data[128], data[129], data[130], data[131]]);
+            if dxgi != 98 && dxgi != 99 {
+                return Err(format!("unsupported DDS DXGI format {dxgi}"));
+            }
+            let mut wrapped = Vec::with_capacity(32 + data.len() - 148);
+            wrapped.extend_from_slice(b"JT30");
+            wrapped.extend_from_slice(&width.to_le_bytes());
+            wrapped.extend_from_slice(&height.to_le_bytes());
+            wrapped.extend_from_slice(&data[128..148]);
+            wrapped.extend_from_slice(&data[148..]);
+            return Ok(wrapped);
+        }
+        _ if pixel_format_flags & 0x40 != 0 => {
+            return Err(format!(
+                "uncompressed DDS (fourCC {fourcc:?}, {width}x{height}) is not supported"
+            ));
+        }
+        _ => return Err(format!("unsupported DDS fourCC {fourcc:?}")),
+    };
+    let mut wrapped = Vec::with_capacity(12 + payload.len());
+    wrapped.extend_from_slice(&tag);
+    wrapped.extend_from_slice(&width.to_le_bytes());
+    wrapped.extend_from_slice(&height.to_le_bytes());
+    wrapped.extend_from_slice(payload);
+    Ok(wrapped)
 }
 
 /// Writes an RGBA8 buffer to a PNG file, creating parent directories if needed.
@@ -295,7 +373,7 @@ pub struct BatchTextureReport {
     pub failures: Vec<FailedTexture>,
 }
 
-/// Recursively collects `.jit` files under `root`, skipping non-asset directories.
+/// Recursively collects `.jit`, `.jit_old`, `.dds` and `.tga` texture files.
 pub fn collect_jit_files(root: &Path) -> Result<Vec<PathBuf>, ConvertError> {
     let mut out = Vec::new();
     collect_jit_recursive(root, &mut out)?;
@@ -324,7 +402,10 @@ fn collect_jit_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Conve
             collect_jit_recursive(&path, out)?;
         } else if meta.is_file() {
             if let Some(ext) = path.extension() {
-                if ext.to_string_lossy().eq_ignore_ascii_case("jit") {
+                if matches!(
+                    ext.to_string_lossy().to_ascii_lowercase().as_str(),
+                    "jit" | "jit_old" | "dds" | "tga"
+                ) {
                     out.push(path);
                 }
             }
@@ -385,7 +466,7 @@ pub fn convert_texture_dir(
         let stats = report.by_variant.entry(magic_key.clone()).or_default();
         stats.total += 1;
 
-        match decode_jit(&bytes) {
+        match decode_texture_bytes(&path, &bytes) {
             Ok(decoded) => {
                 if write_pngs {
                     let snake_rel = registry.register_path(&rel_str, Some("png"), "texture");
@@ -481,4 +562,53 @@ pub fn build_contact_sheet(
     }
 
     write_png_rgba(output, sheet_w as u32, sheet_h as u32, &canvas)
+}
+
+#[cfg(test)]
+mod standalone_texture_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_standalone_dds_as_bc3() {
+        let mut payload = vec![0u8; 16];
+        payload[0..8].copy_from_slice(&[0xFF, 0xFF, 0, 0, 0, 0, 0, 0]);
+        payload[8..16].copy_from_slice(&[0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0]);
+        let mut dds = vec![0u8; 128];
+        dds[0..4].copy_from_slice(b"DDS ");
+        dds[12..16].copy_from_slice(&4u32.to_le_bytes());
+        dds[16..20].copy_from_slice(&4u32.to_le_bytes());
+        dds[80..84].copy_from_slice(&0x4u32.to_le_bytes());
+        dds[84..88].copy_from_slice(b"DXT5");
+        dds.extend_from_slice(&payload);
+        let decoded = decode_texture_bytes(std::path::Path::new("test.dds"), &dds).unwrap();
+        let mut jt = Vec::from(*b"JT35");
+        jt.extend_from_slice(&4u32.to_le_bytes());
+        jt.extend_from_slice(&4u32.to_le_bytes());
+        jt.extend_from_slice(&payload);
+        let expected = decode_jit(&jt).unwrap();
+        assert_eq!((decoded.header.width, decoded.header.height), (4, 4));
+        assert_eq!(decoded.rgba, expected.rgba);
+    }
+
+    #[test]
+    fn decodes_standalone_tga_and_jit_old() {
+        let mut tga = vec![0u8; 18 + 8];
+        tga[2] = 2;
+        tga[12..14].copy_from_slice(&2u16.to_le_bytes());
+        tga[14..16].copy_from_slice(&1u16.to_le_bytes());
+        tga[16] = 32;
+        tga[17] = 0x20;
+        tga[18..].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        let decoded = decode_texture_bytes(std::path::Path::new("test.tga"), &tga).unwrap();
+        assert_eq!(decoded.header.width, 2);
+        assert_eq!(decoded.header.height, 1);
+        assert_eq!(&decoded.rgba, &[3, 2, 1, 4, 7, 6, 5, 8]);
+
+        let mut jt_old = Vec::from(*b"JT31");
+        jt_old.extend_from_slice(&4u32.to_le_bytes());
+        jt_old.extend_from_slice(&4u32.to_le_bytes());
+        jt_old.extend_from_slice(&[0u8; 8]);
+        let decoded = decode_texture_bytes(std::path::Path::new("old.jit_old"), &jt_old).unwrap();
+        assert_eq!((decoded.header.width, decoded.header.height), (4, 4));
+    }
 }

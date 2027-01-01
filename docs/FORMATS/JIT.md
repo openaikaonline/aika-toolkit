@@ -2,6 +2,8 @@
 
 Binary specification for Aika Online's proprietary **`.jit`** texture container, implemented in pure Rust in [jit.rs](../../crates/aika-formats/src/jit.rs) and verified across multiple official client generations.
 
+`aika-convert texture` also accepts standalone `.dds` (DXT1/DXT3/DXT5 and DX10 BC7), standalone `.tga` (types 2/10, 24/32-bit) and `.jit_old` files (a `.jit` under an alternate extension). They are decoded by the same BCn/BC7/TGA kernels described here after being wrapped in the equivalent `JT` container.
+
 ---
 
 ## 1. Variant Summary

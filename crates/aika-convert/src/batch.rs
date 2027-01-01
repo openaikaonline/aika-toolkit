@@ -178,8 +178,7 @@ pub fn run_batch_kind(
 
     let (total, converted, skipped, failures) = match kind {
         BatchKind::Textures => {
-            let mut jits = Vec::new();
-            collect_ext_files(client_dir, "jit", &mut jits);
+            let mut jits = crate::collect_jit_files(client_dir)?;
             jits.sort();
             let items: Vec<(String, String)> = jits
                 .iter()
