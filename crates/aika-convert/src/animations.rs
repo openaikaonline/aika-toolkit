@@ -18,7 +18,7 @@ use crate::ConvertError;
 use aika_formats::an2::{
     parse_an2_chunk_summary, parse_an2_with_profile, An2ChunkSummary, An2File, AN2_DEFAULT_FPS,
 };
-use aika_formats::table::{parse_ani_table, parse_bone_ani_list};
+use aika_formats::table::parse_ani_table;
 use aika_ir::{
     AnimationClipIr, AnimationEventIr, AnimationTrailWindowIr, BoneChannelIr, MeshPrimitiveIr,
     SkinnedCharacterIr, StaticMeshIr,
@@ -29,34 +29,19 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Resolves the playback FPS for a skeleton, applying the optional per-skeleton speed
-/// override from `Ani/BoneAniList.bin` (`+0x4AC`, `ms_per_subframe * 4` sub-steps/frame)
-/// when `explicit_fps` is `None` and the override is `>= 4` ms/subframe; otherwise
-/// defaults to [`AN2_DEFAULT_FPS`] (`30.0`).
+/// Resolves the playback FPS for a skeleton.
+///
+/// The legacy numeric `BoneAniList + 0x4AC` heuristic was removed: in the five
+/// inspected client builds that field is a zero/nonzero action-timing flag,
+/// not a numeric `ms_per_subframe` value. Returns `explicit_fps` when supplied,
+/// otherwise [`AN2_DEFAULT_FPS`] (`30.0`).
 pub fn resolve_skeleton_fps(
-    client_dir: &Path,
-    profile: &VersionProfile,
-    skeleton_name: &str,
+    _client_dir: &Path,
+    _profile: &VersionProfile,
+    _skeleton_name: &str,
     explicit_fps: Option<f32>,
 ) -> f32 {
-    if let Some(fps) = explicit_fps {
-        return fps;
-    }
-    let bal_path = aika_profile::asset_layout::dir(client_dir, "Ani").join("BoneAniList.bin");
-    if let Ok(raw) = fs::read(&bal_path) {
-        if let Ok(tbl) = parse_bone_ani_list(&raw, profile) {
-            if let Some(rec) = tbl
-                .records
-                .iter()
-                .find(|r| r.skeleton_name.eq_ignore_ascii_case(skeleton_name))
-            {
-                if rec.speed_override_0x4ac >= 4 {
-                    return 1000.0 / (rec.speed_override_0x4ac as f32 * 4.0);
-                }
-            }
-        }
-    }
-    AN2_DEFAULT_FPS
+    explicit_fps.unwrap_or(AN2_DEFAULT_FPS)
 }
 
 /// Converts a D3D9 LH quaternion `[qx, qy, qz, qw]` into glTF RH `[-qx, -qy, qz, qw]`.
@@ -865,4 +850,51 @@ pub fn build_events_sidecar(clips: &[AnimationClipIr]) -> Vec<ClipEventsSidecar>
                 .collect(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aika_profile::ProfileRegistry;
+
+    #[test]
+    fn skeleton_fps_uses_explicit_value_or_default() {
+        let registry = ProfileRegistry::load_builtins().expect("builtin profiles");
+        let profile = registry
+            .get("header12_suffix6_sl304")
+            .expect("known profile");
+
+        assert_eq!(
+            resolve_skeleton_fps(Path::new("."), profile, "ch_01", None),
+            AN2_DEFAULT_FPS
+        );
+        assert_eq!(
+            resolve_skeleton_fps(Path::new("."), profile, "ch_01", Some(24.0)),
+            24.0
+        );
+    }
+
+    #[test]
+    fn skeleton_fps_ignores_bone_ani_timing_flag() {
+        let registry = ProfileRegistry::load_builtins().expect("builtin profiles");
+        let mut profile = registry
+            .get("header12_suffix6_sl304")
+            .expect("known profile")
+            .clone();
+        profile.tables.bone_ani_list.skeleton_capacity = 1;
+
+        let root = std::env::temp_dir().join(format!("aika-fps-flag-{}", std::process::id()));
+        let ani = root.join("Ani");
+        fs::create_dir_all(&ani).expect("create Ani directory");
+        let mut raw = vec![0u8; aika_formats::table::parsers::BONE_ANI_RECORD_SIZE];
+        raw[..5].copy_from_slice(b"ch_01");
+        raw[0x80..0x84].copy_from_slice(&1i32.to_le_bytes());
+        raw[0x4AC..0x4B0].copy_from_slice(&8u32.to_le_bytes());
+        fs::write(ani.join("BoneAniList.bin"), raw).expect("write BoneAniList.bin");
+
+        let fps = resolve_skeleton_fps(&root, &profile, "ch_01", None);
+        let _ = fs::remove_dir_all(&root);
+
+        assert_eq!(fps, AN2_DEFAULT_FPS);
+    }
 }

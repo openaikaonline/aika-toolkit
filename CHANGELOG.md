@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Removed the unsupported numeric `BoneAniList + 0x4AC` FPS heuristic from the animation helper. In the five inspected client builds the field is a zero/nonzero action-timing flag, not a numeric `ms_per_subframe`; conversions use `30.0` FPS by default or `--fps`.
 - `SkillData` now exports all three instant effect IDs and values as `instant_effect_ids` and `instant_effect_values`, plus `cast_range`, `area_radius`, `raw_success_rate`, `aggressive_flag` and `cursor_texture_id`. Existing JSON keys retain their values. Rust callers constructing `SkillRecord` literals must supply the seven new fields.
 - `aika-convert mesh`, `map`, `effects`, `ui`, `audio`, `animation`, `skin-audit`, `an2-audit`, table and asset lookups now resolve Alternative `Assets/` folders instead of assuming Original root paths.
 - Corrected the `.ms3` diffuse-color vertex stream order (`pos_idx, u, v[, lu, lv], bgra`) for FVF `0x142`/`0x242`, added the client-supported `0x152` layout, and matched the client placeholder/chunk-type rules.

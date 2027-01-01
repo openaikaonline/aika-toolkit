@@ -90,6 +90,6 @@ Full details and evidence are in `docs/CONVENTIONS.md`.
 - Prefer improving existing documents over adding another top-level Markdown file.
 - Assets policy: reviewed documentation previews under `docs/images/` are the only client-derived images allowed in the repository; do not add new ones without review.
 
-## Known caveat
+## FPS handling
 
-`crates/aika-convert/src/animations.rs` still applies a legacy FPS heuristic from `BoneAniList + 0x4AC` when `--fps` is not supplied. Current parser and field documentation identify `0x4AC` as model-state/flag data, not `ms_per_subframe`, and `docs/VERIFICATION.md` records the remaining mismatch. Do not reintroduce the old claim that the client uses this field as a speed override.
+`aika-convert` uses `AN2_DEFAULT_FPS` (`30.0`) by default and honors explicit `--fps` values. Across the five inspected client decompilations, `BoneAniList + 0x4AC` is read only as a zero/nonzero action-timing flag: for the parameter range `5..=8`, a nonzero value scales a computed timer by `0.6`. It is not a numeric `ms_per_subframe`. Do not reintroduce the old numeric FPS heuristic.
