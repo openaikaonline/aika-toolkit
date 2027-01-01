@@ -234,20 +234,16 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x0C0` | `u32` | `target_type` | `[OUT-OF-SCOPE]` | Target type |
 | `0x0C4` | `u32` | `unique_type` | `[OUT-OF-SCOPE]` | Unique type |
 | `0x0C8` | `u32` | `max_targets` | `[OUT-OF-SCOPE]` | Maximum targets |
-| `0x0CC` | `u32` | `unknown_0xcc` | `[UNKNOWN]` | Field purpose not identified |
-| `0x0D0` | `u32` | `range` | `[OUT-OF-SCOPE]` | Range |
-| `0x0D4` | `u32` | `damage_range` | `[OUT-OF-SCOPE]` | Damage range |
-| `0x0D8` | `u32` | `success_rate` | `[OUT-OF-SCOPE]` | Success rate |
-| `0x0DC` | `u32` | `aggressive` | `[OUT-OF-SCOPE]` | Aggressive flag (`Agressive`) |
+| `0x0CC` | `u32` | `cast_range`, `unknown_0xcc` | `[CONFIRMED]` | Stored casting distance (CSV `Range`). The client can adjust this for weapon reach or target type. |
+| `0x0D0` | `u32` | `area_radius`, `range` | `[CONFIRMED]` | CSV `damageRange`. Extent of the affected area, distinct from the casting distance at 0xCC. The client also uses `+0xD0 + 1` as the lower distance bound for target type 14. |
+| `0x0D4` | `u32` | `raw_success_rate`, `damage_range` | `[CONFIRMED]` | CSV `Success Rate`. Keep the raw value, including 255. No direct read in the inspected client decompilation. |
+| `0x0D8` | `u32` | `aggressive_flag`, `success_rate` | `[CONFIRMED]` | CSV `aggressive`. Observed values are 0 and 1; the client reads it as a boolean flag. |
+| `0x0DC` | `u32` | `aggressive` | `[CONFIRMED]` | Historical key for the CSV `attribute` column. Use `aggressive_flag` for the preceding word. No direct read in the inspected client decompilation. |
 | `0x0E0` | `u32` | `buff_debuff` | `[OUT-OF-SCOPE]` | Buff/debuff kind (`BuffDebuff`) |
-| `0x0E4` | `i32` | `attribute` | `[OUT-OF-SCOPE]` | Attribute selector |
+| `0x0E4` | `i32` | `attribute` | `[CONFIRMED]` | Historical key for the signed CSV `Aggro Value` column. No direct read in the inspected client decompilation. |
 | `0x0E8` | `u32` | `reserved_0xe8` | `[CONFIRMED-UNUSED]` | First dword of `Unk_2`; never read by the client |
-| `0x0EC` | `u32` | `condition_effect_id` | `[CONFIRMED]` | Second dword of `Unk_2`; compared with the player's active effect counts in the client skill-usable gate (`0xF4`/`0x2A` require the effect, `0xEC` restricts class states) |
-| `0x0F0` | `u32` | `reserved_0xf0` | `[CONFIRMED-UNUSED]` | Third dword of `Unk_2`; never read by the client |
-| `0x0F4` | `u32` | `reserved_0xf4` | `[CONFIRMED-UNUSED]` | Fourth dword of `Unk_2`; never read by the client |
-| `0x0F8` | `u32` | `damage` | `[OUT-OF-SCOPE]` | Base damage |
-| `0x0FC` | `u32` | `additional_damage` | `[OUT-OF-SCOPE]` | Additional damage (`Adicional`) |
-| `0x100` | `u32` | `reserved_0x100` | `[CONFIRMED-UNUSED]` | `Unk_4`; never read by the client (only hashed with the table) |
+| `0x0EC..0x0F4` | `[u32; 3]` | `instant_effect_ids` | `[CONFIRMED]` | Instant effect types in slot order (`I1Type`, `I2Type`, `I3Type`). The client reads only the first type (0xEC) in its skill-eligibility gate; 0xF0 and 0xF4 are loaded and hashed with the table but never read by the client. |
+| `0x0F8..0x100` | `[u32; 3]` | `instant_effect_values` | `[CONFIRMED]` | Raw values in the same slot order (`I1Value`, `I2Value`, `I3Value`). The client does not read 0x100; `damage` and `additional_damage` are the first two values. |
 | `0x104..0x110` | `[i32; 4]` | `effect_ids` | `[CONFIRMED]` | Skill effect IDs (`EF`) |
 | `0x114..0x120` | `[i32; 4]` | `effect_values` | `[CONFIRMED]` | Skill effect values (`EFV`) |
 | `0x124` | `u32` | `duration` | `[CONFIRMED]` | Duration |
@@ -273,12 +269,66 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x184` | `[u32; 4]` | `sound_variant_ids` | `[CONFIRMED]` | Eighth through eleventh dwords of `Unk_8`; four random sound variant ids selected when `sound_mode == 0` |
 | `0x194` | `u32` | `model_state_id` | `[CONFIRMED]` | Twelfth dword of `Unk_8`; written to the actor model state helper as value + 0x3D (0 = none) |
 | `0x198` | `i32` | `buff_effect_id` | `[OUT-OF-SCOPE]` | Thirteenth dword of `Unk_8`; persistent/buff visual effect id played and stopped by the effect system |
-| `0x19C` | `u32` | `special_effect_id` | `[CONFIRMED]` | Fourteenth dword of `Unk_8`; effect id used by target types 11..14 when a target object exists (Darkness Swarm 535) |
+| `0x19C` | `u32` | `cursor_texture_id`, `special_effect_id` | `[CONFIRMED]` | CSV `Cursor`. Nonzero values index `EffectTextureList.bin`. The client uses this field for ground targeting. |
 | `0x1A0` | `u32` | `reserved_0x1a0` | `[CONFIRMED-UNUSED]` | Fifteenth dword of `Unk_8`; never read by the client |
 | `0x1A4` | `u32` | `camera_shake` | `[CONFIRMED]` | Sixteenth dword of `Unk_8`; camera shake amplitude encoded as two decimal digits: units = X, tens = Y (`0` = no shake) |
 | `0x1A8` | `u32` | `camera_shake_duration_ms` | `[CONFIRMED]` | Seventeenth dword of `Unk_8`; camera shake duration in milliseconds (client defaults to 200 when 0) |
 | `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text; shorter records carry the tail that fits (244 B on 672 B records, 256 B on 684 B records, 288 B on 716/720 B records) |
 | `0x2CC` | `u32` | `last_stand` | `[CONFIRMED]` | `UnkNew`; set to 1 only on the 16 Last Stand skills and checked by the client skill-usable gate. Present only in 720 B records; shorter records yield `0` |
+
+#### Instant slots and targeting fields
+
+The binary groups the three types together, followed by the three values. Pair
+`instant_effect_ids[i]` with `instant_effect_values[i]`. Keep repeated IDs, zeros
+and values with no corresponding type. The four `effect_ids` at `0x104` form a
+separate group. The export retains eight older keys for compatibility.
+
+| Existing key | Same value in the expanded record |
+|---|---|
+| `condition_effect_id` | `instant_effect_ids[0]` |
+| `damage` | `instant_effect_values[0]` |
+| `additional_damage` | `instant_effect_values[1]` |
+| `unknown_0xcc` | `cast_range` |
+| `range` | `area_radius` |
+| `damage_range` | `raw_success_rate` |
+| `success_rate` | `aggressive_flag` |
+| `special_effect_id` | `cursor_texture_id` |
+
+The instant-effect names come from the shipped CSV. In the inspected client
+decompilation only `+0xEC` is read in the skill-eligibility gate; `+0xF0`, `+0xF4`
+and `+0x100` are loaded and hashed with the table but have no client read. The same
+decompilation has no direct read of `+0xD4`, `+0xDC` or `+0xE4`. In contrast, `+0xD8`
+is the boolean flag the client checks, and `+0xD0` also provides the lower distance
+bound (`+0xD0 + 1`) for target type 14.
+
+[CONFIRMED] Three tables with 720-byte records yielded 21,393 named rows. The second and
+third type slots were nonzero in 5,231 and 1,597 rows respectively. Sixteen
+rows had a zero second type and a nonzero second value. All 724 nonzero
+cursor references resolved to texture paths in the corresponding lists.
+
+[CONFIRMED] A shipped CSV and the first table share 6,224 row IDs. The CSV
+interleaves type and value columns. All 337 rows with a nonzero `I3Type` had
+a nonzero word at offset 244. The nonzero `I3Value` matched offset 256 in 290
+of those rows. The CSV and the binary differ in some rows.
+
+| CSV column | Byte offset | Exact matches | Matches for nonzero CSV values |
+|---|---:|---:|---:|
+| `Range` | 204 | 6,206 | 4,353 / 4,371 |
+| `damageRange` | 208 | 6,206 | 1,739 / 1,739 |
+| `Success Rate` | 212 | 6,197 | 1,017 / 1,044 |
+| `aggressive` | 216 | 6,224 | 3,523 / 3,523 |
+| `attribute` | 220 | 6,208 | 6,140 / 6,156 |
+| `Aggro Value` | 228 | 6,190 | 2,291 / 2,325 |
+| `Cursor` | 412 | 6,224 | 186 / 186 |
+
+[CONFIRMED] Across all 21,393 named rows, offset 216 held only 0 or 1.
+Offset 212 held 255 in 44 rows. The parser preserves both words as stored.
+
+[UNKNOWN] The meaning of 255 and any skill-specific probability rules remain
+unverified. Do not assume a universal percentage or clamp the value to 100.
+
+[UNKNOWN] The exported instant words preserve all 32 bits. The samples do
+not establish signedness for every effect or how each client uses every slot.
 
 ---
 
