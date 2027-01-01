@@ -88,7 +88,7 @@ Every table exported via `aika-convert table <name|file>` emits deterministic pr
 }
 ```
 
-String fields are decoded from null-terminated byte buffers using the profile's `string_encoding` (Windows-1252 in the Brazilian profiles; CP949 with a CP1252 fallback in the Taiwanese profiles), and the chosen encoding is counted in the JSON envelope.
+Tables that decode text through the profile encoding (`ItemList`, `SkillData`, and `SL`) use the profile's `string_encoding` (Windows-1252 in the Brazilian profiles; CP949 with a CP1252 fallback in the Taiwanese profiles); their JSON `meta.encoding_counts` records the selected encodings. Other tables use fixed CP1252 decoding and omit `encoding_counts` when it is empty.
 
 ---
 
@@ -174,8 +174,8 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 
 ### 4.3 `Ani/AniTable.bin` (`ani_table`)
 
-- **Container**: Raw. Exact file size `skeleton_capacity * slots_per_skeleton * 14` `[CONFIRMED]`.
-- **Version difference**: `slots_per_skeleton` varies by profile (`1,740` in `header12_suffix6_sl304`, `1,520` in `header12_suffix11_sl72`).
+- **Container**: Raw. File size must be a multiple of `skeleton_capacity * 14`; `slots_per_skeleton` is derived as `file_size / (skeleton_capacity * 14)` `[CONFIRMED]`.
+- **Version difference**: observed slot counts include `1,740` in `header12_suffix6_sl304` and `1,520`–`1,540` in `header12_suffix11_sl72`; the profile value is only a hint.
 
 | Offset | Type | JSON Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
