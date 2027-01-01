@@ -1,94 +1,94 @@
 # ---------- identity ----------
-id           = "header12_suffix6_sl304"
+id = "header12_suffix6_sl304"
 display_name = "Header-12 / Suffix-6 / Extended-SL (304B)"
-extends      = "base"
-status       = "confirmed"
-notes        = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and 304-byte SL records."
+extends = "base"
+status = "confirmed"
+notes = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and 304-byte SL records."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
 min_score = 7
 
 [[detect.signature]]
-kind   = "file_exists"
-path   = "Nation.bin"
+kind = "file_exists"
+path = "Nation.bin"
 weight = 1
 
 [[detect.signature]]
-kind   = "table_header_tag"
-glob   = "ItemList*.bin"
+kind = "table_header_tag"
+glob = "ItemList*.bin"
 offset = 0
-ascii  = "BR"
+ascii = "BR"
 weight = 3
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "SL.bin"
+kind = "file_size"
+path = "SL.bin"
 equals = 68096
 weight = 3
 
 [[detect.signature]]
-kind     = "file_size_multiple_of"
-path     = "SL.bin"
+kind = "file_size_multiple_of"
+path = "SL.bin"
 multiple = 304
-weight   = 2
+weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/BoneAniList.bin"
+kind = "file_size"
+path = "Ani/BoneAniList.bin"
 equals = 5918120
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/AniTable.bin"
+kind = "file_size"
+path = "Ani/AniTable.bin"
 equals = 6333600
 weight = 2
 
 # Asset-only installs no longer carry SL/Nation/ItemList tables. These
 # signatures identify the family from the remaining animation files.
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/An2Chunk.bin"
+kind = "file_size"
+path = "Ani/An2Chunk.bin"
 equals = 175717972
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/ValidIndex.bin"
+kind = "file_size"
+path = "Ani/ValidIndex.bin"
 equals = 266240
 weight = 1
 
 # ---------- container / cipher ----------
 [table_container]
-header_len      = 12
-header_tag      = "BR"
-checksum        = "sum32"
-cipher          = "bin_key_1"
+header_len = 12
+header_tag = "BR"
+checksum = "sum32"
+cipher = "bin_key_1"
 filename_suffix = "6"
 
 # ---------- tables ----------
 [tables.item_list]
-file_glob   = "ItemList6.bin"
+file_glob = "ItemList6.bin"
 record_size = 464
-status      = "confirmed"
+status = "confirmed"
 
 [tables.skill_data]
-file_glob   = "SkillData6.bin"
+file_glob = "SkillData6.bin"
 record_size = 720
-status      = "confirmed"
+status = "confirmed"
 
 [tables.sl]
-file        = "SL.bin"
+file = "SL.bin"
 record_size = 304
-status      = "confirmed"
+status = "confirmed"
 
 [tables.bone_ani_list]
-file              = "Ani/BoneAniList.bin"
+file = "Ani/BoneAniList.bin"
 skeleton_capacity = 260
-status            = "confirmed"
+status = "confirmed"
 
 [tables.ani_table]
-file   = "Ani/AniTable.bin"
-slots  = 1740
+file = "Ani/AniTable.bin"
+slots = 1740
 status = "confirmed"

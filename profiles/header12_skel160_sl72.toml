@@ -1,74 +1,74 @@
 # ---------- identity ----------
-id           = "header12_skel160_sl72"
+id = "header12_skel160_sl72"
 display_name = "Header-12 / 160-Skeleton / Compact-SL (72B)"
-extends      = "base"
-status       = "hypothesis"
-notes        = "UNVERIFIED hypothesis: no shipped client or server-data dump inspected has this combination. Its distinctive signatures ('GB' header tag, 16,128-byte SL, 3,640,840-byte BoneAniList) were not found on disk; the real 160-skeleton era has BoneAniList 3,640,600 bytes."
+extends = "base"
+status = "hypothesis"
+notes = "UNVERIFIED hypothesis: no shipped client or server-data dump inspected has this combination. Its distinctive signatures ('GB' header tag, 16,128-byte SL, 3,640,840-byte BoneAniList) were not found on disk; the real 160-skeleton era has BoneAniList 3,640,600 bytes."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
 min_score = 7
 
 [[detect.signature]]
-kind   = "file_exists"
-path   = "Nation.bin"
+kind = "file_exists"
+path = "Nation.bin"
 weight = 1
 
 [[detect.signature]]
-kind   = "table_header_tag"
-glob   = "ItemList*.bin"
+kind = "table_header_tag"
+glob = "ItemList*.bin"
 offset = 0
-ascii  = "GB"
+ascii = "GB"
 weight = 3
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "SL.bin"
+kind = "file_size"
+path = "SL.bin"
 equals = 16128
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/AniTable.bin"
+kind = "file_size"
+path = "Ani/AniTable.bin"
 equals = 2016000
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/BoneAniList.bin"
+kind = "file_size"
+path = "Ani/BoneAniList.bin"
 equals = 3640840
 weight = 2
 
 # ---------- container / cipher ----------
 [table_container]
-header_len      = 12
-header_tag      = "GB"
-checksum        = "sum32"
-cipher          = "bin_key_1"
+header_len = 12
+header_tag = "GB"
+checksum = "sum32"
+cipher = "bin_key_1"
 filename_suffix = "0"
 
 # ---------- tables ----------
 [tables.item_list]
-file_glob   = "ItemList0.bin"
+file_glob = "ItemList0.bin"
 record_size = 464
-status      = "hypothesis"
+status = "hypothesis"
 
 [tables.skill_data]
-file_glob   = "SkillData0.bin"
+file_glob = "SkillData0.bin"
 record_size = 716
-status      = "hypothesis"
+status = "hypothesis"
 
 [tables.sl]
-file        = "SL.bin"
+file = "SL.bin"
 record_size = 72
-status      = "hypothesis"
+status = "hypothesis"
 
 [tables.bone_ani_list]
-file              = "Ani/BoneAniList.bin"
+file = "Ani/BoneAniList.bin"
 skeleton_capacity = 160
-status            = "hypothesis"
+status = "hypothesis"
 
 [tables.ani_table]
-file   = "Ani/AniTable.bin"
-slots  = 900
+file = "Ani/AniTable.bin"
+slots = 900
 status = "hypothesis"

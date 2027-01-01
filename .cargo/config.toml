@@ -7,4 +7,11 @@ linker = "rust-lld.exe"
 # 32-bit runtime DLLs ship next to the game executable: no VC++ redist can be assumed, so link the CRT statically.
 # /MAP generates <dll>.map next to the binary to symbolize crash reports (BugTrap only logs EIP).
 [target.i686-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/MAP", "-C", "link-arg=/MAPINFO:EXPORTS"]
+rustflags = [
+  "-C",
+  "target-feature=+crt-static",
+  "-C",
+  "link-arg=/MAP",
+  "-C",
+  "link-arg=/MAPINFO:EXPORTS",
+]

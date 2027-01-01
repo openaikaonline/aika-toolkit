@@ -1,51 +1,51 @@
 # Shared defaults inherited by concrete client profiles via `extends = "base"`.
 # This file is abstract (not matched directly during auto-detection).
 
-id           = "base"
+id = "base"
 display_name = "Shared client defaults"
-abstract     = true
-status       = "confirmed"
-notes        = "Common asset format defaults observed across 2010-2026 client generations."
+abstract = true
+status = "confirmed"
+notes = "Common asset format defaults observed across 2010-2026 client generations."
 
 [table_container]
-header_len      = 0
-header_tag      = ""
-checksum        = "sum32"
-cipher          = "bin_key_1"
+header_len = 0
+header_tag = ""
+checksum = "sum32"
+cipher = "bin_key_1"
 filename_suffix = ""
 string_encoding = "cp1252"
 
 [tables.item_list]
-file_glob        = "ItemList*.bin"
-record_size      = 464
-cipher           = "bin_key_1"
-checksum         = "sum32"
+file_glob = "ItemList*.bin"
+record_size = 464
+cipher = "bin_key_1"
+checksum = "sum32"
 checksum_start_k = 192
-status           = "hypothesis"
+status = "hypothesis"
 
 [tables.skill_data]
-file_glob        = "SkillData*.bin"
-record_size      = 720
-cipher           = "bin_key_2"
-checksum         = "sum32"
+file_glob = "SkillData*.bin"
+record_size = 720
+cipher = "bin_key_2"
+checksum = "sum32"
 checksum_start_k = 72
-status           = "hypothesis"
+status = "hypothesis"
 
 [tables.sl]
-file        = "SL.bin"
+file = "SL.bin"
 record_size = 72
-cipher      = "mod5"
-checksum    = "none"
-status      = "hypothesis"
+cipher = "mod5"
+checksum = "none"
+status = "hypothesis"
 
 [tables.bone_ani_list]
-file              = "Ani/BoneAniList.bin"
+file = "Ani/BoneAniList.bin"
 skeleton_capacity = 260
-status            = "hypothesis"
+status = "hypothesis"
 
 [tables.ani_table]
-file   = "Ani/AniTable.bin"
-slots  = 900
+file = "Ani/AniTable.bin"
+slots = 900
 status = "hypothesis"
 
 [formats]

@@ -8,9 +8,30 @@ order = 200
 enabled = true
 
 [permissions]
-events = ["client.startup", "client.ready", "client.tick", "client.shutdown",
-  "frame.present", "window.message", "window.focus", "window.resize", "window.close",
-  "ui.message", "input.key", "input.key_down", "input.key_up", "input.mouse",
-  "net.connect", "net.send", "net.recv", "net.close", "net.protocol_issue",
-  "http.open_url", "http.send_request", "http.read",
-  "runtime.backpressure", "runtime.start", "runtime.shutdown"]
+events = [
+  "client.startup",
+  "client.ready",
+  "client.tick",
+  "client.shutdown",
+  "frame.present",
+  "window.message",
+  "window.focus",
+  "window.resize",
+  "window.close",
+  "ui.message",
+  "input.key",
+  "input.key_down",
+  "input.key_up",
+  "input.mouse",
+  "net.connect",
+  "net.send",
+  "net.recv",
+  "net.close",
+  "net.protocol_issue",
+  "http.open_url",
+  "http.send_request",
+  "http.read",
+  "runtime.backpressure",
+  "runtime.start",
+  "runtime.shutdown",
+]

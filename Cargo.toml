@@ -2,12 +2,12 @@
 resolver = "2"
 exclude = ["fuzz"]
 members = [
-    "crates/aika-profile",
-    "crates/aika-formats",
-    "crates/aika-ir",
-    "crates/aika-convert",
-    "crates/aika-inspect",
-    "xtask",
+  "crates/aika-profile",
+  "crates/aika-formats",
+  "crates/aika-ir",
+  "crates/aika-convert",
+  "crates/aika-inspect",
+  "xtask",
 ]
 
 [workspace.package]
@@ -51,5 +51,3 @@ strip = "symbols"
 inherits = "release"
 lto = "thin"
 codegen-units = 1
-
-

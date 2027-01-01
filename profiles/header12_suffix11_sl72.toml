@@ -1,110 +1,110 @@
 # ---------- identity ----------
-id           = "header12_suffix11_sl72"
+id = "header12_suffix11_sl72"
 display_name = "Header-12 / Suffix-11 / Compact-SL (72B)"
-extends      = "base"
-status       = "confirmed"
-notes        = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and compact 72-byte SL records."
+extends = "base"
+status = "confirmed"
+notes = "Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and compact 72-byte SL records."
 
 # ---------- detection (by signatures, never by folder name) ----------
 [detect]
 min_score = 7
 
 [[detect.signature]]
-kind   = "file_exists"
-path   = "Nation.bin"
+kind = "file_exists"
+path = "Nation.bin"
 weight = 1
 
 [[detect.signature]]
-kind   = "table_header_tag"
-glob   = "ItemList*.bin"
+kind = "table_header_tag"
+glob = "ItemList*.bin"
 offset = 0
-ascii  = "TK"
+ascii = "TK"
 weight = 3
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "SL.bin"
+kind = "file_size"
+path = "SL.bin"
 equals = 16128
 weight = 2
 
 [[detect.signature]]
-kind     = "file_size_multiple_of"
-path     = "SL.bin"
+kind = "file_size_multiple_of"
+path = "SL.bin"
 multiple = 72
-weight   = 2
+weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/BoneAniList.bin"
+kind = "file_size"
+path = "Ani/BoneAniList.bin"
 equals = 5918120
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/AniTable.bin"
+kind = "file_size"
+path = "Ani/AniTable.bin"
 equals = 5532800
 weight = 2
 
 # The current distribution stores the animation tables under Assets/ and its
 # AniTable has 1,540 slots (5,605,600 B). The parser derives slots from size.
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/AniTable.bin"
+kind = "file_size"
+path = "Ani/AniTable.bin"
 equals = 5605600
 weight = 2
 
 # Asset-only installs no longer carry SL/Nation/ItemList tables. These
 # signatures identify the family from the remaining animation files.
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/An2Chunk.bin"
+kind = "file_size"
+path = "Ani/An2Chunk.bin"
 equals = 175182892
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/An2Chunk.bin"
+kind = "file_size"
+path = "Ani/An2Chunk.bin"
 equals = 170564740
 weight = 2
 
 [[detect.signature]]
-kind   = "file_size"
-path   = "Ani/ValidIndex.bin"
+kind = "file_size"
+path = "Ani/ValidIndex.bin"
 equals = 266240
 weight = 1
 
 # ---------- container / cipher ----------
 [table_container]
-header_len               = 12
-header_tag               = "TK"
-checksum                 = "sum32"
-cipher                   = "bin_key_1"
-filename_suffix          = "11"
-string_encoding          = "cp949"
+header_len = 12
+header_tag = "TK"
+checksum = "sum32"
+cipher = "bin_key_1"
+filename_suffix = "11"
+string_encoding = "cp949"
 string_encoding_fallback = "cp1252"
 
 # ---------- tables ----------
 [tables.item_list]
-file_glob   = "ItemList11.bin"
+file_glob = "ItemList11.bin"
 record_size = 464
-status      = "confirmed"
+status = "confirmed"
 
 [tables.skill_data]
-file_glob   = "SkillData11.bin"
+file_glob = "SkillData11.bin"
 record_size = 720
-status      = "confirmed"
+status = "confirmed"
 
 [tables.sl]
-file        = "SL.bin"
+file = "SL.bin"
 record_size = 72
-status      = "confirmed"
+status = "confirmed"
 
 [tables.bone_ani_list]
-file              = "Ani/BoneAniList.bin"
+file = "Ani/BoneAniList.bin"
 skeleton_capacity = 260
-status            = "confirmed"
+status = "confirmed"
 
 [tables.ani_table]
-file   = "Ani/AniTable.bin"
-slots  = 1520
+file = "Ani/AniTable.bin"
+slots = 1520
 status = "confirmed"

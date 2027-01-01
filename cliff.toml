@@ -26,16 +26,16 @@ conventional_commits = true
 filter_unconventional = true
 split_commits = false
 commit_parsers = [
-    { message = '^feat(\(.+\))?!?:', group = "<!-- 0 -->Features" },
-    { message = '^fix(\(.+\))?!?:', group = "<!-- 1 -->Bug Fixes" },
-    { message = '^perf(\(.+\))?!?:', group = "<!-- 2 -->Performance" },
-    { message = '^revert(\(.+\))?!?:', group = "<!-- 3 -->Reverts" },
-    { message = '^refactor(\(.+\))?!?:', group = "<!-- 4 -->Refactoring" },
-    { message = '^security(\(.+\))?!?:', group = "<!-- 5 -->Security" },
-    { message = '^docs(\(.+\))?!?:', group = "<!-- 6 -->Documentation" },
-    { message = '^test(\(.+\))?!?:', group = "<!-- 7 -->Testing" },
-    { message = '^(build|ci)(\(.+\))?!?:', group = "<!-- 8 -->Build & CI" },
-    { message = '^(chore|style|merge)(\(.+\))?!?:', skip = true },
+  { message = '^feat(\(.+\))?!?:', group = "<!-- 0 -->Features" },
+  { message = '^fix(\(.+\))?!?:', group = "<!-- 1 -->Bug Fixes" },
+  { message = '^perf(\(.+\))?!?:', group = "<!-- 2 -->Performance" },
+  { message = '^revert(\(.+\))?!?:', group = "<!-- 3 -->Reverts" },
+  { message = '^refactor(\(.+\))?!?:', group = "<!-- 4 -->Refactoring" },
+  { message = '^security(\(.+\))?!?:', group = "<!-- 5 -->Security" },
+  { message = '^docs(\(.+\))?!?:', group = "<!-- 6 -->Documentation" },
+  { message = '^test(\(.+\))?!?:', group = "<!-- 7 -->Testing" },
+  { message = '^(build|ci)(\(.+\))?!?:', group = "<!-- 8 -->Build & CI" },
+  { message = '^(chore|style|merge)(\(.+\))?!?:', skip = true },
 ]
 protect_breaking_commits = true
 filter_commits = true
