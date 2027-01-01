@@ -146,7 +146,9 @@ pub struct ItemRecord {
     pub expires: bool,
     /// Stored minimum level.
     pub min_level: u16,
-    /// Stored equipment slot mask at `0x14C`. Bit n corresponds to equipment slot n.
+    /// Stored equipment slot mask at `0x14C`. The traced client lookup maps
+    /// bits `2..=15` to slots `2..=15`, and real tables also contain
+    /// single-bit masks for bits 0, 1, and 16. All 32 bits are preserved.
     pub equipment_slot_mask: u32,
     /// Stored duration value; its unit and interpretation are not established here.
     pub duration: u32,

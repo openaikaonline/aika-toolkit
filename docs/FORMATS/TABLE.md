@@ -129,7 +129,7 @@ Tables that decode text through the profile encoding (`ItemList`, `SkillData`, a
 | `0x144` | `u16` | `tint_id` | `[CONFIRMED]` | Raw `Conjunto`/appearance group word; the client reads the low byte as an equipment color/tint and tooltip gate. It is not the stat-set id indexed by `UI/SetItem.bin`; `set_id` remains a JSON compatibility alias |
 | `0x148` | `bool8` | `expires` | `[OUT-OF-SCOPE]` | Expiration flag |
 | `0x14A` | `u16` | `min_level` | `[CONFIRMED]` | Minimum level requirement (`Level`) |
-| `0x14C` | `u32` | `equipment_slot_mask` | `[CONFIRMED]` | Bit `n` corresponds to equipment slot `n`. The client tests the selected bit separately from the class requirement. The CLI retains `class_bitmask` as an alias for this word. |
+| `0x14C` | `u32` | `equipment_slot_mask` | `[CONFIRMED]` | Stored equipment slot mask. The traced client lookup maps bits `2..=15` to slots `2..=15`, and the client checks it separately from the class requirement. Real tables also contain single-bit masks for bits 0, 1, and 16. The full u32 is preserved; `class_bitmask` remains the CLI alias. |
 | `0x150` | `u32` | `duration` | `[OUT-OF-SCOPE]` | Duration field |
 | `0x166` | `u16` | `atk_fis` | `[CONFIRMED]` | Physical attack (`ATKFis`) |
 | `0x168` | `u16` | `def_fis` | `[CONFIRMED]` | Physical defense (`DefFis`) |
@@ -156,6 +156,8 @@ The item comparison tooltip gives an independent mapping from bits to slots.
 It compares the entire word with successive powers of two from `0x0004` to
 `0x8000`. On an exact match, it uses the corresponding slot (2 through 15)
 to look up the equipped item. The class check reads `0x12C` separately.
+Real tables also contain single-bit masks for bits 1 and 16; their
+individual client uses were not traced.
 
 Across three tables with 464-byte records, all 11,157 exported items of
 types 2 through 5 with a nonzero class requirement had exactly bit
