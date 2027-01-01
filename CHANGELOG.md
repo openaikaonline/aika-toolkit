@@ -10,12 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Export full parsed MeshEffects and BillEffect tables and register all eight effect-table JSON exports. `assets --copy-all` preserves traversed regular files regardless of inventory classification.
 - Export the ItemList class bitmask at `0x14C` as `class_bitmask`; Rust callers constructing `ItemRecord` literals must supply the new field.
-
+- Export the SetItem, PackItem, RandItem, MapAtt01, ZoneConnect01, and SetitemEffect tables through `aika-convert table` and `table all`; fixed-layout exporters reject truncated records and validate the 256-cell map and zone grids.
 - `aika-convert assets`: deterministic per-file coverage report for the asset tree (handler, command, action, size, SHA-256) and optional byte-exact preservation of raw-handled files with `--copy-raw`.
 - Support for the Alternative `Assets/` layout in every command and in profile detection (including asset-only clients without the old tables), with fallback to the Original top-level folders. `--client-dir` accepts either the client root or the `Assets/` folder itself.
 - Standalone `.dds` (DXT1/3/5 and DX10 BC7), `.tga` and `.jit_old` textures are accepted by `aika-convert texture` and the texture batch pipeline.
 
 ### Changed
+
 - Corrected Rust API field names: `ItemRecord.class_requirement`, `skin_index`, `tint_id`, `MeshEffectRecord.use_direction`, and `AkmEnvironmentFooter.sky_texture_id`. The item-table CLI JSON keeps the old item names as aliases; mesh-effect JSON retains the old `blend_mode` alias. Direct Rust callers must update field accesses and struct literals. ItemList JSON hashes change and real-asset golden fixtures need regeneration.
 - Removed the misleading reference check between item skin indices and the static object mesh list.
 - Added the field-level audit in `docs/FORMATS/FIELD-AUDIT.md` (91 format structs / 591 fields plus 88 derived structs) and marked historical/misleading field names in the format docs and code comments.
@@ -27,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Map export now applies the generic client's uniform `+0x20` scale to placed objects; `.att` bit 12 is exposed as `FISHING_ALLOWED` (the client's fishing-permission bit).
 
 ### Fixed
+
 - `SkillData` now exports all three instant effect IDs and values as `instant_effect_ids` and `instant_effect_values`, plus `cast_range`, `area_radius`, `raw_success_rate`, `aggressive_flag` and `cursor_texture_id`. Existing JSON keys retain their values. Rust callers constructing `SkillRecord` literals must supply the seven new fields.
 - `aika-convert mesh`, `map`, `effects`, `ui`, `audio`, `animation`, `skin-audit`, `an2-audit`, table and asset lookups now resolve Alternative `Assets/` folders instead of assuming Original root paths.
 - Corrected the `.ms3` diffuse-color vertex stream order (`pos_idx, u, v[, lu, lv], bgra`) for FVF `0x142`/`0x242`, added the client-supported `0x152` layout, and matched the client placeholder/chunk-type rules.
@@ -35,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed `.akm/.att/.zdat` helper semantics (`is_walkable`, runtime dynamic bit 9, `ZoneConnectCell` 2-bit values) and corrected the table/field documentation. `SkillData` now safely parses 672/684/716/720-byte records.
 - Fixed `SkillEffect.bin` link checks to use the tagged target table. `S` links now resolve against the 50 x 4,852-byte `SkinEffect.bin` rows, and container children accept `S`. The effects command now reports unknown skill link types and exports both attachment arrays to `skill_effects.json`. Rust struct literals need `primary_attachments` and `secondary_attachments` on `SkillEffectRecord` and `skill_effect_links_unknown_type` on `ClientEffectAuditReport`.
 - Corrected the `MobEffect.bin` audit stride from 64 to 52 bytes. The effects command now exports `mob_effects.json` with a manifest entry and checks positive visual links against `SkillEffect.bin`. Rust callers constructing `ClientEffectAuditReport` literals must supply the new `mob_effect_links_total` and `mob_effect_links_resolved` counters or use `..Default::default()`.
-- Corrected the `.akm` environment footer (`env_id: u16` + `weather_kind: u8`), `.att` bit semantics, `CData.bin` regional-key/checksum documentation, `ItemList`/`SkillData` checksum start offsets, `.an2` event/histogram/`An2Chunk` header facts, `.jit` `JT3\0` error and overall decode counts, `.MS3` value ranges, `.msh` metadata/t1 notes, character/item-armor resolution denominators, UI scene/audio notes, and the three profile hypotheses. `STATUS.md` tag totals were recalculated from the documents.
+- Corrected the `.akm` environment footer (`sky_texture_id: u16` + `weather_kind: u8`), `.att` bit semantics, `CData.bin` regional-key/checksum documentation, `ItemList`/`SkillData` checksum start offsets, `.an2` event/histogram/`An2Chunk` header facts, `.jit` `JT3\0` error and overall decode counts, `.MS3` value ranges, `.msh` metadata/t1 notes, character/item-armor resolution denominators, UI scene/audio notes, and the three profile hypotheses. `STATUS.md` tag totals were recalculated from the documents.
 
 ## [0.1.0] - 2026-12-28
 

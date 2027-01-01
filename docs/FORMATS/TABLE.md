@@ -2,9 +2,9 @@
 
 Use this reference to connect table inputs, JSON output, and observed fields. File layouts and meanings can differ by profile; see [extraction coverage](../EXTRACTION-COVERAGE.md) for known gaps.
 
-This document specifies the container framing, positional obfuscation ciphers, checksum algorithm, and per-table binary/JSON schemas for Aika Online static `.bin` data tables implemented in `aika-formats::table`.
+This document specifies the container framing, positional obfuscation ciphers, checksum algorithm, and core per-table binary/JSON schemas for Aika Online static `.bin` data tables implemented in `aika-formats::table`.
 
-All paths below use generic `<client>/...` placeholders. Many version-dependent parameters are loaded from `profiles/*.toml`. Some additional table exporters use the fixed layouts documented below; check each table’s notes for its supported variants.
+All paths below use generic `<client>/...` placeholders. Many version-dependent parameters are loaded from `profiles/*.toml`. Some additional table exporters use fixed layouts; see §2 for their files and validation rules.
 
 ---
 
@@ -24,7 +24,7 @@ file_size == header_len + (record_count * record_size) + trailer_len
 ```
 where `trailer_len = 4` for `sum32` and `0` for `none`.
 
-Unencrypted tables (`Ani/*`, `Objects/*`, `Texture/*`, `UI/*`, `Effect/An2Info.bin`) have `header_len = 0`, `cipher = "none"`, and `checksum = "none"`, except where noted (`UI/npcpos.bin` and `Effect/An2Info.bin` begin with a 4-byte `u32` record/entry count).
+Unencrypted tables such as `Ani/*`, `Objects/*`, `Texture/*`, `Effect/An2Info.bin`, `UI/MobPos.bin`, and `UI/npcpos.bin` have `header_len = 0`, `cipher = "none"`, and `checksum = "none"`, except that `UI/npcpos.bin` and `Effect/An2Info.bin` begin with a 4-byte `u32` record/entry count. `UI/SetItem.bin`, `UI/MN.bin`, and `UI/curse.bin` are encoded exceptions described in §2.
 
 ---
 
@@ -58,7 +58,7 @@ $$\text{sum32} = \left( \sum_{j=0}^{N-1} \sum_{k=\text{start\_k}}^{R-1} \left( j
 - `SkillData*.bin`: `checksum_start_k = 72` (`0x48`) `[CONFIRMED]`
 - `UI/SetItem.bin`: `checksum_start_k = 64` (`0x40`) `[CONFIRMED]` (`0` B header, 216-byte records, `bin_key_1`); the slot count varies by client and is derived from the file size.
 
-The `table` command exports `set_item`, `pack_item`, `rand_item`, `map_att`,
+The `table` command also exports `set_item`, `pack_item`, `rand_item`, `map_att`,
 `zone_connect`, and `setitem_effect` as JSON. `table all` includes these files
 when present. SetItem checksum failures are rejected unless `--warn-checksum`
 is selected. MapAtt and ZoneConnect currently resolve the `01` grid only;
@@ -94,7 +94,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 
 ### 4.1 `ItemList<suffix>.bin` (`item_list`)
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 192` (`0xC0`); confirmed on the BR `ItemList6.bin` and TK `ItemList11.bin` checksums.
-- **Record size**: `464` B (modern profiles) or `448` B (earlier profiles, configured in `profiles/*.toml`). Fields at `0x1B8` and beyond decode as `0` when the record is shorter than `464` B.
+- **Record size**: `464` B (modern profiles) or `448` B (earlier profiles, configured in `profiles/*.toml`). Fields beyond the record end decode as `0` (for example, `can_sealed` at `0x1CC` in 448-byte records); `0x1B8` and `0x1BA` are still present in 448-byte records.
 - **Observed counts**: `31,000` slots (`18,921` active in `header12_suffix6_sl304`; `17,792` active in `header12_suffix11_sl72`).
 - **Layout source**: cross-checked byte-for-byte against the game's `TItemFromList` record definition (`Src/Data/FilesData.pas`, 464 B) and the client tables.
 
@@ -108,7 +108,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x104` | `u32` | `use_flag_0x104` | `[UNKNOWN]` | Purpose not identified in the inspected client paths; ten faction-ore items carry values in `919..=930` and all other items store `0` |
 | `0x108` | `i32` | `subtype_0x108` | `[CONFIRMED]` | Material type index shown by the client tooltip as "Tipo de Material: <name>" (1 Mineral, 2 Couro, 3 Tecido, 4 Joia, 5 Essência, 6 Objeto Natural, 7 Outro; 0 = none). The JSON name `subtype_0x108` is historical and not a client sub-type |
 | `0x10C` | `u16` | `use_effect` | `[CONFIRMED]` | Low 16 bits of the 32-bit use parameter (`UseEffect` in the server struct); incomplete for the 24 BR items whose high 16 bits are non-zero |
-| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Full 32-bit client use parameter: a use-effect index for regular items, or a direct amount for coupon/currency items (e.g. 100000 on the 100,000-gold coupon). The previous JSON name is retained as a compatibility alias; prefer a single `use_value` field when renaming |
+| `0x10C` | `u32` | `effect_group_0x10c` | `[CONFIRMED]` | Full 32-bit client use parameter: a use-effect index for regular items, or a direct amount for coupon/currency items (e.g. 100000 on the 100,000-gold coupon). `use_effect` is the low-16-bit view of the same field; the `effect_group_0x10c` name is historical |
 | `0x114` | `u32` | `delay_use` | `[OUT-OF-SCOPE]` | Use delay |
 | `0x118` | `u32` | `price_honor` | `[OUT-OF-SCOPE]` | Honor price |
 | `0x11C` | `u32` | `price_medal` | `[OUT-OF-SCOPE]` | Medal price |
@@ -241,7 +241,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x0DC` | `u32` | `aggressive` | `[CONFIRMED]` | Historical key for the CSV `attribute` column. Use `aggressive_flag` for the preceding word. No direct read in the inspected client decompilation. |
 | `0x0E0` | `u32` | `buff_debuff` | `[OUT-OF-SCOPE]` | Buff/debuff kind (`BuffDebuff`) |
 | `0x0E4` | `i32` | `attribute` | `[CONFIRMED]` | Historical key for the signed CSV `Aggro Value` column. No direct read in the inspected client decompilation. |
-| `0x0E8` | `u32` | `reserved_0xe8` | `[CONFIRMED-UNUSED]` | First dword of `Unk_2`; never read by the client |
+| `0x0E8` | `u32` | — | `[CONFIRMED-UNUSED]` | Not exported; binary word `reserved_0xe8`, first dword of `Unk_2`; never read by the client |
 | `0x0EC..0x0F4` | `[u32; 3]` | `instant_effect_ids` | `[CONFIRMED]` | Instant effect types in slot order (`I1Type`, `I2Type`, `I3Type`). The client reads only the first type (0xEC) in its skill-eligibility gate; 0xF0 and 0xF4 are loaded and hashed with the table but never read by the client. |
 | `0x0F8..0x100` | `[u32; 3]` | `instant_effect_values` | `[CONFIRMED]` | Raw values in the same slot order (`I1Value`, `I2Value`, `I3Value`). The client does not read 0x100; `damage` and `additional_damage` are the first two values. |
 | `0x104..0x110` | `[i32; 4]` | `effect_ids` | `[CONFIRMED]` | Skill effect IDs (`EF`) |
@@ -270,7 +270,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 | `0x194` | `u32` | `model_state_id` | `[CONFIRMED]` | Twelfth dword of `Unk_8`; written to the actor model state helper as value + 0x3D (0 = none) |
 | `0x198` | `i32` | `buff_effect_id` | `[OUT-OF-SCOPE]` | Thirteenth dword of `Unk_8`; persistent/buff visual effect id played and stopped by the effect system |
 | `0x19C` | `u32` | `cursor_texture_id`, `special_effect_id` | `[CONFIRMED]` | CSV `Cursor`. Nonzero values index `EffectTextureList.bin`. The client uses this field for ground targeting. |
-| `0x1A0` | `u32` | `reserved_0x1a0` | `[CONFIRMED-UNUSED]` | Fifteenth dword of `Unk_8`; never read by the client |
+| `0x1A0` | `u32` | — | `[CONFIRMED-UNUSED]` | Not exported; binary word `reserved_0x1a0`, fifteenth dword of `Unk_8`; never read by the client |
 | `0x1A4` | `u32` | `camera_shake` | `[CONFIRMED]` | Sixteenth dword of `Unk_8`; camera shake amplitude encoded as two decimal digits: units = X, tens = Y (`0` = no shake) |
 | `0x1A8` | `u32` | `camera_shake_duration_ms` | `[CONFIRMED]` | Seventeenth dword of `Unk_8`; camera shake duration in milliseconds (client defaults to 200 when 0) |
 | `0x1AC` | `char[288]` | `description` | `[CONFIRMED]` | Skill tooltip text; shorter records carry the tail that fits (244 B on 672 B records, 256 B on 684 B records, 288 B on 716/720 B records) |
@@ -382,10 +382,11 @@ not establish signedness for every effect or how each client uses every slot.
 
 ## 5. Cross-Reference Semantics & Observed Orphans `[CONFIRMED]`
 
-Running `aika-convert table all --check-refs` validates five cross-reference relationships and reports orphans honestly rather than hiding them:
+Running `aika-convert table all --check-refs` validates four cross-reference relationships and reports orphans honestly rather than hiding them:
 
-1. **Historical comparison of `ItemList.skin_index` against `Objects/MeshList.bin`**: Only `16/110` (`header12_suffix6_sl304`) and `16/109` (`header12_suffix11_sl72`) values overlap. The skin index selects a character/equipment skin, whereas `Objects/MeshList.bin` indexes static world/effect `.MS3` props. The overlap is coincidental, so `--check-refs` no longer treats this comparison as a valid reference check.
-2. **`ItemList.texture_id -> Texture/MeshTextureList.bin`**: `22/22` IDs fall within active `MeshTextureList` indices in both clients, though character equipment textures are likewise resolved by `<client>/Texture/` naming patterns (`<skel><part><mesh><tex>.jit`) rather than `MeshTextureList.bin`.
-3. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12_suffix6_sl304` and `2,761/3,079` (`318` missing) in `header12_suffix11_sl72` — removed `.MS3` prop paths remain registered in `MeshList.bin`.
-4. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12_suffix6_sl304` and `6,556/6,584` (`28` missing) in `header12_suffix11_sl72`.
-5. **`Ani/AniTable.bin -> <client>/Ani/*.an2` on disk**: `3,144/25,644` (`22,500` unresolved) in `header12_suffix6_sl304` and `3,104/25,558` (`22,454` unresolved) in `header12_suffix11_sl72`. Most unresolved entries are either `"0"` placeholder stems or clips packed inside `Ani/An2Chunk.bin` rather than loose `.an2` files.
+1. **`ItemList.texture_id -> Texture/MeshTextureList.bin`**: `22/22` IDs fall within active `MeshTextureList` indices in both clients, though character equipment textures are likewise resolved by `<client>/Texture/` naming patterns (`<skel><part><mesh><tex>.jit`) rather than `MeshTextureList.bin`.
+2. **`Objects/MeshList.bin -> <client>/*.MS3` on disk**: `2,769/3,081` (`312` missing) in `header12_suffix6_sl304` and `2,761/3,079` (`318` missing) in `header12_suffix11_sl72` — removed `.MS3` prop paths remain registered in `MeshList.bin`.
+3. **`Texture/MeshTextureList.bin -> <client>/*.jit` on disk**: `6,872/6,872` (`0` missing) in `header12_suffix6_sl304` and `6,556/6,584` (`28` missing) in `header12_suffix11_sl72`.
+4. **`Ani/AniTable.bin -> <client>/Ani/*.an2` on disk**: `3,144/25,644` (`22,500` unresolved) in `header12_suffix6_sl304` and `3,104/25,558` (`22,454` unresolved) in `header12_suffix11_sl72`. Most unresolved entries are either `"0"` placeholder stems or clips packed inside `Ani/An2Chunk.bin` rather than loose `.an2` files.
+
+A previous check compared `ItemList.skin_index` with `Objects/MeshList.bin`: only `16/110` (`header12_suffix6_sl304`) and `16/109` (`header12_suffix11_sl72`) values overlapped. The skin index selects a character/equipment skin, whereas `Objects/MeshList.bin` indexes static world/effect `.MS3` props. The overlap is coincidental, and `--check-refs` no longer performs that comparison.
