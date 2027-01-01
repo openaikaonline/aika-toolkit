@@ -15,7 +15,7 @@ Validated byte-for-byte against **100%** of `.msh` files in both official client
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `u32` | `version` | `[CONFIRMED]` | Always `2` (`profile.formats.msh.version`). |
-| `0x04` | `u32` | `unk_0x04` | `[CONFIRMED]` | Unused exporter rig-metadata integer (read into a local and never used by the client). Client A: `0` in `5,390` files, `0xFFFFFFFF` in `413`, other values in `134`. Client B: `0` in `5,408`, `0xFFFFFFFF` in `413`, other values in `130`. The other values are not simply a copy of `skeleton_slot` (only `16/134` match); their origin is unresolved. |
+| `0x04` | `u32` | `reserved_0x04` | `[CONFIRMED]` | Unused exporter rig-metadata integer (historically named `unk_0x04`; read into a local and never used by the client). Client A: `0` in `5,390` files, `0xFFFFFFFF` in `413`, other values in `134`. Client B: `0` in `5,408`, `0xFFFFFFFF` in `413`, other values in `130`. The other values are not simply a copy of `skeleton_slot` (only `16/134` match); their origin is unresolved. |
 | `0x08` | `u32` | `skeleton_slot` | `[CONFIRMED]` | Skeleton node / part slot index: validated `< bone_count + part_count`; values `>= bone_count` select the attachable part slot (`val - bone_count`, so base slot `0` equals `bone_count`). It is not the mesh-local `bone_count`. |
 | `0x0C` | `u32` | `fvf` | `[CONFIRMED]` | Direct3D 9 FVF bitmask: `0x1116`, `0x1118`, `0x111A`, or `0x111C`. |
 | `0x10` | `u32` | `vertex_stride` | `[CONFIRMED]` | Vertex stride in bytes: `36`, `40`, `44`, or `48`. |

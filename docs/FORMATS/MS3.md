@@ -29,8 +29,8 @@ Repeated `texture_group_count` times:
 | Field | Type | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | `declared_count` | `u32` | `[CONFIRMED]` | Number of diffuse texture slots (`0` still stores 1 slot of 50 B). |
-| `lightmap_slot` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
-| `diffuse_slots` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
+| `lightmap` | `char[50]` (optional) | `[CONFIRMED]` | Present **only** when `has_lightmap != 0` **and** `vertex_flags != 0x1`. Null-terminated CP1252 texture name (e.g. `200_F2LIGHTINGMAP.TGA`). |
+| `textures` | `max(declared_count, 1) x char[50]` | `[CONFIRMED]` | Null-terminated CP1252 texture names (e.g. `lofd00044.tga`, `tr06030401_1.dds`). Trailing bytes past the first NUL are uninitialized heap padding (`0x00` or `0xCD`). |
 
 Slot names retain **artist authoring source filenames** (`.psd`, `.tga`, `.dds`, `.jpg`, `.jit`), not on-disk client filenames; at runtime `aika-convert` strips the extension and resolves each slot by case-insensitive stem through `Texture/MeshTextureList.bin` (with a fallback scan of `<client>/Texture/`, `<client>/Effect/`, `<client>/Objects/`, and `<client>/UI/` for `.jit` files).
 

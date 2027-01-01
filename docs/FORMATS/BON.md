@@ -16,7 +16,7 @@ A `.bon` file is a flat, unencrypted array of `N` fixed 8-byte records (`file_si
 
 | Offset (record) | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x00` | `i32` | `parent_id` | `[CONFIRMED]` | Parent bone index (`0..N-1`), or root sentinel (`-1` or `-2`). |
+| `0x00` | `i32` | `raw_parent_id` | `[CONFIRMED]` | Parent identifier exactly as stored (`0..N-1`), or root sentinel (`-1` or `-2`). The exported `parent_index` resolves this to an index in `0..N-1`, or `null` for roots. |
 | `0x04` | `i32` | `bone_id` | `[CONFIRMED]` | Sequential bone identifier (`0..N-1`). |
 
 ---
