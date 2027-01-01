@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(sl.records.len(), 1);
         assert_eq!(sl.records[0].ip, "127.0.0.1");
         assert_eq!(sl.records[0].name, "Alpha");
-        assert_eq!(sl.records[0].flag, -1);
+        assert_eq!(sl.records[0].status, -1);
 
         let mut ml = vec![0u8; 96 * 2];
         ml[96 + 4..96 + 21].copy_from_slice(b"Objects\\prop1.MS3");

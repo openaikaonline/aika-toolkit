@@ -440,9 +440,9 @@ pub struct SlRecord {
     pub ip: String,
     pub ip_bin: [u8; 4],
     pub name: String,
-    pub flag: i32,
+    pub status: i32,
     pub nation_id: i32,
-    pub is_pve: i32,
+    pub channel_type: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -487,9 +487,9 @@ pub fn parse_sl(raw: &[u8], profile: &VersionProfile) -> Result<SlTable, TableEr
             ip,
             ip_bin,
             name,
-            flag: rd_i32(rec, tail_off),
+            status: rd_i32(rec, tail_off),
             nation_id: rd_i32(rec, tail_off + 4),
-            is_pve: rd_i32(rec, tail_off + 8),
+            channel_type: rd_i32(rec, tail_off + 8),
         });
     }
 
