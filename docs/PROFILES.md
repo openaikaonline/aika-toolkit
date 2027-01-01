@@ -16,7 +16,7 @@
 
 - **Status**: `hypothesis`
 - **Notes**: UNVERIFIED hypothesis: no shipped client or server-data dump inspected has this combination. Its distinctive signatures ('GB' header tag, 16,128-byte SL, 3,640,840-byte BoneAniList) were not found on disk; the real 160-skeleton era has BoneAniList 3,640,600 bytes.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` zone-tag length 3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "GB")
@@ -28,7 +28,7 @@
 
 - **Status**: `confirmed`
 - **Notes**: Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and compact 72-byte SL records.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` zone-tag length 3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "TK")
@@ -36,12 +36,16 @@
   - `w=2` file_size_multiple_of(SL.bin % 72 == 0)
   - `w=2` file_size(Ani/BoneAniList.bin == 5918120)
   - `w=2` file_size(Ani/AniTable.bin == 5532800)
+  - `w=2` file_size(Ani/AniTable.bin == 5605600)
+  - `w=2` file_size(Ani/An2Chunk.bin == 175182892)
+  - `w=2` file_size(Ani/An2Chunk.bin == 170564740)
+  - `w=1` file_size(Ani/ValidIndex.bin == 266240)
 
 ### `header12_suffix6_sl304` — Header-12 / Suffix-6 / Extended-SL (304B)
 
 - **Status**: `confirmed`
 - **Notes**: Modern client family with 12-byte table headers, 260-skeleton tables, 720-byte SkillData, and 304-byte SL records.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` zone-tag length 3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` table_header_tag(ItemList*.bin @ 0x0 == "BR")
@@ -49,12 +53,14 @@
   - `w=2` file_size_multiple_of(SL.bin % 304 == 0)
   - `w=2` file_size(Ani/BoneAniList.bin == 5918120)
   - `w=2` file_size(Ani/AniTable.bin == 6333600)
+  - `w=2` file_size(Ani/An2Chunk.bin == 175717972)
+  - `w=1` file_size(Ani/ValidIndex.bin == 266240)
 
 ### `noheader_item448_skel160` — Headerless / 448B-ItemList / 160-Skeleton
 
 - **Status**: `hypothesis`
 - **Notes**: UNVERIFIED hypothesis: no shipped client or server-data dump inspected has 448-byte ItemList, 672-byte SkillData, or 11,088-byte SL.bin. Real headerless server data uses 464-byte ItemList, 716-byte SkillData and 16,128-byte SL (see noheader_item464_skel160).
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` zone-tag length 3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` magic_at(ItemList0.bin @ 0x0 == BEC7C2CF)
@@ -66,7 +72,7 @@
 
 - **Status**: `hypothesis`
 - **Notes**: 2011-era client family without 12-byte table headers, 160-skeleton tables, 464-byte ItemList, 716-byte SkillData, and 72-byte SL records. Supported by headerless server-data and older-client evidence; still marked hypothesis because no single inspected client combines every signature.
-- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` v3
+- **Formats**: `.jit` (JT31, JT33, JT35, JT41, JT20, JT30, JT45), `.msh` v2, `.MS3` magic 2222, `.an2` v[2, 3], `.akm` zone-tag length 3
 - **Detection** (`min_score = 7`):
   - `w=1` file_exists(Nation.bin)
   - `w=3` magic_at(ItemList0.bin @ 0x0 == BEC7C2CF)
