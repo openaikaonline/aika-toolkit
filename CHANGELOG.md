@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.1.0] - 2026-12-28
 
 ### Added
+
 - **CLI binaries (`aika-inspect`, `aika-convert`)** for inspecting and converting Aika Online client assets into open formats (`PNG`, `glTF 2.0` `.glb`, `JSON`).
 - **Signature-detected TOML version profiles** (`profiles/*.toml`) supporting multiple client generations with zero hardcoded paths or region names, plus `aika.toml` `output_dir` and `profile` configuration.
 - **Texture decoder (`.jit` -> PNG)**: pure-Rust decoders for `JT31`/`JT41` (BC1), `JT33` (BC2), `JT35`/`JT45` (BC3), `JT30` (DX10 BC7), and `JT20` (footerless 24/32-bit raw & RLE TGA).

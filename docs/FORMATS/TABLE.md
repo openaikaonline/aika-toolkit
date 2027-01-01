@@ -19,9 +19,11 @@ Obfuscated root tables (`ItemList<suffix>.bin`, `SkillData<suffix>.bin`) use the
 | `header_len + N * record_size` | `0` or `4` | `checksum` | `[CONFIRMED]` | Optional little-endian `u32` plaintext checksum (`sum32`), present when `checksum = "sum32"`. |
 
 Size invariant verified on 100% of records:
+
 ```text
 file_size == header_len + (record_count * record_size) + trailer_len
 ```
+
 where `trailer_len = 4` for `sum32` and `0` for `none`.
 
 Unencrypted tables such as `Ani/*`, `Objects/*`, `Texture/*`, `Effect/An2Info.bin`, `UI/MobPos.bin`, and `UI/npcpos.bin` have `header_len = 0`, `cipher = "none"`, and `checksum = "none"`, except that `UI/npcpos.bin` and `Effect/An2Info.bin` begin with a 4-byte `u32` record/entry count. `UI/SetItem.bin`, `UI/MN.bin`, and `UI/curse.bin` are encoded exceptions described in §2.
@@ -93,6 +95,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ## 4. Per-Table Schemas
 
 ### 4.1 `ItemList<suffix>.bin` (`item_list`)
+
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_1"`, `checksum = "sum32"`, `checksum_start_k = 192` (`0xC0`); confirmed on the BR `ItemList6.bin` and TK `ItemList11.bin` checksums.
 - **Record size**: `464` B (modern profiles) or `448` B (earlier profiles, configured in `profiles/*.toml`). Fields beyond the record end decode as `0` (for example, `can_sealed` at `0x1CC` in 448-byte records); `0x1B8` and `0x1BA` are still present in 448-byte records.
 - **Observed counts**: `31,000` slots (`18,921` active in `header12_suffix6_sl304`; `17,792` active in `header12_suffix11_sl72`).
@@ -153,6 +156,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ---
 
 ### 4.2 `Ani/BoneAniList.bin` (`bone_ani_list`)
+
 - **Container**: Raw (`cipher = "none"`, `checksum = "none"`).
 - **Record size**: `22,728` B per skeleton slot `[CONFIRMED]`.
 - **Capacity**: `skeleton_capacity` from profile (`260` in modern profiles, `160` in earlier profiles). Files may carry trailing bytes (`tail_bytes`, observed `8,840` B on `260`-slot clients) recorded in the JSON envelope.
@@ -169,6 +173,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ---
 
 ### 4.3 `Ani/AniTable.bin` (`ani_table`)
+
 - **Container**: Raw. Exact file size `skeleton_capacity * slots_per_skeleton * 14` `[CONFIRMED]`.
 - **Version difference**: `slots_per_skeleton` varies by profile (`1,740` in `header12_suffix6_sl304`, `1,520` in `header12_suffix11_sl72`).
 
@@ -182,12 +187,14 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ---
 
 ### 4.4 `Ani/ValidIndex.bin` (`valid_index`)
+
 - **Container**: Raw. Exact file size `skeleton_capacity * 256 * 4` `[CONFIRMED]`.
 - **Layout**: `256` little-endian `i32` entries per skeleton; non-zero entries are exported per active skeleton (`records[].valid_indices`).
 
 ---
 
 ### 4.5 `Objects/MeshList.bin` (`mesh_list`) & `Objects/LODList.bin` (`lod_list`)
+
 - **Container**: Raw. Fixed `96`-byte records (`15,000` slots observed in both clients) `[CONFIRMED]`.
 
 | Offset | Type | JSON Field | Status | Notes |
@@ -198,6 +205,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ---
 
 ### 4.6 `Texture/MeshTextureList.bin` (`mesh_texture_list`)
+
 - **Container**: Raw. Fixed `260`-byte records (`7,000` slots observed in both clients) `[CONFIRMED]`.
 
 | Offset | Type | JSON Field | Status | Notes |
@@ -207,6 +215,7 @@ String fields are decoded from null-terminated byte buffers using the profile's 
 ---
 
 ### 4.7 `SkillData<suffix>.bin` (`skill_data`)
+
 - **Container**: `header_len` (`0` or `12`), `cipher = "bin_key_2"`, `checksum = "sum32"`, `checksum_start_k = 72` (`0x48`); confirmed on the BR `SkillData6.bin` and TK `SkillData11.bin` checksums.
 - **Record size**: `720` B (`12,000` slots observed in both clients) `[CONFIRMED]`.
 - **Layout source**: cross-checked byte-for-byte against the game's `T_SkillData` record definition (`Src/Data/FilesData.pas`, 720 B) and the client tables.
@@ -333,6 +342,7 @@ not establish signedness for every effect or how each client uses every slot.
 ---
 
 ### 4.8 `SL.bin` (`sl`)
+
 - **Container**: `header_len = 0`, `cipher = "mod5"`, `checksum = "none"` `[CONFIRMED]`.
 - **Record size (version-dependent)**: `304` B (`name` = 256 B) in `header12_suffix6_sl304` vs `72` B (`name` = 24 B) in `header12_suffix11_sl72` and earlier profiles (`224` slots = `7` groups x `32` channels).
 
@@ -348,6 +358,7 @@ not establish signedness for every effect or how each client uses every slot.
 ---
 
 ### 4.9 `UI/MobPos.bin` (`mob_pos`)
+
 - **Container**: Raw. Fixed `416`-byte records (`4,096` slots observed in both clients) `[CONFIRMED]`.
 
 | Offset | Type | JSON Field | Status | Notes |
@@ -359,6 +370,7 @@ not establish signedness for every effect or how each client uses every slot.
 ---
 
 ### 4.10 `UI/npcpos.bin` (`npc_pos`)
+
 - **Container**: Raw. 4-byte `u32` `declared_count` header followed by fixed `12`-byte records (`2,048` slots observed in both clients) `[CONFIRMED]`.
 
 | Offset (in record) | Type | JSON Field | Status | Notes |
@@ -370,6 +382,7 @@ not establish signedness for every effect or how each client uses every slot.
 ---
 
 ### 4.11 `Effect/An2Info.bin` (`an2_info`)
+
 - **Container**: Raw. 4-byte `u32` `count` header followed by `count` fixed-size records whose stride is self-describing: `record_size = (file_size - 4) / count` `[CONFIRMED]`.
 - **Version difference**: `record_size` is `3,520` B in `header12_suffix6_sl304` (`3,210` records) vs `2,920` B in `header12_suffix11_sl72` (`3,163` records).
 

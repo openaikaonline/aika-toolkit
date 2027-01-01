@@ -29,6 +29,7 @@ Profiles describe **binary format families** using descriptive `snake_case` IDs 
 | `[[detect.signature]]` | array of tables | Ordered list of binary signatures evaluated against `<client>`. |
 
 During detection, each concrete profile's score is the sum of `weight` for every matching signature:
+
 - The single profile with the highest score `>= min_score` wins.
 - If no profile reaches `min_score`, or if two or more top profiles tie, detection returns **unknown / ambiguous** with top candidates and scores, requiring `--profile <id>`.
 

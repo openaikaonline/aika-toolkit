@@ -5,6 +5,7 @@ Skinned `.msh` parts are used with a [skeleton](BON.md) to assemble characters a
 This document specifies the binary layout of Aika Online skinned mesh files (`<client>/Mesh/*.msh`), implemented in `aika-formats::msh`.
 
 Validated byte-for-byte against **100%** of `.msh` files in both official clients (`11,888 / 11,888` exact size & structural pass, `0` bind-pose identity failures):
+
 - `header12_suffix6_sl304`: `5,937 / 5,937` OK (`0` failed).
 - `header12_suffix11_sl72`: `5,951 / 5,951` OK (`0` failed).
 
@@ -25,6 +26,7 @@ Validated byte-for-byte against **100%** of `.msh` files in both official client
 | `0x20` | `u32` | `index_count` | `[CONFIRMED]` | Number of `u16` triangle-list indices (`index_count / 3` triangles). |
 
 Exact file size invariant (`100%` of all `11,888` files):
+
 ```text
 file_size == 36 + bone_count * 64 + bone_count * 4 + vertex_count * vertex_stride + index_count * 2 + 2
 ```

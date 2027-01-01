@@ -5,6 +5,7 @@ Use this matrix to trace documented observations back to a format and a client b
 This document compares `aika-toolkit` parsers and format specifications against observed client loading and rendering behavior for each supported asset format. All findings are described in plain language; every mismatch was cross-checked against real client asset files before updating parsers or documentation.
 
 Verdict categories:
+
 - **`MATCH`**: Our parser and docs match client behavior.
 - **`MISMATCH`**: Client behavior differed from our parser or documentation (resolved where confirmed on real data).
 - **`NEW INFORMATION`**: Client behavior resolved a previous `[UNKNOWN]` or `[HYPOTHESIS]`, or revealed additional optional runtime behavior.

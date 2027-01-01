@@ -35,6 +35,7 @@ Data flow: client files -> `aika-profile` + `aika-formats` -> `aika-ir` -> `aika
 - `aika-inspect`: read-only `list`, `info`, `hex`, `profile`.
 
 ### Profile-driven design
+
 - Client differences are **data**, not Rust branches: add `profiles/<id>.toml` (inheriting `profiles/base.toml`) instead of `if` on folder/server names.
 - Ambiguous or unknown clients must fail explicitly and require `--profile <id>`. Never guess silently; `aika-inspect profile` reports candidate scores for diagnosis.
 - Lookup order for the client directory: `--client-dir`, then `--client <name>`, then `AIKA_CLIENT_DIR`, then `aika.toml` (`default_client`, or the first `[[client]]` entry when it is unset).

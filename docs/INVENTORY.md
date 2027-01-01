@@ -5,6 +5,7 @@ Use this historical inventory to find which types of files were observed in the 
 Read-only structural inventory of Aika Online client asset directories, using generic `<client>/...` paths.
 
 Confidence labels:
+
 - **`[CONFIRMED]`**: verified directly against official client files.
 - **`[HYPOTHESIS: <source>]`**: structural layout derived from format research, awaiting full Rust parser validation.
 - **`[UNKNOWN]`**: internal layout not yet determined.

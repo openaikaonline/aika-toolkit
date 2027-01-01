@@ -75,6 +75,7 @@ Two storage paradigms are used depending on `vertex_flags`:
 Vertex colors (`bgra`) are stored in Direct3D 9 `D3DCOLOR` byte order (`[B, G, R, A]` in little-endian memory) and swizzled to `[R, G, B, A]` for glTF `COLOR_0`.
 
 ### Non-Finite UV Floats (`NaN`) in Raw `.MS3` Files `[CONFIRMED]`
+
 A systematic scan of all `.MS3` files revealed raw `NaN` floats exclusively in UV fields (never in `position` or `normal`), concentrated in `pos_color_uv` and `pos_color_uv_lightmap` effect/prop meshes:
 
 | Profile | Total `.MS3` | Files with `NaN` (any) | Files with `NaN` in `uv` (`TEXCOORD_0`) | Files with `NaN` in `lightmap_uv` (`TEXCOORD_1`) | `NaN` in `position` / `normal` |
@@ -103,6 +104,7 @@ Because glTF 2.0 forbids `NaN`/`Infinity` in float accessors (`ACCESSOR_INVALID_
 | `0x10` | `[f32; 6]` | `bbox` | `[CONFIRMED]` | Per-subset AABB stored in order `[max_x, min_x, max_y, min_y, max_z, min_z]`. |
 
 ### Empty Effect Placeholders `[CONFIRMED]`
+
 Two effect files (`Effect/MeshValhallaCircle00.MS3` and `Effect/MeshValhallaGate04.MS3`) have `vertex_count = 0` and omit `subset_count`, ending directly with a 24-byte uninitialized AABB (`±3.4e38`). `aika-formats::ms3` flags these as `is_empty_placeholder = true` and `aika-convert mesh` skips `.glb` emission for them while reporting their count.
 
 ---

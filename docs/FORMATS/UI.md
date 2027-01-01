@@ -25,6 +25,7 @@ Tagged binary widget stream where each widget starts with 9 `i32` header fields:
 `(widget_type, id, parent_id, texture_id, x, y, width, height, color_argb)`.
 
 Confirmed exact widget sizes:
+
 - `type 1` (Panel / Window): `48` B
 - `type 4` (Button): `176` B (`string_id` into `strdef*.bin` at `+0x24`)
 - `type 15` (EditBox / TextInput): `188` B

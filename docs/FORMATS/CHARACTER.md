@@ -33,6 +33,7 @@ This document specifies how Aika Online links data tables (`BoneAniList.bin`, `I
 `ItemList.skin_index` (`offset 0x12E`) only overlaps `16 / 110` IDs in `Objects/MeshList.bin` coincidentally; it instead indexes character/equipment `<client>/Mesh/*.msh` files via `Ani/BoneAniList.bin`.
 
 **Empirical test on `header12_suffix6_sl304` (`ItemList6.bin`, `18,921` active items)**:
+
 - **Items with `skin_index > 0`**: `890` items total.
 - **Resolution rule (`[CONFIRMED]`)**: `skin_index` is a **1-based index into `Ani/BoneAniList.bin`** (`BoneAniList[skin_index - 1].skeleton_name`), combined with `item_type` (`0` = Face -> part `01`, `1` = Hair -> part `03`/`02`, `9` = Mount, `10` = Pran, `1000+` = Mob/NPC weapon) and `mesh_id_variant` (`0x130`):
   - **Resolved to existing `<client>/Mesh/*.msh`**: **`860 / 890` (`96.6%`)**.

@@ -5,6 +5,7 @@ Looking for motion data? This reference covers loose animation clips and the pac
 This document specifies the binary layout of Aika Online skeletal animation clips (`<client>/Ani/*.an2`, versions 2 and 3) and the consolidated animation cache (`<client>/Ani/An2Chunk.bin`), implemented in `aika-formats::an2`.
 
 Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` in both official clients:
+
 - `header12_suffix6_sl304`: `3,247 / 3,247` loose `.an2` (`2,669` v2, `578` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `152` active [`122` v2, `30` v3], `3,240` clips, `175,717,972 / 175,717,972` B exact EOF).
 - `header12_suffix11_sl72`: `3,259 / 3,259` loose `.an2` (`2,675` v2, `584` v3, `0` failed) and `An2Chunk.bin` (`260` slots, `151` active [`121` v2, `30` v3], `3,228` clips, `175,182,892 / 175,182,892` B exact EOF).
 
@@ -23,9 +24,11 @@ Validated byte-for-byte against **100%** of `.an2` files and `Ani/An2Chunk.bin` 
 | `0x3C..0x4C` | `[[u8; 4]; 4]` | `trail_windows` (`4 x 4 B`) | `[CONFIRMED]` | Up to 4 weapon-trail active windows `[trail0_start, trail1_start, trail0_end, trail1_end]` (frame indices). `478/479` (`99.79%`) active windows satisfy `start <= end <= num_frames` in both clients (only outlier: `CH030255.an2` with `start=13, end=0`). Example: `CH010306.an2` (2H sword) = `[7, 0, 17, 0]`; `CH020206.an2` (sword in hand 1, shield in hand 0) = `[0, 6, 0, 14]`. |
 
 Exact file size invariant (`100%` of all `6,506` loose `.an2` files):
+
 ```text
 file_size == 76 + num_frames * animated_bone_count * key_size
 ```
+
 where `key_size = 28` for `version == 2` and `40` for `version == 3`.
 
 ### Playback Frame Rate (`30.0` FPS default, runtime-driven `[CONFIRMED]`)
@@ -39,12 +42,14 @@ The `.an2` binary format stores only integer frame counts (`num_frames`) and no 
 Keyframes are stored in **frame-major** order (`index = frame * animated_bone_count + bone`) and represent **local-to-parent** bone transforms in Direct3D 9 left-handed space:
 
 ### Version 2 (`28` bytes / key) `[CONFIRMED]`
+
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `[f32; 3]` | `translation` | `[CONFIRMED]` | Local `[tx, ty, tz]` relative to parent bone. |
 | `0x0C` | `[f32; 4]` | `rotation_xyzw` | `[CONFIRMED]` | Unit quaternion `[qx, qy, qz, qw]` (`w` last, active rotation). |
 
 ### Version 3 (`40` bytes / key) `[CONFIRMED]`
+
 | Offset | Type | Field | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `0x00` | `[f32; 3]` | `scale` | `[CONFIRMED]` | Local `[sx, sy, sz]` bone scale. |
@@ -52,7 +57,9 @@ Keyframes are stored in **frame-major** order (`index = frame * animated_bone_co
 | `0x18` | `[f32; 4]` | `rotation_xyzw` | `[CONFIRMED]` | Unit quaternion `[qx, qy, qz, qw]`. |
 
 ### D3D9 LH -> glTF 2.0 RH Conversion `[CONFIRMED]`
+
 Under the Z-reflection `S = diag(1, 1, -1)`:
+
 - `translation_gltf = [tx, ty, -tz]`
 - `rotation_gltf = normalize([-qx, -qy, qz, qw])` (with hemisphere sign continuity `dot(q_prev, q_cur) < 0 => negate q_cur` for glTF `LINEAR` interpolation)
 - `scale_gltf = [sx, sy, sz]` (unchanged; omitted for v2 clips)
@@ -102,6 +109,7 @@ Some multi-part characters have individual `.msh` pieces exported from 3ds Max i
 ## 6. Root Translation & `--lock-root` `[CONFIRMED]`
 
 In 3ds Max Biped exports, `bone 1` (`Bip01`, direct child of `bone 0`) carries root translation:
+
 - Some mobs (e.g. `MT03`) are authored in bind pose centered around `Y = 0` (pelvis at `Y = -0.536`, mesh `Y ∈ [-1.350, +1.370]`) and rely on `bone 1` frame-0 translation (`Y = +0.861`) to lift their feet onto `Y ≈ 0` (yielding a frame-0 vs. bind-pose `rest_mean = 1.438`).
 - Combat clips (e.g. `attack_1`) often include forward root-bone lunges (`0.20–0.62 m` in Z).
 

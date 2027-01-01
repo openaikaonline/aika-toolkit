@@ -25,6 +25,7 @@ Each sector placement file `<client>/Env/z01XXYY.dat` stores the static `.MS3` p
 ## Resolution & Procedural Grass Billboards (`GR*`) `[CONFIRMED]`
 
 Across all `177` sectors in Client A (`134,432` placed instances):
+
 - **`134,350 / 134,432` (`99.94%`)** resolve to a non-empty entry in `Objects/MeshList.bin`.
 - **`52,023`** resolve to an existing `.MS3` mesh file on disk (`Objects/`, `Effect/`, or `Mesh/`) and are instanced in the exported glTF 2.0 `.glb` via shared `meshes` referenced by multiple `nodes`.
 - **`72,402 / 72,402` (`100.0%`, `32` unique `Objects\GR*.MS3` names)** match `Texture/<stem>.jit` sprites on disk and are synthesized by `aika-convert map` as shared double-sided crossed-quad (X-card) `MASK` (`alphaCutoff = 0.5`) grass meshes instanced at each placement's exact transform (disable with `--no-grass`).
@@ -33,6 +34,7 @@ Across all `177` sectors in Client A (`134,432` placed instances):
 ## Objects-on-Terrain Validation `[CONFIRMED]`
 
 Measuring `pos_y - terrain_y(pos_x, pos_z)` across all `134k+` placed objects in both clients yields:
+
 - **Client A**: `p10 = -0.82 m`, **`median = -0.20 m`**, `p90 = +0.08 m`.
 - **Client B**: `p10 = -0.81 m`, **`median = -0.20 m`**, `p90 = +0.08 m`.
 
